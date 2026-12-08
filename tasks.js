@@ -207,21 +207,22 @@ function renderHomeKaamHtml() {
   APP.projects.forEach(p => { prjMap[p.project_id] = p.naam; });
   const me = myUid();
 
-  const sorted = APP.tasks.slice().sort((a, b) => {
-    const da = taskStage(a) === 'Ho gaya' ? 1 : 0;
-    const db = taskStage(b) === 'Ho gaya' ? 1 : 0;
-    if (da !== db) return da - db;
-    if (KAAM_SORT === 'me_first') {
-      const ma = a.owner_id === me ? 0 : 1;
-      const mb = b.owner_id === me ? 0 : 1;
-      if (ma !== mb) return ma - mb;
-    }
-    const sd = stageOrder(taskStage(a)) - stageOrder(taskStage(b));
-    if (sd !== 0) return sd;
-    return compareByDateAsc(a, b);
-  });
+  const sorted = APP.tasks
+    .filter(t => taskStage(t) !== 'Raay')
+    .slice()
+    .sort((a, b) => {
+      const da = taskStage(a) === 'Ho gaya' ? 1 : 0;
+      const db = taskStage(b) === 'Ho gaya' ? 1 : 0;
+      if (da !== db) return da - db;
+      if (KAAM_SORT === 'me_first') {
+        const ma = a.owner_id === me ? 0 : 1;
+        const mb = b.owner_id === me ? 0 : 1;
+        if (ma !== mb) return ma - mb;
+      }
+      return compareByDateAsc(a, b);
+    });
 
-  if (!sorted.length) return '<div class="empty-state">Abhi koi kaam nahi hai.</div>';
+  if (!sorted.length) return '<div class="empty-state">अभी कोई पक्का काम नहीं है।</div>';
   const shown = sorted.slice(0, KAAM_LIMIT);
   const rows = shown.map(t => buildTaskRowHtml(t, prjMap[t.project_id] || t.project_id)).join('');
   const moreHtml = sorted.length > KAAM_LIMIT
