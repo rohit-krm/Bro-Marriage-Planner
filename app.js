@@ -129,7 +129,7 @@ function parseRoute(path) {
   const parts = String(path || location.pathname).replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
   const pid = (parts[0] || '').toUpperCase();
   const rawTab = (parts[1] || '').toLowerCase();
-  const tab = rawTab === 'chat' ? 'chat' : (rawTab === 'notes' ? 'notes' : 'task');
+  const tab = (rawTab === 'chat' || rawTab === 'notes' || rawTab === 'hisaab') ? rawTab : 'task';
   const taskId = tab === 'task' && parts[2] ? parts[2].toUpperCase() : null;
   return { pid, tab, taskId };
 }
