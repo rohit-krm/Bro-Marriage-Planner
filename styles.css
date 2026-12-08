@@ -303,3 +303,50 @@ button, input { font-family: inherit; }
   background: #18181B; color: #FFF; padding: 8px 15px; border-radius: 999px;
   font-size: 0.86rem; font-weight: 700;
 }
+html, body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+.app-frame {
+  position: fixed;
+  inset: 0;
+  height: var(--vvh, 100dvh);
+}
+.online-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+.online-av {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: var(--accent-soft);
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+.online-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #16A34A;
+  flex-shrink: 0;
+  animation: livePulse 1.6s ease-in-out infinite;
+}
+@keyframes livePulse {
+  0%, 100% { transform: scale(0.85); opacity: 0.65; }
+  50% { transform: scale(1.25); opacity: 1; }
+}
