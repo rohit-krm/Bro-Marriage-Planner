@@ -48,13 +48,22 @@ export default async function handler(req, res) {
   if (!history.length) return res.status(400).json({ error: 'Sawal likhein' });
 
   let model = 'gemini-3.5-flash-lite';
+  let basePrompt = [
+    'Tum AI Saathi ho — ek Indian family wedding planner (Vivah 2027) ke samajhdar dost.',
+    'Jawab seedha, garamjoshi se aur practical do. User jis bhasha/script mein pooche usi mein jawab do.',
+    'Rupees ₹ mein rakho. Faltu gyaan mat do; short lists aur clear steps do.'
+  ].join('\n');
+
   try {
     const cfgRes = await fetch(
-      `${sbUrl}/rest/v1/app_config?key=eq.ai_model&select=value`,
+      `${sbUrl}/rest/v1/app_config?key=in.(ai_model,ai_prompt)&select=key,value`,
       { headers: sbHeaders }
     );
     const cfg = cfgRes.ok ? await cfgRes.json() : [];
-    if (cfg[0] && cfg[0].value) model = String(cfg[0].value).trim();
+    cfg.forEach(row => {
+      if (row.key === 'ai_model' && row.value) model = String(row.value).trim();
+      if (row.key === 'ai_prompt' && row.value) basePrompt = String(row.value).trim();
+    });
   } catch (e) {}
 
   const models = Array.from(new Set([model, 'gemini-3.5-flash', 'gemini-3.8-flash']));
@@ -64,9 +73,7 @@ export default async function handler(req, res) {
   }));
 
   const systemText = [
-    'Tum AI Saathi ho — ek Indian family wedding planner (Vivah 2027) ke samajhdar dost.',
-    'Jawab seedha, garamjoshi se aur practical do. User jis bhasha/script mein pooche usi mein jawab do.',
-    'Rupees ₹ mein rakho. Faltu gyaan mat do; short lists aur clear steps do.',
+    basePrompt,
     contextText ? `App snapshot:\n${contextText}` : ''
   ].filter(Boolean).join('\n\n');
 
