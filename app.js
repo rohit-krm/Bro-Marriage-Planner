@@ -1,5 +1,5 @@
 const FS_KEY = 'vivah27_font_px';
-const CACHE_PREFIX = 'vivah27_sb_cache_v2_';
+const CACHE_PREFIX = 'vivah27_sb_cache_v3_';
 const IST = 'Asia/Kolkata';
 
 let sb = null;
@@ -14,6 +14,9 @@ const APP = {
   projects: [],
   tasks: [],
   chatByProject: {},
+  notesByProject: {},
+  homeTab: 'projects',
+  taskScope: 'mine',
   projectId: null,
   focusTaskId: null,
   subTab: 'task',
@@ -56,7 +59,8 @@ function saveCache() {
     members: APP.members,
     projects: APP.projects,
     tasks: APP.tasks,
-    chatByProject: APP.chatByProject
+    chatByProject: APP.chatByProject,
+    notesByProject: APP.notesByProject
   }));
 }
 
@@ -73,6 +77,7 @@ function loadCache() {
     APP.projects = raw.projects || [];
     APP.tasks = raw.tasks || [];
     APP.chatByProject = raw.chatByProject || {};
+    APP.notesByProject = raw.notesByProject || {};
     return true;
   } catch (e) { return false; }
 }
@@ -117,8 +122,9 @@ function dayPillLabel(dateKey) {
 function parseRoute(path) {
   const parts = String(path || location.pathname).replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
   const pid = (parts[0] || '').toUpperCase();
-  const tab = (parts[1] || '').toLowerCase() === 'chat' ? 'chat' : 'task';
-  const taskId = parts[2] ? parts[2].toUpperCase() : null;
+  const rawTab = (parts[1] || '').toLowerCase();
+  const tab = rawTab === 'chat' ? 'chat' : (rawTab === 'notes' ? 'notes' : 'task');
+  const taskId = tab === 'task' && parts[2] ? parts[2].toUpperCase() : null;
   return { pid, tab, taskId };
 }
 
@@ -215,13 +221,44 @@ function mergeChatRows(freshRows) {
   APP.chatByProject = grouped;
 }
 
+function groupNotes(rows) {
+  const grouped = {};
+  (rows || []).forEach(n => {
+    if (!grouped[n.project_id]) grouped[n.project_id] = [];
+    grouped[n.project_id].push(n);
+  });
+  APP.notesByProject = grouped;
+}
+
+function upsertNoteLocal(note) {
+  if (!note || !note.project_id) return;
+  const clean = {
+    note_id: note.note_id,
+    project_id: note.project_id,
+    title: note.title,
+    body: note.body || '',
+    updated_by: note.updated_by || null,
+    updated_by_name: note.updated_by_name || '',
+    updated_at: note.updated_at || new Date().toISOString()
+  };
+  const list = (APP.notesByProject[clean.project_id] || []).slice();
+  const idx = list.findIndex(x => x.note_id === clean.note_id);
+  if (idx > -1) list[idx] = clean;
+  else list.unshift(clean);
+  list.sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
+  APP.notesByProject[clean.project_id] = list;
+}
+
 async function loadAllData() {
-  const [cfgRes, memRes, prjRes, tskRes, chtRes] = await Promise.all([
+  const [cfgRes, memRes, prjRes, tskRes, chtRes, nteRes] = await Promise.all([
     sb.from('app_config').select('*'),
     sb.from('users').select('id, user_id, name, email, dp, status'),
     sb.from('projects').select('*').neq('status', 'Archived').order('project_id'),
     sb.from('tasks').select('*').order('tarikh', { ascending: true, nullsFirst: false }),
-    sb.from('chat').select('*').order('created_at', { ascending: true }).limit(400)
+    sb.from('chat').select('*').order('created_at', { ascending: true }).limit(400),
+    sb.from('notes')
+      .select('note_id, project_id, title, body, updated_by, updated_by_name, updated_at')
+      .order('updated_at', { ascending: false })
   ]);
 
   const cfg = {};
@@ -235,6 +272,7 @@ async function loadAllData() {
   APP.projects = prjRes.data || [];
   APP.tasks = tskRes.data || [];
   mergeChatRows(chtRes.data || []);
+  groupNotes(nteRes.data || []);
 
   document.getElementById('appTitle').innerText = APP.appName;
   saveCache();
@@ -308,11 +346,7 @@ function setupRealtime() {
         const entries = state[uid];
         const first = entries && entries[0];
         if (!first || !first.name) return;
-        people.push({
-          uid,
-          name: firstName(first.name),
-          dp: first.dp || ''
-        });
+        people.push({ uid, name: firstName(first.name), dp: first.dp || '' });
       });
       APP.onlineNames = people;
       updateOnlineUi();
@@ -353,6 +387,7 @@ function setupRealtime() {
         }
         saveCache();
         if (APP.projectId && APP.subTab === 'task') renderProjectView();
+        else if (!APP.projectId) renderHomeView();
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'projects' }, payload => {
         if (payload.new && payload.new.status !== 'Archived') {
@@ -361,7 +396,19 @@ function setupRealtime() {
           else APP.projects.push(payload.new);
           saveCache();
           if (!APP.projectId) renderHomeView();
+          else if (APP.projectId === payload.new.project_id) renderProjectView();
         }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'notes' }, payload => {
+        if (payload.eventType === 'DELETE' && payload.old) {
+          Object.keys(APP.notesByProject).forEach(pid => {
+            APP.notesByProject[pid] = (APP.notesByProject[pid] || []).filter(n => n.note_id !== payload.old.note_id);
+          });
+        } else if (payload.new) {
+          upsertNoteLocal(payload.new);
+        }
+        saveCache();
+        if (APP.projectId && APP.subTab === 'notes') renderProjectView();
       })
       .subscribe();
   }
@@ -405,6 +452,10 @@ function notifyTyping(active) {
   });
 }
 
+function allNotesFlat() {
+  return Object.keys(APP.notesByProject).reduce((acc, pid) => acc.concat(APP.notesByProject[pid] || []), []);
+}
+
 function nextCode(list, field, prefix, padLen) {
   let maxNum = 0;
   list.forEach(item => {
@@ -412,6 +463,44 @@ function nextCode(list, field, prefix, padLen) {
     if (m) maxNum = Math.max(maxNum, Number(m[1]));
   });
   return prefix + String(maxNum + 1).padStart(padLen, '0');
+}
+
+function csvCell(v) {
+  const s = String(v == null ? '' : v).replace(/\r?\n/g, ' ');
+  return /[",]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+function exportTasksCsv() {
+  const prjMap = {};
+  APP.projects.forEach(p => { prjMap[p.project_id] = p.naam; });
+  const memMap = {};
+  APP.members.forEach(m => { memMap[m.id] = firstName(m.name); });
+
+  const header = ['Project', 'Task_ID', 'Kaam', 'Stage', 'Tarikh', 'Zimmedar', 'Likes', 'Budget', 'Paid', 'Paid_By', 'Note'];
+  const rows = APP.tasks.map(t => [
+    prjMap[t.project_id] || t.project_id,
+    t.task_id,
+    t.kaam,
+    t.stage || (t.pakka ? 'Pakka' : 'Raay'),
+    formatDateIN(t.tarikh),
+    memMap[t.owner_id] || '',
+    Array.isArray(t.tick_by) ? t.tick_by.length : 0,
+    t.budget ?? '',
+    t.paid ?? '',
+    memMap[t.paid_by] || '',
+    t.note || ''
+  ]);
+
+  const csv = '\uFEFF' + [header].concat(rows).map(r => r.map(csvCell).join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `vivah-2027-${dateKeyFromIso(new Date().toISOString())}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 async function initApp() {
