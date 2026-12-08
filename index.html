@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Vivah 2027</title>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <style>
     html, body, iframe {
       margin: 0; padding: 0;
@@ -18,18 +19,66 @@
   <iframe id="appFrame" allow="clipboard-write"></iframe>
   <script>
     const EXEC_URL = 'https://script.google.com/macros/s/AKfycbz4jFG4pnYT3PlhFbGo50Du9p5CaFqUCyMAAJawDuvarLnNvbpQ8oiV13rgMWuZIQeZ/exec';
+    const USER_KEY = 'vivah27_google_user';
     const frame = document.getElementById('appFrame');
+    let gisClientId = '';
 
     function routeFromLocation() {
       return location.pathname.replace(/^\/+|\/+$/g, '');
     }
 
+    function decodeJwt(token) {
+      const base64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      const json = decodeURIComponent(atob(base64).split('').map(c =>
+        '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)
+      ).join(''));
+      return JSON.parse(json);
+    }
+
+    function sendUserToFrame() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(USER_KEY) || 'null');
+        if (saved && frame.contentWindow) {
+          frame.contentWindow.postMessage({ type: 'VIVAH_USER', user: saved }, '*');
+        }
+      } catch (e) {}
+    }
+
+    function triggerGoogleLogin() {
+      if (!gisClientId || !window.google || !google.accounts || !google.accounts.id) return;
+      google.accounts.id.initialize({
+        client_id: gisClientId,
+        callback: res => {
+          const p = decodeJwt(res.credential);
+          const user = {
+            name: p.name || 'Member',
+            email: p.email || '',
+            picture: p.picture || '',
+            sub: p.sub || ''
+          };
+          localStorage.setItem(USER_KEY, JSON.stringify(user));
+          sendUserToFrame();
+        }
+      });
+      google.accounts.id.prompt();
+    }
+
     frame.src = EXEC_URL + '?route=' + encodeURIComponent(routeFromLocation());
+    frame.addEventListener('load', sendUserToFrame);
 
     window.addEventListener('message', ev => {
-      if (!ev.data || ev.data.type !== 'VIVAH_NAV') return;
-      const next = ev.data.route || '/';
-      if (location.pathname !== next) history.pushState(null, '', next);
+      if (!ev.data) return;
+      if (ev.data.type === 'VIVAH_NAV') {
+        const next = ev.data.route || '/';
+        if (location.pathname !== next) history.pushState(null, '', next);
+      } else if (ev.data.type === 'VIVAH_CONFIG') {
+        gisClientId = ev.data.googleClientId || '';
+        sendUserToFrame();
+      } else if (ev.data.type === 'VIVAH_LOGIN') {
+        triggerGoogleLogin();
+      } else if (ev.data.type === 'VIVAH_LOGOUT') {
+        localStorage.removeItem(USER_KEY);
+      }
     });
 
     window.addEventListener('popstate', () => {
