@@ -119,9 +119,30 @@ function openProject(pid, tab, taskId) {
   syncUrl(); syncTypingChannel(); renderAll();
 }
 
+function openTaskPage(pid, taskId, openMoney) {
+  TASK_PAGE_MONEY_OPEN = Boolean(openMoney);
+  APP.projectId = pid;
+  APP.subTab = 'task';
+  APP.focusTaskId = taskId;
+  syncUrl();
+  syncTypingChannel();
+  renderAll();
+}
+
+function closeTaskPage() {
+  TASK_PAGE_MONEY_OPEN = false;
+  APP.focusTaskId = null;
+  syncUrl();
+  renderProjectView();
+}
+
 function switchSubTab(tab) {
-  APP.subTab = tab; APP.focusTaskId = null;
-  syncUrl(); syncTypingChannel(); renderProjectView();
+  TASK_PAGE_MONEY_OPEN = false;
+  APP.subTab = tab;
+  APP.focusTaskId = null;
+  syncUrl();
+  syncTypingChannel();
+  renderProjectView();
 }
 
 function switchHomeTab(tab) {
@@ -343,8 +364,9 @@ function renderHomeView() {
         ? `<span class="prj-money-chip">${esc(shortRupee(money.paid))} / ${esc(shortRupee(money.budget))}</span>`
         : (noteText ? `<span class="task-meta-note-inline">${esc(noteText)}</span>` : '');
 
+      const ringClass = money.pct >= 100 ? 'prj-ring full' : 'prj-ring';
       const rightHtml = money.hasMoney
-        ? `<div class="prj-ring" style="--pct:${money.pct}%"><span class="prj-ring-in">${money.pct}%</span></div>`
+        ? `<div class="${ringClass}" style="--pct:${money.pct}%"><span class="prj-ring-in">${money.pct}%</span></div>`
         : `<span class="rec-chev">›</span>`;
 
       return `
@@ -397,6 +419,16 @@ function renderProjectView() {
   const prj = getActiveProject();
   if (!prj) return goHome();
   syncHeaderMode(prj);
+
+  const focusedTask = APP.subTab === 'task' && APP.focusTaskId
+    ? APP.tasks.find(t => t.task_id === APP.focusTaskId && t.project_id === prj.project_id)
+    : null;
+
+  if (focusedTask) {
+    view.innerHTML = renderTaskDetailPageHtml(prj, focusedTask);
+    autoGrowInput(document.getElementById('eTskNote'));
+    return;
+  }
 
   let actionBtn = '';
   if (APP.subTab === 'task') actionBtn = `<button class="btn-primary" onclick="openAddTaskModal()">+ Kaam</button>`;
