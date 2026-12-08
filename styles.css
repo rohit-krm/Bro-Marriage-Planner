@@ -1358,3 +1358,70 @@ button, input, textarea, select { font-family: inherit; }
   padding: 0 10px;
   cursor: pointer;
 }
+.invite-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+}
+.invite-strip-link {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--ink);
+  font-size: 0.84rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+}
+.invite-strip-url {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 0.78rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.invite-strip-qr {
+  border: 1px solid #FBCFE8;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.invite-qr-box {
+  display: grid;
+  place-items: center;
+  padding: 14px;
+  background: #FFF;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  margin-bottom: 8px;
+}
+.invite-qr-box svg {
+  width: 210px;
+  height: 210px;
+  display: block;
+}
+.invite-qr-url {
+  font-size: 0.78rem;
+  color: var(--muted);
+  text-align: center;
+  word-break: break-all;
+  user-select: text;
+}
