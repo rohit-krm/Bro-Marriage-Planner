@@ -1,4 +1,5 @@
 let prjNoteExpanded = false;
+let bubbleHoldTimer = null;
 
 function applyFontSize(px) {
   APP.fontPx = Math.min(18, Math.max(14, px));
@@ -26,12 +27,33 @@ function renderTypingLine() {
   else el.innerText = `${names.length} log type kar rahe hain...`;
 }
 
+function ensureCsvMenuItem() {
+  const syncBtn = document.getElementById('pmSyncBtn');
+  if (!syncBtn) return null;
+  let btn = document.getElementById('pmCsvBtn');
+  if (!btn) {
+    btn = document.createElement('button');
+    btn.id = 'pmCsvBtn';
+    btn.className = 'pm-item hidden';
+    btn.innerText = 'CSV डाउनलोड';
+    btn.onclick = ev => {
+      ev.stopPropagation();
+      closeProfileMenu();
+      exportTasksCsv();
+    };
+    syncBtn.insertAdjacentElement('afterend', btn);
+  }
+  return btn;
+}
+
 function updateProfileUi() {
   const img = document.getElementById('profileImg');
   const init = document.getElementById('profileInitial');
   const loggedIn = Boolean(APP.session && APP.profile);
   document.getElementById('pmLogoutBtn').classList.toggle('hidden', !loggedIn);
   document.getElementById('pmSyncBtn').classList.toggle('hidden', !loggedIn);
+  const csvBtn = ensureCsvMenuItem();
+  if (csvBtn) csvBtn.classList.toggle('hidden', APP.authState !== 'ready');
 
   if (loggedIn && APP.profile.dp) {
     img.src = APP.profile.dp;
@@ -108,8 +130,10 @@ function goHome() {
   syncUrl(); syncTypingChannel(); renderAll(); armHomeGuard();
 }
 
-function openProject(pid, tab) {
-  APP.projectId = pid; APP.focusTaskId = null; APP.subTab = tab || 'task';
+function openProject(pid, tab, taskId) {
+  APP.projectId = pid;
+  APP.focusTaskId = taskId || null;
+  APP.subTab = tab || 'task';
   prjNoteExpanded = false;
   syncUrl(); syncTypingChannel(); renderAll();
 }
@@ -117,6 +141,16 @@ function openProject(pid, tab) {
 function switchSubTab(tab) {
   APP.subTab = tab; APP.focusTaskId = null;
   syncUrl(); syncTypingChannel(); renderProjectView();
+}
+
+function switchHomeTab(tab) {
+  APP.homeTab = tab === 'kaam' ? 'kaam' : 'projects';
+  renderHomeView();
+}
+
+function switchTaskScope(scope) {
+  APP.taskScope = scope === 'all' ? 'all' : 'mine';
+  renderHomeView();
 }
 
 function focusTask(taskId) {
@@ -248,12 +282,36 @@ function renderGateView() {
   `;
 }
 
+function syncBottomNav(show) {
+  let nav = document.getElementById('homeBottomNav');
+  if (!show) {
+    if (nav) nav.classList.add('hidden');
+    return;
+  }
+  if (!nav) {
+    nav = document.createElement('nav');
+    nav.id = 'homeBottomNav';
+    nav.className = 'bottom-nav';
+    document.body.appendChild(nav);
+  }
+  const due7 = next7DaysPakkaCount();
+  nav.classList.remove('hidden');
+  nav.innerHTML = `
+    <button class="bnav-btn ${APP.homeTab === 'projects' ? 'active' : ''}" onclick="switchHomeTab('projects')">Projects</button>
+    <button class="bnav-btn ${APP.homeTab === 'kaam' ? 'active' : ''}" onclick="switchHomeTab('kaam')">
+      <span>Kaam</span>
+      ${due7 > 0 ? `<span class="due-badge">${due7}</span>` : ''}
+    </button>
+  `;
+}
+
 function renderAll() {
   const gate = document.getElementById('gateView');
   const home = document.getElementById('homeView');
   const prjView = document.getElementById('projectView');
   if (APP.authState !== 'ready') {
     syncHeaderMode(null);
+    syncBottomNav(false);
     home.classList.add('hidden');
     prjView.classList.add('hidden');
     gate.classList.remove('hidden');
@@ -264,6 +322,7 @@ function renderAll() {
   const prj = getActiveProject();
   syncHeaderMode(prj);
   if (prj) {
+    syncBottomNav(false);
     home.classList.add('hidden');
     prjView.classList.remove('hidden');
     renderProjectView();
@@ -274,37 +333,138 @@ function renderAll() {
   }
 }
 
-function renderHomeView() {
-  const p = getCountdownParts();
-  const rows = APP.projects.map(pr => {
-    const count = APP.tasks.filter(t => t.project_id === pr.project_id).length;
-    const sub = [pr.project_id, formatDateIN(pr.tarikh)].filter(Boolean).join(' • ');
+function todayIsoIN() {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: IST }).formatToParts(new Date());
+  const get = t => (parts.find(p => p.type === t) || {}).value || '';
+  return `${get('year')}-${get('month')}-${get('day')}`;
+}
+
+function addDaysIso(iso, days) {
+  const dt = new Date(iso + 'T00:00:00Z');
+  dt.setUTCDate(dt.getUTCDate() + days);
+  return dt.toISOString().slice(0, 10);
+}
+
+function approvedPendingTasks() {
+  return APP.tasks
+    .filter(t => taskStage(t) === 'Pakka')
+    .slice()
+    .sort((a, b) => String(a.tarikh || '9999-99-99').localeCompare(String(b.tarikh || '9999-99-99')));
+}
+
+function overduePakkaTasks() {
+  const today = todayIsoIN();
+  return approvedPendingTasks().filter(t => t.tarikh && String(t.tarikh).slice(0, 10) < today);
+}
+
+function next7DaysPakkaCount() {
+  const today = todayIsoIN();
+  const limit = addDaysIso(today, 7);
+  return approvedPendingTasks().filter(t => {
+    const d = String(t.tarikh || '').slice(0, 10);
+    return d && d >= today && d <= limit;
+  }).length;
+}
+
+function openOverdueView() {
+  APP.homeTab = 'kaam';
+  APP.taskScope = 'all';
+  renderHomeView();
+}
+
+function renderHomeKaamHtml() {
+  const prjMap = {};
+  APP.projects.forEach(p => { prjMap[p.project_id] = p.naam; });
+  const today = todayIsoIN();
+  const allPakka = approvedPendingTasks();
+  const list = APP.taskScope === 'mine' ? allPakka.filter(t => t.owner_id === myUid()) : allPakka;
+
+  const rows = list.map(t => {
+    const d = String(t.tarikh || '').slice(0, 10);
+    const over = d && d < today;
+    const datePart = d
+      ? `<span class="${over ? 'date-over' : ''}">${esc(formatDateIN(d))}</span>`
+      : '<span>तारीख नहीं</span>';
     return `
-      <button class="rec-row" onclick="openProject('${pr.project_id}', 'task')">
-        <div>
-          <div class="rec-name">${esc(pr.naam)}</div>
-          <div class="rec-sub">${esc(sub)}</div>
+      <button class="rec-row" onclick="openProject('${t.project_id}', 'task', '${t.task_id}')">
+        <div style="min-width:0; flex:1;">
+          <div class="rec-name">${esc(t.kaam)}</div>
+          <div class="rec-sub"><span class="prj-tag">${esc(prjMap[t.project_id] || t.project_id)}</span> • ${datePart}</div>
         </div>
         <div class="rec-right">
-          <span class="rec-badge">${count} kaam</span>
+          ${ownerAvatarHtml(t.owner_id)}
           <span class="rec-chev">›</span>
         </div>
       </button>
     `;
   }).join('');
 
-  document.getElementById('homeView').innerHTML = `
+  const emptyMsg = APP.taskScope === 'mine'
+    ? 'आपके हिस्से अभी कोई पक्का काम नहीं है।'
+    : 'अभी कोई पक्का काम बाकी नहीं है।';
+
+  return `
+    <div class="list-head">
+      <h2 class="list-title">पक्के काम</h2>
+      <div class="scope-pills">
+        <button class="tab-pill ${APP.taskScope === 'mine' ? 'active' : ''}" onclick="switchTaskScope('mine')">Mere</button>
+        <button class="tab-pill ${APP.taskScope === 'all' ? 'active' : ''}" onclick="switchTaskScope('all')">Sab</button>
+      </div>
+    </div>
+    <div class="recycler">${rows || `<div class="empty-state">${emptyMsg}</div>`}</div>
+  `;
+}
+
+function renderHomeView() {
+  const home = document.getElementById('homeView');
+  home.classList.add('has-bnav');
+  syncBottomNav(true);
+
+  const p = getCountdownParts();
+  const overdueN = overduePakkaTasks().length;
+  const overdueHtml = overdueN > 0
+    ? `<button class="overdue-bar" onclick="openOverdueView()"><span>${overdueN} काम की तारीख़ निकल गई</span><span>देखें ›</span></button>`
+    : '';
+
+  let bodyHtml = '';
+  if (APP.homeTab === 'kaam') {
+    bodyHtml = renderHomeKaamHtml();
+  } else {
+    const rows = APP.projects.map(pr => {
+      const count = APP.tasks.filter(t => t.project_id === pr.project_id).length;
+      const sub = [pr.project_id, formatDateIN(pr.tarikh)].filter(Boolean).join(' • ');
+      return `
+        <button class="rec-row" onclick="openProject('${pr.project_id}', 'task')">
+          <div>
+            <div class="rec-name">${esc(pr.naam)}</div>
+            <div class="rec-sub">${esc(sub)}</div>
+          </div>
+          <div class="rec-right">
+            <span class="rec-badge">${count} kaam</span>
+            <span class="rec-chev">›</span>
+          </div>
+        </button>
+      `;
+    }).join('');
+
+    bodyHtml = `
+      <div class="list-head">
+        <h2 class="list-title">Projects</h2>
+        <button class="btn-primary" onclick="openAddProjectModal()">+ Project</button>
+      </div>
+      <div class="recycler">${rows || '<div class="empty-state">Abhi koi project nahi hai.</div>'}</div>
+    `;
+  }
+
+  home.innerHTML = `
     <div class="home-inner">
       <div class="hero-cd">
         <div class="hero-date">${esc(formatDateIN(APP.weddingDate) || '05-05-2027')}</div>
         <div id="heroDays" class="hero-days">${p.days} Din Baaki</div>
         <div id="heroHms" class="hero-hms">${String(p.hours).padStart(2,'0')}h : ${String(p.mins).padStart(2,'0')}m : ${String(p.secs).padStart(2,'0')}s</div>
       </div>
-      <div class="list-head">
-        <h2 class="list-title">Projects</h2>
-        <button class="btn-primary" onclick="openAddProjectModal()">+ Project</button>
-      </div>
-      <div class="recycler">${rows || '<div class="empty-state">Abhi koi project nahi hai.</div>'}</div>
+      ${overdueHtml}
+      ${bodyHtml}
     </div>
   `;
 }
@@ -358,17 +518,27 @@ function renderProjectView() {
   if (!prj) return goHome();
   syncHeaderMode(prj);
 
+  let actionBtn = '';
+  if (APP.subTab === 'task') actionBtn = `<button class="btn-primary" onclick="openAddTaskModal()">+ Kaam</button>`;
+  if (APP.subTab === 'notes') actionBtn = `<button class="btn-primary" onclick="openNoteModal()">+ Note</button>`;
+
+  let body = '';
+  if (APP.subTab === 'task') body = renderProjectNoteStrip(prj) + renderTasksHtml(prj.project_id);
+  else if (APP.subTab === 'notes') body = renderNotesHtml(prj.project_id);
+  else body = renderChatHtml(prj.project_id);
+
   view.innerHTML = `
     <div class="sub-bar">
       <div class="sub-inner">
         <div class="tab-pills">
-          <button class="tab-pill ${APP.subTab==='task'?'active':''}" onclick="switchSubTab('task')">Kaam</button>
-          <button class="tab-pill ${APP.subTab==='chat'?'active':''}" onclick="switchSubTab('chat')">Charcha</button>
+          <button class="tab-pill ${APP.subTab === 'task' ? 'active' : ''}" onclick="switchSubTab('task')">Kaam</button>
+          <button class="tab-pill ${APP.subTab === 'chat' ? 'active' : ''}" onclick="switchSubTab('chat')">Charcha</button>
+          <button class="tab-pill ${APP.subTab === 'notes' ? 'active' : ''}" onclick="switchSubTab('notes')">Notes</button>
         </div>
-        ${APP.subTab === 'task' ? `<button class="btn-primary" onclick="openAddTaskModal()">+ Kaam</button>` : ''}
+        ${actionBtn}
       </div>
     </div>
-    ${APP.subTab === 'task' ? renderProjectNoteStrip(prj) + renderTasksHtml(prj.project_id) : renderChatHtml(prj.project_id)}
+    ${body}
   `;
 
   if (APP.subTab === 'chat') {
@@ -443,6 +613,106 @@ function renderTasksHtml(pid) {
   }).join('');
 
   return `<div class="ws-body"><div class="task-list">${rows}</div></div>`;
+}
+
+function renderNotesHtml(pid) {
+  const list = APP.notesByProject[pid] || [];
+  if (!list.length) return '<div class="empty-state">अभी कोई नोट नहीं है।</div>';
+
+  const cards = list.map(n => {
+    const who = firstName(n.updated_by_name || 'Member');
+    const when = timeLabelFromIso(n.updated_at);
+    const meta = when ? `आख़िरी बदलाव: ${who} · ${when}` : `आख़िरी बदलाव: ${who}`;
+    return `
+      <button class="note-card" onclick="openNoteModal('${n.note_id}')">
+        <div class="note-title">${esc(n.title)}</div>
+        ${n.body ? `<div class="note-body">${esc(n.body)}</div>` : ''}
+        <div class="note-meta">${esc(meta)}</div>
+      </button>
+    `;
+  }).join('');
+
+  return `<div class="ws-body"><div class="note-list">${cards}</div></div>`;
+}
+
+function openNoteModal(noteId) {
+  const pid = APP.projectId;
+  if (!pid) return;
+  const note = noteId ? (APP.notesByProject[pid] || []).find(n => n.note_id === noteId) : null;
+
+  openModal(`
+    <h3 class="modal-title">${note ? 'नोट बदलें' : 'नया नोट'}</h3>
+    <input id="mNoteTitle" class="modal-inp" value="${esc(note ? note.title : '')}" placeholder="शीर्षक (जैसे हलवाई लिस्ट, पता)" />
+    <textarea id="mNoteBody" class="modal-inp" rows="6" placeholder="पूरी बात लिखें...">${esc(note ? note.body : '')}</textarea>
+    <div class="modal-actions" style="justify-content:${note ? 'space-between' : 'flex-end'};">
+      ${note ? `<button class="btn-ghost" style="color:var(--no);" onclick="confirmDeleteNote('${note.note_id}')">हटाएं</button>` : ''}
+      <div style="display:flex; gap:8px;">
+        <button class="btn-ghost" onclick="closeModal()">Cancel</button>
+        <button class="btn-primary" onclick="saveNoteItem('${note ? note.note_id : ''}')">Save</button>
+      </div>
+    </div>
+  `);
+}
+
+async function saveNoteItem(noteId) {
+  const pid = APP.projectId;
+  if (!pid) return;
+  const title = document.getElementById('mNoteTitle').value.trim();
+  const body = document.getElementById('mNoteBody').value.trim();
+  if (!title) return;
+  closeModal();
+
+  const who = firstName(APP.profile && APP.profile.name);
+  if (noteId) {
+    const payload = { title, body, updated_by: myUid(), updated_by_name: who };
+    upsertNoteLocal({ note_id: noteId, project_id: pid, ...payload, updated_at: new Date().toISOString() });
+    saveCache();
+    renderProjectView();
+    const { error } = await sb.from('notes').update(payload).eq('note_id', noteId);
+    if (error) showToast('Note save nahi hua');
+    return;
+  }
+
+  const newId = nextCode(allNotesFlat(), 'note_id', 'NTE-', 2);
+  const row = {
+    note_id: newId,
+    project_id: pid,
+    title,
+    body,
+    updated_by: myUid(),
+    updated_by_name: who
+  };
+  upsertNoteLocal({ ...row, updated_at: new Date().toISOString() });
+  saveCache();
+  renderProjectView();
+  const { error } = await sb.from('notes').insert(row);
+  if (error) showToast('Note save nahi hua');
+}
+
+function confirmDeleteNote(noteId) {
+  const pid = APP.projectId;
+  const note = (APP.notesByProject[pid] || []).find(n => n.note_id === noteId);
+  if (!note) return;
+  openModal(`
+    <h3 class="modal-title">नोट हटाएं?</h3>
+    <div class="task-sub"><b>${esc(note.title)}</b> हट जाएगा।</div>
+    <div class="modal-actions">
+      <button class="btn-ghost" onclick="openNoteModal('${noteId}')">नहीं</button>
+      <button class="btn-primary" onclick="deleteNoteNow('${noteId}')">हाँ, हटाएं</button>
+    </div>
+  `);
+}
+
+async function deleteNoteNow(noteId) {
+  const pid = APP.projectId;
+  closeModal();
+  if (pid) {
+    APP.notesByProject[pid] = (APP.notesByProject[pid] || []).filter(n => n.note_id !== noteId);
+  }
+  saveCache();
+  renderProjectView();
+  const { error } = await sb.from('notes').delete().eq('note_id', noteId);
+  if (error) showToast('Delete nahi hua');
 }
 
 async function toggleTaskLike(taskId) {
@@ -601,6 +871,24 @@ async function deleteTaskNow(taskId) {
   if (error) showToast('Delete nahi hua');
 }
 
+function taskFromChatText(encoded) {
+  let txt = '';
+  try { txt = decodeURIComponent(encoded); } catch (e) {}
+  openAddTaskModal(txt.replace(/\s+/g, ' ').trim());
+}
+
+function startBubbleHold(encoded) {
+  clearBubbleHold();
+  bubbleHoldTimer = setTimeout(() => taskFromChatText(encoded), 520);
+}
+
+function clearBubbleHold() {
+  if (bubbleHoldTimer) {
+    clearTimeout(bubbleHoldTimer);
+    bubbleHoldTimer = null;
+  }
+}
+
 function buildChatInnerHtml(pid) {
   const prj = APP.projects.find(p => p.project_id === pid);
   const title = (prj && prj.naam) || 'इस प्रोजेक्ट';
@@ -619,13 +907,20 @@ function buildChatInnerHtml(pid) {
       lastDay = dk;
       sep = `<div class="day-sep">${esc(dayPillLabel(dk))}</div>`;
     }
+    const encMsg = encodeURIComponent(String(m.message || ''));
     return `
       ${sep}
       <div class="msg-row ${mine ? 'mine' : ''}">
-        <div class="msg-bubble">
+        <div class="msg-bubble"
+          ontouchstart="startBubbleHold('${encMsg}')"
+          ontouchend="clearBubbleHold()"
+          ontouchmove="clearBubbleHold()">
           <div class="msg-sender">${avHtml}<span class="msg-who">${esc(senderFirst)}</span></div>
           <div class="msg-text">${esc(m.message)}</div>
-          <div class="msg-time">${esc(timeLabelFromIso(m.created_at))}</div>
+          <div class="msg-foot">
+            <button class="msg-task-btn" onclick="taskFromChatText('${encMsg}')">+ Kaam</button>
+            <span class="msg-time" style="margin-top:0;">${esc(timeLabelFromIso(m.created_at))}</span>
+          </div>
         </div>
       </div>
     `;
