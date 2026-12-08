@@ -15,6 +15,7 @@ const APP = {
   tasks: [],
   chatByProject: {},
   notesByProject: {},
+  payments: [],
   homeTab: 'projects',
   taskScope: 'mine',
   projectId: null,
@@ -60,7 +61,8 @@ function saveCache() {
     projects: APP.projects,
     tasks: APP.tasks,
     chatByProject: APP.chatByProject,
-    notesByProject: APP.notesByProject
+    notesByProject: APP.notesByProject,
+    payments: APP.payments
   }));
 }
 
@@ -78,6 +80,7 @@ function loadCache() {
     APP.tasks = raw.tasks || [];
     APP.chatByProject = raw.chatByProject || {};
     APP.notesByProject = raw.notesByProject || {};
+    APP.payments = raw.payments || [];
     return true;
   } catch (e) { return false; }
 }
@@ -255,7 +258,7 @@ function upsertNoteLocal(note) {
 }
 
 async function loadAllData() {
-  const [cfgRes, memRes, prjRes, tskRes, chtRes, nteRes] = await Promise.all([
+  const [cfgRes, memRes, prjRes, tskRes, chtRes, nteRes, payRes] = await Promise.all([
     sb.from('app_config').select('*'),
     sb.from('users').select('id, user_id, name, email, dp, status'),
     sb.from('projects').select('*').neq('status', 'Archived').order('project_id'),
@@ -264,7 +267,11 @@ async function loadAllData() {
     sb.from('notes')
       .select('note_id, project_id, title, body, pinned, updated_by, updated_by_name, updated_at')
       .order('pinned', { ascending: false })
-      .order('updated_at', { ascending: false })
+      .order('updated_at', { ascending: false }),
+    sb.from('payments')
+      .select('*')
+      .order('paid_on', { ascending: false })
+      .order('created_at', { ascending: false })
   ]);
 
   const cfg = {};
@@ -279,6 +286,7 @@ async function loadAllData() {
   APP.tasks = tskRes.data || [];
   mergeChatRows(chtRes.data || []);
   groupNotes(nteRes.data || []);
+  APP.payments = payRes.data || [];
 
   document.getElementById('appTitle').innerText = APP.appName;
   saveCache();
@@ -416,6 +424,18 @@ function setupRealtime() {
         saveCache();
         if (APP.projectId && APP.subTab === 'notes') renderProjectView();
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'payments' }, payload => {
+        if (payload.eventType === 'DELETE' && payload.old) {
+          APP.payments = APP.payments.filter(p => p.pay_id !== payload.old.pay_id);
+        } else if (payload.new) {
+          const idx = APP.payments.findIndex(p => p.pay_id === payload.new.pay_id);
+          if (idx > -1) APP.payments[idx] = payload.new;
+          else APP.payments.unshift(payload.new);
+        }
+        saveCache();
+        if (APP.projectId) syncHeaderMode(getActiveProject());
+        else renderHomeView();
+      })
       .subscribe();
   }
 }
@@ -492,7 +512,7 @@ function exportTasksCsv() {
     memMap[t.owner_id] || t.owner_name || '',
     Array.isArray(t.tick_by) ? t.tick_by.length : 0,
     t.budget ?? '',
-    t.paid ?? '',
+    typeof taskPaidSum === 'function' ? taskPaidSum(t.task_id) : (t.paid ?? ''),
     memMap[t.paid_by] || '',
     t.note || ''
   ]);
