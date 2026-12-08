@@ -77,7 +77,8 @@ async function saveProjectNote() {
 }
 
 function noteAuthorAvatar(note) {
-  const m = note.updated_by ? APP.members.find(x => x.id === note.updated_by) : null;
+  const pool = (APP.allUsers && APP.allUsers.length) ? APP.allUsers : APP.members;
+  const m = note.updated_by ? pool.find(x => x.id === note.updated_by) : null;
   const nm = firstName((m && m.name) || note.updated_by_name || 'Member');
   if (m && m.dp) return `<img class="note-av" src="${esc(m.dp)}" alt="" />`;
   return `<span class="note-av">${esc((nm[0] || 'M').toUpperCase())}</span>`;
