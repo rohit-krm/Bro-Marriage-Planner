@@ -240,6 +240,12 @@ function ensureHeaderActionBtn() {
   return btn;
 }
 
+function filterIconSvg() {
+  return `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+  </svg>`;
+}
+
 function syncHeaderAction(prj) {
   const btn = ensureHeaderActionBtn();
   if (!btn) return;
@@ -249,21 +255,22 @@ function syncHeaderAction(prj) {
   }
   if (APP.homeTab === 'projects') {
     btn.classList.remove('hidden');
-    btn.innerText = '+';
+    btn.innerHTML = '<span>+ प्रोजेक्ट जोड़ें</span>';
     btn.title = 'नया प्रोजेक्ट';
     btn.onclick = () => openAddProjectModal();
     return;
   }
   if (APP.homeTab === 'kaam') {
     btn.classList.remove('hidden');
-    btn.innerText = KAAM_SORT === 'me_first' ? 'मेरा पहले' : 'तारीख़';
+    const lbl = KAAM_SORT === 'me_first' ? 'मेरा पहले' : 'तारीख़';
+    btn.innerHTML = `${filterIconSvg()}<span>${lbl}</span>`;
     btn.title = 'क्रम बदलें';
     btn.onclick = () => openKaamSortModal();
     return;
   }
   if (APP.homeTab === 'hisaab') {
     btn.classList.remove('hidden');
-    btn.innerText = '+';
+    btn.innerHTML = '<span>+ खर्च जोड़ें</span>';
     btn.title = 'नया खर्च';
     btn.onclick = () => openAddPaymentModal('', '');
     return;
