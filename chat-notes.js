@@ -18,7 +18,7 @@ function formatNoteStamp(iso) {
   if (!iso) return '';
   const dk = dateKeyFromIso(iso);
   const m = dk.match(/^(\d{2})-(\d{2})-(\d{4})$/);
-  const dayMon = m ? `${m[1]} ${MON_UPPER[Number(m[2]) - 1] || m[2]}` : dk;
+  const dayMon = m ? `${m[1]} ${MON_TITLE[Number(m[2]) - 1] || m[2]}` : dk;
   return [dayMon, timeLabelFromIso(iso)].filter(Boolean).join(' · ');
 }
 
