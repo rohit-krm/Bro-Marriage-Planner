@@ -43,7 +43,7 @@ function openEditProjectNoteModal() {
     <div class="task-sub" style="margin-bottom:8px;">डिफ़ॉल्ट नोट</div>
     <textarea id="mPrjNote" class="modal-inp" rows="5" placeholder="वेन्यू या खास बात...">${esc(prj.note || '')}</textarea>
     <div class="modal-actions">
-      <button class="btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn-ghost" onclick="closeModal()">बंद करें</button>
       <button id="savePrjNoteBtn" class="btn-primary" onclick="saveProjectNote()">Save</button>
     </div>
   `);
@@ -82,7 +82,10 @@ function renderNotesHtml(pid) {
   const defCard = defTxt
     ? `
       <div class="default-note-card" onclick="openEditProjectNoteModal()">
-        <div class="default-note-tag">डिफ़ॉल्ट नोट्स</div>
+        <div class="default-note-head">
+          <span class="default-note-tag">डिफ़ॉल्ट नोट्स</span>
+          <span class="default-note-right">${editIconSvg()}</span>
+        </div>
         <div class="default-note-body">${esc(defTxt)}</div>
       </div>
     `
@@ -90,7 +93,10 @@ function renderNotesHtml(pid) {
       <div class="default-note-card" onclick="openEditProjectNoteModal()">
         <div class="default-note-empty-row">
           <span class="default-note-tag">डिफ़ॉल्ट नोट्स</span>
-          <span class="default-note-empty-val">Empty</span>
+          <span class="default-note-right">
+            <span class="default-note-empty-val">Empty</span>
+            ${editIconSvg()}
+          </span>
         </div>
       </div>
     `;
@@ -147,8 +153,8 @@ function openNoteReader(noteId) {
       <div class="modal-actions" style="justify-content:space-between; flex-shrink:0;">
         <button class="btn-ghost" onclick="togglePinNote('${note.note_id}')">${note.pinned ? 'Unpin' : 'Pin'}</button>
         <div style="display:flex; gap:8px;">
-          <button class="btn-ghost" onclick="closeModal()">Band</button>
-          <button class="btn-primary" onclick="openNoteEditor('${note.note_id}')">बदलें</button>
+          <button class="btn-ghost" onclick="closeModal()">बंद करें</button>
+          <button class="btn-primary btn-ic" onclick="openNoteEditor('${note.note_id}')">${editBtnHtml('लिखें')}</button>
         </div>
       </div>
     </div>
@@ -163,7 +169,7 @@ function openNotePinModal(noteId) {
     <h3 class="modal-title">${esc(note.title)}</h3>
     <div class="task-sub">${note.pinned ? 'पिन हटाएं?' : 'ऊपर पिन करें? (एक बार में 1 नोट पिन रहता है)'}</div>
     <div class="modal-actions">
-      <button class="btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn-ghost" onclick="closeModal()">बंद करें</button>
       <button class="btn-primary" onclick="closeModal(); togglePinNote('${note.note_id}')">${note.pinned ? 'Unpin' : 'Pin'}</button>
     </div>
   `);
@@ -197,7 +203,7 @@ function openNoteEditor(noteId) {
   const draftBody = readDraft('note_b', keyId, note ? note.body : '');
 
   openModal(`
-    <h3 class="modal-title">${note ? 'नोट बदलें' : 'नया नोट'}</h3>
+    <h3 class="modal-title">${note ? 'नोट में लिखें' : 'नया नोट'}</h3>
     <input id="mNoteTitle" class="modal-inp" value="${esc(draftTitle)}"
       oninput="saveNoteDraft('${note ? note.note_id : ''}')" placeholder="शीर्षक (जैसे टेंट, गाड़ी)" />
     <textarea id="mNoteBody" class="modal-inp" rows="6"
@@ -205,7 +211,7 @@ function openNoteEditor(noteId) {
     <div class="modal-actions" style="justify-content:${note ? 'space-between' : 'flex-end'};">
       ${note ? `<button class="btn-ghost" style="color:var(--no);" onclick="confirmDeleteNote('${note.note_id}')">हटाएं</button>` : ''}
       <div style="display:flex; gap:8px;">
-        <button class="btn-ghost" onclick="closeModal()">Cancel</button>
+        <button class="btn-ghost" onclick="closeModal()">बंद करें</button>
         <button id="saveNoteBtn" class="btn-primary" onclick="saveNoteItem('${note ? note.note_id : ''}')">Save</button>
       </div>
     </div>
@@ -281,7 +287,7 @@ function openBubbleActionMenu(encoded) {
     <h3 class="modal-title">संदेश से काम</h3>
     <div class="task-sub">${esc(clean)}</div>
     <div class="modal-actions">
-      <button class="btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn-ghost" onclick="closeModal()">बंद करें</button>
       <button class="btn-primary" onclick="openAddTaskModal('${encodeURIComponent(clean)}', true)">काम में जोड़ें</button>
     </div>
   `);
