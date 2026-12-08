@@ -79,12 +79,21 @@ function clearNoteHold() { if (noteHoldTimer) { clearTimeout(noteHoldTimer); not
 function renderNotesHtml(pid) {
   const prj = APP.projects.find(p => p.project_id === pid);
   const defTxt = String((prj && prj.note) || '').trim();
-  const defCard = `
-    <div class="default-note-card" onclick="openEditProjectNoteModal()">
-      <div class="default-note-tag">डिफ़ॉल्ट नोट</div>
-      <div class="default-note-body ${defTxt ? '' : 'empty'}">${esc(defTxt || 'वेन्यू या ज़रूरी बात जोड़ें...')}</div>
-    </div>
-  `;
+  const defCard = defTxt
+    ? `
+      <div class="default-note-card" onclick="openEditProjectNoteModal()">
+        <div class="default-note-tag">डिफ़ॉल्ट नोट्स</div>
+        <div class="default-note-body">${esc(defTxt)}</div>
+      </div>
+    `
+    : `
+      <div class="default-note-card" onclick="openEditProjectNoteModal()">
+        <div class="default-note-empty-row">
+          <span class="default-note-tag">डिफ़ॉल्ट नोट्स</span>
+          <span class="default-note-empty-val">Empty</span>
+        </div>
+      </div>
+    `;
 
   const list = (APP.notesByProject[pid] || []).slice().sort((a, b) => {
     if (Boolean(b.pinned) !== Boolean(a.pinned)) return b.pinned ? 1 : -1;
@@ -112,7 +121,7 @@ function renderNotesHtml(pid) {
     `;
   }).join('');
 
-  return `<div class="ws-body">${defCard}<div class="note-list">${cards || '<div class="empty-state">अभी कोई और नोट नहीं है।</div>'}</div></div>`;
+  return `<div class="ws-body"><div class="note-list">${defCard}${cards || '<div class="empty-state">अभी कोई और नोट नहीं है।</div>'}</div></div>`;
 }
 
 function openNoteReader(noteId) {
