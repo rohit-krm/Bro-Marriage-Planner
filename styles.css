@@ -1425,3 +1425,13 @@ button, input, textarea, select { font-family: inherit; }
   word-break: break-all;
   user-select: text;
 }
+.adm-sched-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 28px;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.adm-sched-row .modal-inp {
+  margin-bottom: 0;
+}
