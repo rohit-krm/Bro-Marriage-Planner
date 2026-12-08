@@ -39,8 +39,8 @@ function openEditProjectNoteModal() {
   const prj = getActiveProject();
   if (!prj) return;
   openModal(`
-    <h3 class="modal-title">प्रोजेक्ट का डिफ़ॉल्ट नोट</h3>
-    <div class="task-sub" style="margin-bottom:8px;">आप प्रोजेक्ट का डिफ़ॉल्ट नोट एडिट कर रहे हैं — ${esc(prj.naam)}</div>
+    <h3 class="modal-title">${esc(prj.naam)}</h3>
+    <div class="task-sub" style="margin-bottom:8px;">डिफ़ॉल्ट नोट</div>
     <textarea id="mPrjNote" class="modal-inp" rows="5" placeholder="वेन्यू या खास बात...">${esc(prj.note || '')}</textarea>
     <div class="modal-actions">
       <button class="btn-ghost" onclick="closeModal()">Cancel</button>
