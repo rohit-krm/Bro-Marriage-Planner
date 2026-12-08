@@ -67,6 +67,7 @@ function updateOnlineUi() {
     box.classList.add('hidden');
   }
 }
+
 function showToast(msg) {
   let el = document.getElementById('syncToast');
   if (!el) {
@@ -409,9 +410,10 @@ async function submitChat(pid) {
   inp.value = '';
   notifyTyping(false);
 
+  const tmpId = 'TMP_' + Date.now();
   const sender = firstName(APP.profile.name);
   APP.chatByProject[pid] = (APP.chatByProject[pid] || []).concat({
-    msg_id: 'TMP_' + Date.now(),
+    msg_id: tmpId,
     project_id: pid,
     user_id: myUid(),
     naam: sender,
@@ -424,13 +426,29 @@ async function submitChat(pid) {
   const box = document.getElementById('chatScroll');
   if (box) box.scrollTop = box.scrollHeight;
 
-  await sb.from('chat').insert({
+  const { data, error } = await sb.from('chat').insert({
     project_id: pid,
     user_id: myUid(),
     naam: sender,
     dp: APP.profile.dp || '',
     message: text
-  });
+  }).select().single();
+
+  if (error) {
+    APP.chatByProject[pid] = (APP.chatByProject[pid] || []).filter(m => m.msg_id !== tmpId);
+    saveCache();
+    patchChatMessages(pid);
+    showToast('Save fail: ' + (error.message || 'access check'));
+    return;
+  }
+
+  if (data) {
+    APP.chatByProject[pid] = (APP.chatByProject[pid] || [])
+      .filter(m => m.msg_id !== tmpId && String(m.msg_id) !== String(data.msg_id))
+      .concat(data);
+    saveCache();
+    patchChatMessages(pid);
+  }
 }
 
 function confirmVote(taskId, voteType) {
@@ -593,69 +611,13 @@ function esc(s) {
     .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-function updateOnlineUi() {
-  const badge = document.getElementById('onlineBadge');
-  const box = document.getElementById('pmOnline');
-  const count = APP.onlineNames.length;
-  if (APP.authState === 'ready' && count > 0) {
-    badge.innerText = String(count);
-    badge.classList.remove('hidden');
-    const items = APP.onlineNames
-      .map(n => `<div style="padding:2px 0;">● ${esc(n)}</div>`)
-      .join('');
-    box.innerHTML = `<div style="margin-bottom:4px;">Online (${count})</div>${items}`;
-    box.classList.remove('hidden');
-  } else {
-    badge.classList.add('hidden');
-    box.classList.add('hidden');
-  }
-}
-
-async function submitChat(pid) {
-  const inp = document.getElementById('chatInp');
-  const text = (inp && inp.value || '').trim();
-  if (!text || !APP.profile) return;
-  inp.value = '';
-  notifyTyping(false);
-
-  const tmpId = 'TMP_' + Date.now();
-  const sender = firstName(APP.profile.name);
-  APP.chatByProject[pid] = (APP.chatByProject[pid] || []).concat({
-    msg_id: tmpId,
-    project_id: pid,
-    user_id: myUid(),
-    naam: sender,
-    dp: APP.profile.dp || '',
-    message: text,
-    created_at: new Date().toISOString()
-  });
-  saveCache();
-  patchChatMessages(pid);
-  const box = document.getElementById('chatScroll');
-  if (box) box.scrollTop = box.scrollHeight;
-
-  const { data, error } = await sb.from('chat').insert({
-    project_id: pid,
-    user_id: myUid(),
-    naam: sender,
-    dp: APP.profile.dp || '',
-    message: text
-  }).select().single();
-
-  if (error) {
-    APP.chatByProject[pid] = (APP.chatByProject[pid] || []).filter(m => m.msg_id !== tmpId);
-    saveCache();
-    patchChatMessages(pid);
-    showToast('Save fail: ' + (error.message || 'access check'));
-    return;
-  }
-
-  if (data) {
-    APP.chatByProject[pid] = (APP.chatByProject[pid] || [])
-      .filter(m => m.msg_id !== tmpId && String(m.msg_id) !== String(data.msg_id))
-      .concat(data);
-    saveCache();
-    patchChatMessages(pid);
+function syncVisualViewport() {
+  if (!window.visualViewport) return;
+  document.documentElement.style.setProperty('--vvh', window.visualViewport.height + 'px');
+  window.scrollTo(0, 0);
+  if (APP.subTab === 'chat') {
+    const box = document.getElementById('chatScroll');
+    if (box) box.scrollTop = box.scrollHeight;
   }
 }
 
@@ -669,20 +631,10 @@ window.addEventListener('popstate', () => {
   syncTypingChannel();
   renderAll();
 });
-setInterval(renderTypingLine, 1200);
-initApp();
-
-function syncVisualViewport() {
-  if (!window.visualViewport) return;
-  document.documentElement.style.setProperty('--vvh', window.visualViewport.height + 'px');
-  window.scrollTo(0, 0);
-  if (APP.subTab === 'chat') {
-    const box = document.getElementById('chatScroll');
-    if (box) box.scrollTop = box.scrollHeight;
-  }
-}
 if (window.visualViewport) {
   window.visualViewport.addEventListener('resize', syncVisualViewport);
   window.visualViewport.addEventListener('scroll', () => window.scrollTo(0, 0));
   syncVisualViewport();
 }
+setInterval(renderTypingLine, 1200);
+initApp();
