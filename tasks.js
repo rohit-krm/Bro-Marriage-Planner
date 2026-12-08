@@ -1,6 +1,7 @@
 const MON_TITLE = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 let TASK_PAGE_MONEY_OPEN = false;
+let TASK_PAGE_FOCUS_OWNER = false;
 let KAAM_SORT = 'date';
 let KAAM_LIMIT = 10;
 
@@ -56,14 +57,15 @@ function compareByDateAsc(a, b) {
 }
 
 function taskStage(t) {
-  if (t.stage === 'Raay' || t.stage === 'Pakka' || t.stage === 'Ho gaya') return t.stage;
+  if (['Raay', 'Pakka', 'Ho gaya', 'Archive'].includes(t.stage)) return t.stage;
   return t.pakka ? 'Pakka' : 'Raay';
 }
 
 function stageOrder(st) {
   if (st === 'Raay') return 0;
   if (st === 'Pakka') return 1;
-  return 2;
+  if (st === 'Ho gaya') return 2;
+  return 3;
 }
 
 function approvedPendingTasks() {
@@ -106,6 +108,41 @@ async function toggleTaskDoneCheck(taskId) {
   if (error) showToast('Update fail: ' + (error.message || 'error'));
 }
 
+function openQuickAssignModal(taskId) {
+  const t = APP.tasks.find(x => x.task_id === taskId);
+  if (!t) return;
+  const memberRows = APP.members.map(m =>
+    `<button type="button" class="dd-item" onclick="applyQuickAssign('${t.task_id}', '${m.id}')"><span>${esc(firstName(m.name))}</span><span>›</span></button>`
+  ).join('');
+
+  openModal(`
+    <h3 class="modal-title">ज़िम्मेदारी</h3>
+    <div class="task-sub" style="margin-bottom:8px;">${esc(t.kaam)}</div>
+    <div class="dd-list">
+      ${memberRows}
+      <button type="button" class="dd-item" onclick="closeModal(); openTaskPage('${t.project_id}', '${t.task_id}', false, true)">
+        <span>नाम लिखें</span><span>+</span>
+      </button>
+    </div>
+    <div class="modal-actions"><button class="btn-ghost" onclick="closeModal()">Band</button></div>
+  `);
+}
+
+async function applyQuickAssign(taskId, ownerId) {
+  const t = APP.tasks.find(x => x.task_id === taskId);
+  if (!t) return;
+  closeModal();
+  t.owner_id = ownerId;
+  t.owner_name = '';
+  saveCache();
+  if (APP.projectId) renderProjectView();
+  else renderHomeView();
+  const { error } = await sb.from('tasks')
+    .update({ owner_id: ownerId, owner_name: '' })
+    .eq('task_id', taskId);
+  if (error) showToast('Update fail: ' + (error.message || 'error'));
+}
+
 function editIconSvg() {
   return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <path d="M12 20h9"></path>
@@ -134,16 +171,23 @@ function buildTaskRowHtml(t, prjName) {
     ? `<div class="task-meta-line">${metaParts.join('<span>·</span>')}</div>`
     : '';
 
-  const leadHtml = st === 'Raay'
-    ? `<span class="stage-pill stage-raay" style="margin-top:0;">Raay</span>`
-    : `<button type="button" class="task-chk ${st === 'Ho gaya' ? 'checked' : ''}" style="margin-top:0;"
-        onclick="toggleTaskDoneCheck('${t.task_id}')" title="हो गया">${st === 'Ho gaya' ? '✓' : ''}</button>`;
+  let leadHtml = '';
+  if (st === 'Raay') {
+    leadHtml = `<span class="stage-pill stage-raay" style="margin-top:0;">Raay</span>`;
+  } else if (st === 'Archive') {
+    leadHtml = `<span class="stage-pill stage-arch-pill" style="margin-top:0;">Archive</span>`;
+  } else {
+    leadHtml = `<button type="button" class="task-chk ${st === 'Ho gaya' ? 'checked' : ''}" style="margin-top:0;"
+      onclick="toggleTaskDoneCheck('${t.task_id}')" title="हो गया">${st === 'Ho gaya' ? '✓' : ''}</button>`;
+  }
 
   const ownerHtml = isMe
     ? `<span class="me-chip">Me</span>`
     : (ownerNm
       ? `<span class="owner-badge">${esc(ownerNm)}</span>`
-      : (st === 'Pakka' ? `<span class="unassigned-badge">ज़िम्मेदार नहीं</span>` : ''));
+      : (st === 'Pakka'
+        ? `<button type="button" class="unassigned-badge" onclick="openQuickAssignModal('${t.task_id}')">ज़िम्मेदार नहीं</button>`
+        : ''));
 
   const actionsHtml = st === 'Raay'
     ? `<div class="like-wrap">
@@ -160,8 +204,12 @@ function buildTaskRowHtml(t, prjName) {
         ${hasMoney ? `<button type="button" class="rupee-btn active" onclick="openTaskMoneyModal('${t.task_id}')" title="पैसे">₹</button>` : ''}
       </div>`;
 
+  const rowCls = st === 'Pakka'
+    ? 'pakka'
+    : (st === 'Ho gaya' ? 'stage-done' : (st === 'Archive' ? 'stage-arch' : ''));
+
   return `
-    <div class="task-row is-packed ${st === 'Pakka' ? 'pakka' : ''} ${st === 'Ho gaya' ? 'stage-done' : ''}">
+    <div class="task-row is-packed ${rowCls}">
       <div class="task-body-col">
         <div class="task-head-line">
           ${leadHtml}
@@ -208,7 +256,10 @@ function renderHomeKaamHtml() {
   const me = myUid();
 
   const sorted = APP.tasks
-    .filter(t => taskStage(t) !== 'Raay')
+    .filter(t => {
+      const st = taskStage(t);
+      return st === 'Pakka' || st === 'Ho gaya';
+    })
     .slice()
     .sort((a, b) => {
       const da = taskStage(a) === 'Ho gaya' ? 1 : 0;
@@ -229,7 +280,7 @@ function renderHomeKaamHtml() {
     ? `<div class="more-wrap"><button type="button" class="more-btn" onclick="seeMoreKaam()">See more</button></div>`
     : '';
 
-  return `<div class="task-list">${rows}</div>${moreHtml}`;
+  return `<div class="task-list flat-list">${rows}</div>${moreHtml}`;
 }
 
 function renderTasksHtml(pid) {
@@ -243,7 +294,7 @@ function renderTasksHtml(pid) {
     });
 
   if (!list.length) return '<div class="empty-state">Abhi koi kaam nahi hai.</div>';
-  return `<div class="ws-body"><div class="task-list">${list.map(t => buildTaskRowHtml(t, '')).join('')}</div></div>`;
+  return `<div class="ws-body"><div class="task-list flat-list">${list.map(t => buildTaskRowHtml(t, '')).join('')}</div></div>`;
 }
 
 async function toggleTaskLike(taskId) {
@@ -420,6 +471,7 @@ function renderTaskDetailPageHtml(prj, t) {
                 <option value="Raay" ${st === 'Raay' ? 'selected' : ''}>Raay</option>
                 <option value="Pakka" ${st === 'Pakka' ? 'selected' : ''}>Pakka</option>
                 <option value="Ho gaya" ${st === 'Ho gaya' ? 'selected' : ''}>Ho gaya</option>
+                <option value="Archive" ${st === 'Archive' ? 'selected' : ''}>Archive</option>
               </select>
             </div>
             <div>
@@ -595,7 +647,7 @@ async function saveEditedTask(taskId) {
   const bEl = document.getElementById('eTskBudget');
   const budget = bEl ? (bEl.value === '' ? null : Number(bEl.value)) : t.budget;
   const note = document.getElementById('eTskNote').value.trim();
-  const pakka = stage !== 'Raay';
+  const pakka = stage === 'Pakka' || stage === 'Ho gaya';
 
   Object.assign(t, { kaam, stage, pakka, tarikh, owner_id, owner_name, note, budget });
   saveCache();
