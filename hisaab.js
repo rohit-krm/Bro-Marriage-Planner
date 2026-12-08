@@ -104,19 +104,18 @@ async function saveTaskBudget(taskId) {
   if (error) showToast('Update fail: ' + (error.message || 'error'));
 }
 
-function renderHomeHisaabHtml() {
-  const tot = overallMoneyTotals();
+function renderPaymentsTableHtml(list) {
   const prjMap = {};
   APP.projects.forEach(p => { prjMap[p.project_id] = p.naam; });
   const taskMap = {};
   APP.tasks.forEach(t => { taskMap[t.task_id] = t.kaam; });
 
-  const list = (APP.payments || []).slice().sort((a, b) => {
+  const sorted = list.slice().sort((a, b) => {
     const d = String(b.paid_on || '').localeCompare(String(a.paid_on || ''));
     return d !== 0 ? d : String(b.created_at || '').localeCompare(String(a.created_at || ''));
   });
 
-  const rows = list.map(p => {
+  const rows = sorted.map(p => {
     const by = resolvePersonName(p.paid_by, p.paid_by_name) || '—';
     const desc = p.task_id
       ? (taskMap[p.task_id] || p.task_id)
@@ -134,24 +133,6 @@ function renderHomeHisaabHtml() {
   }).join('');
 
   return `
-    <div class="hisaab-summary">
-      <div class="hisaab-box">
-        <div class="hisaab-lbl">तय</div>
-        <div class="hisaab-val">${formatINR(tot.budget)}</div>
-      </div>
-      <div class="hisaab-box">
-        <div class="hisaab-lbl">दिया</div>
-        <div class="hisaab-val">${formatINR(tot.paid)}</div>
-      </div>
-      <div class="hisaab-box">
-        <div class="hisaab-lbl">बाकी</div>
-        <div class="hisaab-val">${formatINR(tot.baaki)}</div>
-      </div>
-    </div>
-    <div class="list-head">
-      <h2 class="list-title">हिसाब</h2>
-      <button class="btn-primary" onclick="openAddPaymentModal('', '')">+ खर्च</button>
-    </div>
     <div class="hisaab-tbl-wrap">
       <div class="recycler">${rows ? `
         <table class="hisaab-tbl">
@@ -169,18 +150,109 @@ function renderHomeHisaabHtml() {
   `;
 }
 
+function renderHomeHisaabHtml() {
+  const tot = overallMoneyTotals();
+  return `
+    <div class="hisaab-summary">
+      <div class="hisaab-box">
+        <div class="hisaab-lbl">तय</div>
+        <div class="hisaab-val">${formatINR(tot.budget)}</div>
+      </div>
+      <div class="hisaab-box">
+        <div class="hisaab-lbl">दिया</div>
+        <div class="hisaab-val">${formatINR(tot.paid)}</div>
+      </div>
+      <div class="hisaab-box">
+        <div class="hisaab-lbl">बाकी</div>
+        <div class="hisaab-val">${formatINR(tot.baaki)}</div>
+      </div>
+    </div>
+    <div class="list-head">
+      <h2 class="list-title">लेन-देन</h2>
+      <button class="btn-primary" onclick="openAddPaymentModal('', '')">+ खर्च</button>
+    </div>
+    ${renderPaymentsTableHtml(APP.payments || [])}
+  `;
+}
+
+function renderProjectHisaabHtml(pid) {
+  const tot = projectMoneyTotals(pid);
+  const taskIds = new Set(APP.tasks.filter(t => t.project_id === pid).map(t => t.task_id));
+  const list = (APP.payments || []).filter(p =>
+    p.project_id === pid || (p.task_id && taskIds.has(p.task_id))
+  );
+
+  return `
+    <div class="ws-body">
+      <div style="max-width:820px; margin:0 auto;">
+        <div class="hisaab-summary">
+          <div class="hisaab-box">
+            <div class="hisaab-lbl">तय</div>
+            <div class="hisaab-val">${formatINR(tot.budget)}</div>
+          </div>
+          <div class="hisaab-box">
+            <div class="hisaab-lbl">दिया</div>
+            <div class="hisaab-val">${formatINR(tot.paid)}</div>
+          </div>
+          <div class="hisaab-box">
+            <div class="hisaab-lbl">बाकी</div>
+            <div class="hisaab-val">${formatINR(tot.baaki)}</div>
+          </div>
+        </div>
+        ${renderPaymentsTableHtml(list)}
+      </div>
+    </div>
+  `;
+}
+
+function payTaskOptionsHtml(pid, selectedTaskId) {
+  const list = pid ? APP.tasks.filter(t => t.project_id === pid) : [];
+  const opts = list.map(t =>
+    `<option value="${esc(t.task_id)}" ${t.task_id === selectedTaskId ? 'selected' : ''}>${esc(t.kaam)}</option>`
+  ).join('');
+  return `<option value="">सीधा खर्च</option>${opts}`;
+}
+
+function syncPayTaskOptions(selectedTaskId) {
+  const pid = document.getElementById('mPayPrj')?.value || '';
+  const sel = document.getElementById('mPayTask');
+  if (sel) sel.innerHTML = payTaskOptionsHtml(pid, selectedTaskId || '');
+}
+
 function openAddPaymentModal(projectId, taskId) {
   const t = taskId ? APP.tasks.find(x => x.task_id === taskId) : null;
   const pid = projectId || (t ? t.project_id : '') || '';
+  const locked = Boolean(t);
   const prj = pid ? APP.projects.find(p => p.project_id === pid) : null;
 
   PICK.paidOpen = false;
   PICK.paidById = myUid();
   PICK.paidByName = '';
 
+  const prjOpts = APP.projects.map(p =>
+    `<option value="${esc(p.project_id)}" ${p.project_id === pid ? 'selected' : ''}>${esc(p.naam)}</option>`
+  ).join('');
+
+  const linkBlock = locked
+    ? `<div class="task-sub" style="margin-bottom:6px;">${esc(prj ? prj.naam : pid)} · ${esc(t.kaam)}</div>`
+    : `
+      <div class="paise-grid">
+        <div>
+          <label class="modal-lbl">प्रोजेक्ट</label>
+          <select id="mPayPrj" class="modal-sel" onchange="syncPayTaskOptions('')">
+            <option value="">कोई नहीं</option>
+            ${prjOpts}
+          </select>
+        </div>
+        <div>
+          <label class="modal-lbl">काम</label>
+          <select id="mPayTask" class="modal-sel">${payTaskOptionsHtml(pid, '')}</select>
+        </div>
+      </div>`;
+
   openModal(`
-    ${t ? `<div class="task-sub" style="margin-bottom:2px;">${esc(prj ? prj.naam : pid)} · ${esc(t.kaam)}</div>` : ''}
-    <h3 class="modal-title">${t ? 'नया भुगतान' : 'नया खर्च'}</h3>
+    <h3 class="modal-title">${locked ? 'नया भुगतान' : 'नया खर्च'}</h3>
+    ${linkBlock}
     <div class="paise-grid">
       <div>
         <label class="modal-lbl">रकम (₹)</label>
@@ -204,7 +276,9 @@ function openAddPaymentModal(projectId, taskId) {
   `);
 }
 
-async function saveNewPayment(projectId, taskId) {
+async function saveNewPayment(presetPid, presetTaskId) {
+  const project_id = (document.getElementById('mPayPrj')?.value ?? presetPid) || null;
+  const task_id = (document.getElementById('mPayTask')?.value ?? presetTaskId) || null;
   const amount = Number(document.getElementById('mPayAmt')?.value || 0);
   const paid_on = document.getElementById('mPayDate')?.value || todayIsoIN();
   const paid_by = PICK.paidById || null;
@@ -224,8 +298,8 @@ async function saveNewPayment(projectId, taskId) {
   const pay_id = nextCode(APP.payments || [], 'pay_id', 'PAY-', 3);
   const row = {
     pay_id,
-    project_id: projectId || null,
-    task_id: taskId || null,
+    project_id,
+    task_id,
     amount,
     paid_on,
     paid_by,
@@ -235,9 +309,9 @@ async function saveNewPayment(projectId, taskId) {
   };
 
   APP.payments = [row].concat(APP.payments || []);
-  if (taskId) {
-    const t = APP.tasks.find(x => x.task_id === taskId);
-    if (t) t.paid = taskPaidSum(taskId);
+  if (task_id) {
+    const t = APP.tasks.find(x => x.task_id === task_id);
+    if (t) t.paid = taskPaidSum(task_id);
   }
   saveCache();
   closeModal();
@@ -251,9 +325,9 @@ async function saveNewPayment(projectId, taskId) {
     return showToast('Save fail: ' + (error.message || 'error'));
   }
 
-  if (taskId) {
-    const sum = taskPaidSum(taskId);
-    await sb.from('tasks').update({ paid: sum }).eq('task_id', taskId);
+  if (task_id) {
+    const sum = taskPaidSum(task_id);
+    await sb.from('tasks').update({ paid: sum }).eq('task_id', task_id);
   }
 }
 
