@@ -124,7 +124,11 @@ function switchSubTab(tab) {
   syncUrl(); syncTypingChannel(); renderProjectView();
 }
 
-function switchHomeTab(tab) { APP.homeTab = tab === 'kaam' ? 'kaam' : 'projects'; renderHomeView(); }
+function switchHomeTab(tab) {
+  APP.homeTab = tab === 'kaam' ? 'kaam' : (tab === 'hisaab' ? 'hisaab' : 'projects');
+  renderHomeView();
+}
+
 function switchTaskScope(scope) { APP.taskScope = scope === 'all' ? 'all' : 'mine'; renderHomeView(); }
 function focusTask(taskId) { APP.focusTaskId = taskId; syncUrl(); }
 
@@ -166,17 +170,6 @@ function startCountdownLoop() {
 }
 
 function formatINR(n) { return '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN'); }
-
-function projectMoneyLabel(pid) {
-  let budgetSum = 0;
-  let paidSum = 0;
-  APP.tasks.filter(t => t.project_id === pid).forEach(t => {
-    if (t.budget != null && t.budget !== '') budgetSum += Number(t.budget) || 0;
-    if (t.paid != null && t.paid !== '') paidSum += Number(t.paid) || 0;
-  });
-  if (!budgetSum && !paidSum) return '';
-  return `${formatINR(paidSum)} / ${formatINR(budgetSum)}`;
-}
 
 function syncHeaderMode(prj) {
   const bar = document.getElementById('topBar');
@@ -278,6 +271,16 @@ function syncBottomNav(show) {
       </span>
       <span>Kaam</span>
     </button>
+    <button class="bnav-btn ${APP.homeTab === 'hisaab' ? 'active' : ''}" onclick="switchHomeTab('hisaab')">
+      <span class="bnav-ic">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M6 4h12"></path>
+          <path d="M6 9h12"></path>
+          <path d="M9 4c3 0 5 2 5 5s-2 5-5 5H6l9 7"></path>
+        </svg>
+      </span>
+      <span>Hisaab</span>
+    </button>
   `;
 }
 
@@ -320,6 +323,8 @@ function renderHomeView() {
   let bodyHtml = '';
   if (APP.homeTab === 'kaam') {
     bodyHtml = renderHomeKaamHtml();
+  } else if (APP.homeTab === 'hisaab') {
+    bodyHtml = renderHomeHisaabHtml();
   } else {
     const rows = APP.projects.map(pr => {
       const count = APP.tasks.filter(t => t.project_id === pr.project_id).length;
