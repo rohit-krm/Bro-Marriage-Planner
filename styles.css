@@ -1470,3 +1470,82 @@ button, input, textarea { font-family: inherit; }
   background: #F4F4F5;
   color: #71717A;
 }
+.rec-row {
+  padding-top: 15px;
+  padding-bottom: 15px;
+}
+
+.task-list.flat-list .task-row.stage-raay {
+  background: #FFFBF2;
+}
+.task-list.flat-list .task-row.pakka {
+  background: #FFFFFF;
+}
+.task-list.flat-list .task-row.stage-done {
+  background: #FAFAFA;
+  opacity: 0.72;
+}
+
+.task-grid-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+.task-lead-slot {
+  width: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.task-main-col {
+  flex: 1;
+  min-width: 0;
+}
+
+.default-note-card {
+  background: #FFF8EC;
+  border: 1px solid #F3DFC1;
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  cursor: pointer;
+}
+.default-note-tag {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #9A5B13;
+  margin-bottom: 4px;
+}
+.default-note-body {
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: var(--ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: pre-wrap;
+}
+.default-note-body.empty {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.btn-spin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.btn-spin .mini-spin {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.38);
+  border-top-color: #FFFFFF;
+  border-radius: 50%;
+  display: inline-block;
+  animation: spin 0.7s linear infinite;
+}
