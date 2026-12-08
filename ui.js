@@ -553,6 +553,77 @@ function renderAll() {
   }
 }
 
+function getPublicInviteUrl() {
+  return `${location.origin}/invite`;
+}
+
+function buildInviteQrSvg(url) {
+  if (typeof qrcode !== 'function') return '';
+  const qr = qrcode(0, 'M');
+  qr.addData(url);
+  qr.make();
+  return qr.createSvgTag(6, 2);
+}
+
+function renderInviteStripHtml() {
+  const url = getPublicInviteUrl();
+  return `
+    <div class="invite-strip">
+      <button type="button" class="invite-strip-link" onclick="openInviteLinkModal()" title="${esc(url)}">
+        <span>निमंत्रण लिंक</span>
+        <span class="invite-strip-url">${esc(url.replace(/^https?:\/\//, ''))}</span>
+      </button>
+      <button type="button" class="invite-strip-qr" onclick="openInviteQrModal()">Open QR</button>
+    </div>
+  `;
+}
+
+function openInviteQrModal() {
+  const url = getPublicInviteUrl();
+  const svg = buildInviteQrSvg(url);
+  openModal(`
+    <h3 class="modal-title">शादी निमंत्रण QR</h3>
+    <div class="invite-qr-box">${svg || '<div class="empty-state">QR लोड नहीं हुआ</div>'}</div>
+    <div class="invite-qr-url">${esc(url)}</div>
+    <div class="modal-actions" style="justify-content:space-between;">
+      <button type="button" class="btn-ghost" onclick="shareInviteLink()">शेयर करें</button>
+      <button type="button" class="btn-primary" onclick="closeModal()">बंद करें</button>
+    </div>
+  `);
+}
+
+function openInviteLinkModal() {
+  const url = getPublicInviteUrl();
+  openModal(`
+    <h3 class="modal-title">पब्लिक निमंत्रण लिंक</h3>
+    <div class="task-sub" style="margin-bottom:8px;">बिना लॉगिन कोई भी खोल सकता है।</div>
+    <div class="invite-qr-url" style="margin-bottom:10px;">${esc(url)}</div>
+    <div class="modal-actions" style="justify-content:space-between;">
+      <button type="button" class="btn-ghost" onclick="shareInviteLink()">शेयर करें</button>
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="btn-ghost" onclick="closeModal()">बंद करें</button>
+        <a class="btn-primary" style="text-decoration:none;" href="${esc(url)}" target="_blank" rel="noopener">ओपन करें</a>
+      </div>
+    </div>
+  `);
+}
+
+async function shareInviteLink() {
+  const url = getPublicInviteUrl();
+  const title = 'विवाह निमंत्रण · 05 मई 2027';
+  if (navigator.share) {
+    try { await navigator.share({ title, url }); return; } catch (e) {}
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast('लिंक कॉपी हो गया');
+      return;
+    } catch (e) {}
+  }
+  window.open('https://wa.me/?text=' + encodeURIComponent(`${title}\n${url}`), '_blank', 'noopener');
+}
+
 function openOverdueView() { KAAM_SORT = 'date'; switchHomeTab('kaam'); }
 
 function renderHomeDashboardHtml() {
@@ -572,6 +643,7 @@ function renderHomeDashboardHtml() {
       <div id="heroDays" class="hero-days">${p.days} Din Baaki</div>
       <div id="heroHms" class="hero-hms">${String(p.hours).padStart(2,'0')}h : ${String(p.mins).padStart(2,'0')}m : ${String(p.secs).padStart(2,'0')}s</div>
     </div>
+    ${renderInviteStripHtml()}
     ${overdueHtml}
     <div class="home-stats" onclick="switchHomeTab('hisaab')" style="cursor:pointer;">
       <div class="stat-card stat-bud">
