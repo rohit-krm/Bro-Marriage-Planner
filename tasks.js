@@ -1,4 +1,4 @@
-const MON_UPPER = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+const MON_TITLE = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 const PICK = {
   ownerOpen: false,
@@ -12,7 +12,7 @@ const PICK = {
 function formatDayMon(val) {
   const m = String(val || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!m) return '';
-  const mon = MON_UPPER[Number(m[2]) - 1] || m[2];
+  const mon = MON_TITLE[Number(m[2]) - 1] || m[2];
   return `${String(Number(m[3])).padStart(2, '0')} ${mon}`;
 }
 
@@ -62,12 +62,6 @@ function stageOrder(st) {
   return 2;
 }
 
-function stageClass(st) {
-  if (st === 'Pakka') return 'stage-pakka';
-  if (st === 'Ho gaya') return 'stage-done';
-  return 'stage-raay';
-}
-
 function taskCountdownHtml(tarikh) {
   const d = String(tarikh || '').slice(0, 10);
   if (!d) return `<span class="task-cd muted">तारीख़ नहीं</span>`;
@@ -98,7 +92,8 @@ function next7DaysPakkaCount() {
 
 function resolvePersonName(id, customName) {
   if (id) {
-    const m = APP.members.find(x => x.id === id);
+    const pool = (APP.allUsers && APP.allUsers.length) ? APP.allUsers : APP.members;
+    const m = pool.find(x => x.id === id);
     if (m) return firstName(m.name);
   }
   return String(customName || '').trim();
@@ -256,8 +251,9 @@ function showLikersModal(taskId) {
   if (!t) return;
   const likes = Array.isArray(t.tick_by) ? t.tick_by : [];
   const total = Math.max(1, APP.members.length);
+  const pool = (APP.allUsers && APP.allUsers.length) ? APP.allUsers : APP.members;
   const items = likes.map(uid => {
-    const m = APP.members.find(x => x.id === uid);
+    const m = pool.find(x => x.id === uid);
     const name = m ? firstName(m.name) : 'Member';
     const dp = m && m.dp ? m.dp : '';
     const av = dp
@@ -292,16 +288,12 @@ function renderCollapsiblePicker(kind) {
   const isCustom = !selId && Boolean(selName);
   const currentLabel = resolvePersonName(selId, selName) || 'चुनें';
 
-  const memberChips = APP.members.map(m => {
+  const memberRows = APP.members.map(m => {
     const nm = firstName(m.name);
-    return `<button type="button" class="owner-chip picker-opt ${selId === m.id ? 'active' : ''}"
-      onclick="pickPerson('${kind}', '${m.id}')">${esc(nm)}</button>`;
+    const active = selId === m.id;
+    return `<button type="button" class="dd-item ${active ? 'active' : ''}"
+      onclick="pickPerson('${kind}', '${m.id}')"><span>${esc(nm)}</span><span>${active ? '✓' : ''}</span></button>`;
   }).join('');
-
-  const noneChip = isOwner
-    ? `<button type="button" class="owner-chip picker-opt ${!selId && !isCustom ? 'active' : ''}"
-        onclick="pickPerson('${kind}', '')">कोई नहीं</button>`
-    : '';
 
   return `
     <button type="button" class="picker-btn" onclick="togglePersonPicker('${kind}')">
@@ -310,15 +302,19 @@ function renderCollapsiblePicker(kind) {
     </button>
     ${open ? `
       <div class="picker-panel">
-        <div class="owner-picker" style="margin-bottom:${isCustom ? '8px' : '0'};">
-          ${noneChip}
-          ${memberChips}
-          <button type="button" class="owner-chip picker-opt ${isCustom ? 'active' : ''}"
-            onclick="pickCustomPerson('${kind}')">नाम लिखें</button>
+        <div class="dd-list">
+          ${memberRows}
+          <button type="button" class="dd-item ${isCustom ? 'active' : ''}"
+            onclick="pickCustomPerson('${kind}')"><span>नाम लिखें</span><span>${isCustom ? '▾' : '+'}</span></button>
         </div>
         ${isCustom ? `
-          <input id="${kind}CustomInp" class="modal-inp" style="margin-bottom:0;" value="${esc(selName.trim())}"
-            oninput="updateCustomPerson('${kind}', this.value)" placeholder="नाम लिखें..." />` : ''}
+          <div class="dd-custom-row">
+            <input id="${kind}CustomInp" class="modal-inp" value="${esc(selName.trim())}"
+              oninput="updateCustomPerson('${kind}', this.value)"
+              onkeydown="if(event.key==='Enter'){event.preventDefault();confirmCustomPerson('${kind}');}"
+              placeholder="नाम लिखें" />
+            <button type="button" class="dd-ok-btn" onclick="confirmCustomPerson('${kind}')" title="पक्का करें">✓</button>
+          </div>` : ''}
       </div>` : ''}
   `;
 }
@@ -345,7 +341,7 @@ function pickPerson(kind, id) {
     PICK.paidOpen = false;
   }
   refreshPickerMount(kind);
-  clearPaidErr();
+  clearErr(kind === 'owner' ? 'ownerErr' : 'paidByErr');
 }
 
 function pickCustomPerson(kind) {
@@ -364,18 +360,34 @@ function pickCustomPerson(kind) {
     inp.focus();
     updateCustomPerson(kind, inp.value);
   }
-  clearPaidErr();
 }
 
 function updateCustomPerson(kind, val) {
   if (kind === 'owner') PICK.ownerName = val;
   else PICK.paidByName = val;
-  clearPaidErr();
+  clearErr(kind === 'owner' ? 'ownerErr' : 'paidByErr');
 }
 
-function clearPaidErr() {
-  const err = document.getElementById('paidByErr');
-  if (err) err.classList.add('hidden');
+function confirmCustomPerson(kind) {
+  const inp = document.getElementById(kind + 'CustomInp');
+  const val = (inp ? inp.value : (kind === 'owner' ? PICK.ownerName : PICK.paidByName)).trim();
+  if (!val) return;
+  if (kind === 'owner') {
+    PICK.ownerId = '';
+    PICK.ownerName = val;
+    PICK.ownerOpen = false;
+  } else {
+    PICK.paidById = '';
+    PICK.paidByName = val;
+    PICK.paidOpen = false;
+  }
+  refreshPickerMount(kind);
+  clearErr(kind === 'owner' ? 'ownerErr' : 'paidByErr');
+}
+
+function clearErr(id) {
+  const el = document.getElementById(id);
+  if (el) el.classList.add('hidden');
 }
 
 function togglePaiseBox() {
@@ -386,6 +398,12 @@ function togglePaiseBox() {
   if (mark) mark.innerText = hidden ? '▸' : '▾';
 }
 
+function updateLiveBaaki(paidSum) {
+  const bVal = Number(document.getElementById('eTskBudget')?.value || 0);
+  const el = document.getElementById('eTskBaakiVal');
+  if (el) el.innerText = formatINR(Math.max(0, bVal - paidSum));
+}
+
 function openAddTaskModal(prefillTitle, isEncoded) {
   let title = prefillTitle || '';
   if (isEncoded) { try { title = decodeURIComponent(title); } catch (e) {} }
@@ -393,12 +411,13 @@ function openAddTaskModal(prefillTitle, isEncoded) {
 
   openModal(`
     <h3 class="modal-title">Naya Kaam</h3>
-    <input id="mTskTitle" class="modal-inp" value="${esc(title)}" placeholder="Kaam (jaise 20 Bolero, DJ)" />
+    <input id="mTskTitle" class="modal-inp" value="${esc(title)}" placeholder="काम लिखें" />
     <label class="modal-lbl">तारीख</label>
     <input id="mTskDate" type="date" class="modal-inp" />
     <label class="modal-lbl">ज़िम्मेदार</label>
     <div id="ownerPickerMount">${renderCollapsiblePicker('owner')}</div>
-    <textarea id="mTskNote" class="modal-inp grow-inp" rows="1" oninput="autoGrowInput(this)" placeholder="Note"></textarea>
+    <div id="ownerErr" class="field-err hidden">ज़िम्मेदार चुनें या नाम लिखें।</div>
+    <textarea id="mTskNote" class="modal-inp grow-inp" rows="1" oninput="autoGrowInput(this)" placeholder="नोट"></textarea>
     <div class="modal-actions">
       <button class="btn-ghost" onclick="closeModal()">Cancel</button>
       <button class="btn-primary" onclick="saveNewTask()">Save</button>
@@ -413,6 +432,14 @@ async function saveNewTask() {
   const owner_name = owner_id ? '' : PICK.ownerName.trim();
   const note = document.getElementById('mTskNote').value.trim();
   if (!kaam || !APP.projectId) return;
+  if (!owner_id && !owner_name) {
+    PICK.ownerOpen = true;
+    refreshPickerMount('owner');
+    const err = document.getElementById('ownerErr');
+    if (err) err.classList.remove('hidden');
+    return;
+  }
+
   closeModal();
   const task_id = nextCode(APP.tasks, 'task_id', 'TSK-', 2);
   const row = {
@@ -435,12 +462,18 @@ function openEditTaskModal(taskId) {
   const hasMoney = (t.budget != null && t.budget !== '' && Number(t.budget) > 0) || paidSum > 0;
   initPickers(t);
 
+  const payRows = (APP.payments || []).filter(p => p.task_id === t.task_id).map(p => `
+    <div class="pay-mini-row" onclick="openPaymentDetailModal('${p.pay_id}')">
+      <span>${esc(formatDayMon(p.paid_on))} · ${esc(resolvePersonName(p.paid_by, p.paid_by_name) || '—')}${p.paid_to ? ' → ' + esc(p.paid_to) : ''}</span>
+      <span class="pay-mini-amt">${formatINR(p.amount)}</span>
+    </div>`).join('');
+
   openModal(`
     <h3 class="modal-title">काम अपडेट करें</h3>
     <input id="eTskTitle" class="modal-inp" value="${esc(t.kaam)}" placeholder="काम" />
     <div class="paise-grid">
       <div>
-        <label class="modal-lbl">स्टेज</label>
+        <label class="modal-lbl">स्टेटस</label>
         <select id="eTskStage" class="modal-sel">
           <option value="Raay" ${st === 'Raay' ? 'selected' : ''}>Raay</option>
           <option value="Pakka" ${st === 'Pakka' ? 'selected' : ''}>Pakka</option>
@@ -454,6 +487,7 @@ function openEditTaskModal(taskId) {
     </div>
     <label class="modal-lbl">ज़िम्मेदार</label>
     <div id="ownerPickerMount">${renderCollapsiblePicker('owner')}</div>
+    <div id="ownerErr" class="field-err hidden">ज़िम्मेदार चुनें या नाम लिखें।</div>
     <textarea id="eTskNote" class="modal-inp grow-inp" rows="1" oninput="autoGrowInput(this)" placeholder="नोट">${esc(t.note || '')}</textarea>
     <button type="button" class="paise-toggle" onclick="togglePaiseBox()">
       <span>Paise</span>
@@ -461,7 +495,11 @@ function openEditTaskModal(taskId) {
     </button>
     <div id="paiseBox" class="${hasMoney ? '' : 'hidden'}">
       <label class="modal-lbl">तय रकम (₹)</label>
-      <input id="eTskBudget" type="number" min="0" class="modal-inp" value="${t.budget ?? ''}" placeholder="40000" />
+      <input id="eTskBudget" type="number" min="0" class="modal-inp" value="${t.budget ?? ''}"
+        oninput="updateLiveBaaki(${paidSum})"
+        onblur="updateLiveBaaki(${paidSum})"
+        onkeydown="if(event.key==='Enter'){event.preventDefault();updateLiveBaaki(${paidSum});this.blur();}"
+        placeholder="0" />
       <div class="money-ro-grid">
         <div class="money-ro">
           <div class="money-ro-lbl">दिया</div>
@@ -469,16 +507,10 @@ function openEditTaskModal(taskId) {
         </div>
         <div class="money-ro">
           <div class="money-ro-lbl">बाकी</div>
-          <div class="money-ro-val">${formatINR(Math.max(0, (Number(t.budget) || 0) - paidSum))}</div>
+          <div id="eTskBaakiVal" class="money-ro-val">${formatINR(Math.max(0, (Number(t.budget) || 0) - paidSum))}</div>
         </div>
       </div>
-      <div class="pay-mini-list">
-        ${(APP.payments || []).filter(p => p.task_id === t.task_id).map(p => `
-          <div class="pay-mini-row" onclick="openPaymentDetailModal('${p.pay_id}')">
-            <span>${esc(formatDayMon(p.paid_on))} · ${esc(resolvePersonName(p.paid_by, p.paid_by_name) || '—')}${p.paid_to ? ' → ' + esc(p.paid_to) : ''}</span>
-            <span class="pay-mini-amt">${formatINR(p.amount)}</span>
-          </div>`).join('')}
-      </div>
+      ${payRows ? `<div class="pay-mini-list">${payRows}</div>` : ''}
       <button type="button" class="paise-toggle" style="margin-top:0;" onclick="openAddPaymentModal('${t.project_id}', '${t.task_id}')">
         <span>+ भुगतान जोड़ें</span>
         <span>+</span>
@@ -504,6 +536,14 @@ async function saveEditedTask(taskId) {
   const tarikh = document.getElementById('eTskDate').value || null;
   const owner_id = PICK.ownerId || null;
   const owner_name = owner_id ? '' : PICK.ownerName.trim();
+  if (!owner_id && !owner_name) {
+    PICK.ownerOpen = true;
+    refreshPickerMount('owner');
+    const err = document.getElementById('ownerErr');
+    if (err) err.classList.remove('hidden');
+    return;
+  }
+
   const bRaw = document.getElementById('eTskBudget').value;
   const budget = bRaw === '' ? null : Number(bRaw);
   const note = document.getElementById('eTskNote').value.trim();
