@@ -1,4 +1,3 @@
-let prjNoteExpanded = false;
 let bubbleHoldTimer = null;
 let noteHoldTimer = null;
 
@@ -36,30 +35,16 @@ function renderTypingLine() {
   else el.innerText = `${names.length} log type kar rahe hain...`;
 }
 
-function renderProjectNoteStrip(prj) {
-  const txt = String(prj.note || '').trim();
-  const label = txt || 'प्रोजेक्ट का नोट जोड़ें (वेन्यू, संदर्भ...)';
-  return `
-    <div class="prj-note-strip">
-      <div class="prj-note-inner">
-        <div class="prj-note-txt ${prjNoteExpanded ? '' : 'clamp'}" onclick="togglePrjNote()">${esc(label)}</div>
-        <button class="prj-note-edit" onclick="openEditProjectNoteModal()">${txt ? 'बदलें' : '+ नोट'}</button>
-      </div>
-    </div>
-  `;
-}
-
-function togglePrjNote() { prjNoteExpanded = !prjNoteExpanded; renderProjectView(); }
-
 function openEditProjectNoteModal() {
   const prj = getActiveProject();
   if (!prj) return;
   openModal(`
-    <h3 class="modal-title">${esc(prj.naam)} — नोट</h3>
-    <textarea id="mPrjNote" class="modal-inp" rows="4" placeholder="वेन्यू या खास बात...">${esc(prj.note || '')}</textarea>
+    <h3 class="modal-title">प्रोजेक्ट का डिफ़ॉल्ट नोट</h3>
+    <div class="task-sub" style="margin-bottom:8px;">आप प्रोजेक्ट का डिफ़ॉल्ट नोट एडिट कर रहे हैं — ${esc(prj.naam)}</div>
+    <textarea id="mPrjNote" class="modal-inp" rows="5" placeholder="वेन्यू या खास बात...">${esc(prj.note || '')}</textarea>
     <div class="modal-actions">
       <button class="btn-ghost" onclick="closeModal()">Cancel</button>
-      <button class="btn-primary" onclick="saveProjectNote()">Save</button>
+      <button id="savePrjNoteBtn" class="btn-primary" onclick="saveProjectNote()">Save</button>
     </div>
   `);
 }
@@ -68,12 +53,16 @@ async function saveProjectNote() {
   const prj = getActiveProject();
   if (!prj) return;
   const note = document.getElementById('mPrjNote').value.trim();
-  closeModal();
+  const btn = document.getElementById('savePrjNoteBtn');
+  setBtnBusy(btn, true, 'सेव...');
+  const { error } = await sb.from('projects').update({ note }).eq('project_id', prj.project_id);
+  setBtnBusy(btn, false);
+  if (error) return showToast('Note save nahi hua');
   prj.note = note;
   saveCache();
+  closeModal();
+  showToast('Saved');
   renderProjectView();
-  const { error } = await sb.from('projects').update({ note }).eq('project_id', prj.project_id);
-  if (error) showToast('Note save nahi hua');
 }
 
 function noteAuthorAvatar(note) {
@@ -88,11 +77,19 @@ function startNoteHold(noteId) { clearNoteHold(); noteHoldTimer = setTimeout(() 
 function clearNoteHold() { if (noteHoldTimer) { clearTimeout(noteHoldTimer); noteHoldTimer = null; } }
 
 function renderNotesHtml(pid) {
+  const prj = APP.projects.find(p => p.project_id === pid);
+  const defTxt = String((prj && prj.note) || '').trim();
+  const defCard = `
+    <div class="default-note-card" onclick="openEditProjectNoteModal()">
+      <div class="default-note-tag">डिफ़ॉल्ट नोट</div>
+      <div class="default-note-body ${defTxt ? '' : 'empty'}">${esc(defTxt || 'वेन्यू या ज़रूरी बात जोड़ें...')}</div>
+    </div>
+  `;
+
   const list = (APP.notesByProject[pid] || []).slice().sort((a, b) => {
     if (Boolean(b.pinned) !== Boolean(a.pinned)) return b.pinned ? 1 : -1;
     return String(b.updated_at || '').localeCompare(String(a.updated_at || ''));
   });
-  if (!list.length) return '<div class="empty-state">अभी कोई नोट नहीं है।</div>';
 
   const cards = list.map(n => {
     const who = firstName(n.updated_by_name || 'Member');
@@ -115,7 +112,7 @@ function renderNotesHtml(pid) {
     `;
   }).join('');
 
-  return `<div class="ws-body"><div class="note-list">${cards}</div></div>`;
+  return `<div class="ws-body">${defCard}<div class="note-list">${cards || '<div class="empty-state">अभी कोई और नोट नहीं है।</div>'}</div></div>`;
 }
 
 function openNoteReader(noteId) {
@@ -200,7 +197,7 @@ function openNoteEditor(noteId) {
       ${note ? `<button class="btn-ghost" style="color:var(--no);" onclick="confirmDeleteNote('${note.note_id}')">हटाएं</button>` : ''}
       <div style="display:flex; gap:8px;">
         <button class="btn-ghost" onclick="closeModal()">Cancel</button>
-        <button class="btn-primary" onclick="saveNoteItem('${note ? note.note_id : ''}')">Save</button>
+        <button id="saveNoteBtn" class="btn-primary" onclick="saveNoteItem('${note ? note.note_id : ''}')">Save</button>
       </div>
     </div>
   `);
@@ -212,30 +209,35 @@ async function saveNoteItem(noteId) {
   const title = document.getElementById('mNoteTitle').value.trim();
   const body = document.getElementById('mNoteBody').value.trim();
   if (!title) return;
-  const keyId = noteId || (pid + '_new');
-  clearDraft('note_t', keyId); clearDraft('note_b', keyId);
-  closeModal();
 
+  const btn = document.getElementById('saveNoteBtn');
+  setBtnBusy(btn, true, 'सेव...');
   const who = firstName(APP.profile && APP.profile.name);
+  const keyId = noteId || (pid + '_new');
+
   if (noteId) {
     const existing = (APP.notesByProject[pid] || []).find(n => n.note_id === noteId);
     const payload = { title, body, updated_by: myUid(), updated_by_name: who };
+    const { error } = await sb.from('notes').update(payload).eq('note_id', noteId);
+    setBtnBusy(btn, false);
+    if (error) return showToast('Note fail: ' + (error.message || 'error'));
     upsertNoteLocal({
       note_id: noteId, project_id: pid, pinned: Boolean(existing && existing.pinned),
       ...payload, updated_at: new Date().toISOString()
     });
-    saveCache(); renderProjectView();
-    const { error } = await sb.from('notes').update(payload).eq('note_id', noteId);
-    if (error) showToast('Note fail: ' + (error.message || 'error'));
+    clearDraft('note_t', keyId); clearDraft('note_b', keyId);
+    saveCache(); closeModal(); showToast('Saved'); renderProjectView();
     return;
   }
 
   const newId = nextCode(allNotesFlat(), 'note_id', 'NTE-', 2);
   const row = { note_id: newId, project_id: pid, title, body, pinned: false, updated_by: myUid(), updated_by_name: who };
-  upsertNoteLocal({ ...row, updated_at: new Date().toISOString() });
-  saveCache(); renderProjectView();
   const { error } = await sb.from('notes').insert(row);
-  if (error) showToast('Note fail: ' + (error.message || 'error'));
+  setBtnBusy(btn, false);
+  if (error) return showToast('Note fail: ' + (error.message || 'error'));
+  upsertNoteLocal({ ...row, updated_at: new Date().toISOString() });
+  clearDraft('note_t', keyId); clearDraft('note_b', keyId);
+  saveCache(); closeModal(); showToast('Saved'); renderProjectView();
 }
 
 function confirmDeleteNote(noteId) {
