@@ -302,23 +302,28 @@ function setupRealtime() {
   if (!APP.presenceCh && APP.session && APP.profile) {
     const ch = sb.channel('vivah-online', { config: { presence: { key: myUid() } } });
     ch.on('presence', { event: 'sync' }, () => {
-      const names = [];
-      const seen = new Set();
-      Object.values(ch.presenceState()).forEach(entries => {
+      const state = ch.presenceState();
+      const people = [];
+      Object.keys(state).forEach(uid => {
+        const entries = state[uid];
         const first = entries && entries[0];
         if (!first || !first.name) return;
-        const fn = firstName(first.name);
-        if (!seen.has(fn.toLowerCase())) {
-          seen.add(fn.toLowerCase());
-          names.push(fn);
-        }
+        people.push({
+          uid,
+          name: firstName(first.name),
+          dp: first.dp || ''
+        });
       });
-      APP.onlineNames = names;
+      APP.onlineNames = people;
       updateOnlineUi();
     });
     ch.subscribe(async status => {
       if (status === 'SUBSCRIBED') {
-        await ch.track({ name: firstName(APP.profile.name), at: Date.now() });
+        await ch.track({
+          name: firstName(APP.profile.name),
+          dp: APP.profile.dp || '',
+          at: Date.now()
+        });
       }
     });
     APP.presenceCh = ch;
