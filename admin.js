@@ -1,0 +1,381 @@
+const ADMIN_STATE = {
+  open: false,
+  tab: 'projects',
+  query: '',
+  promptText: '',
+  promptLoaded: false
+};
+
+let adminHoldTimer = null;
+
+function isAdminUser() {
+  const p = APP.profile || {};
+  const tag = String(p.status || p.role || '').trim().toLowerCase();
+  return tag === 'admin';
+}
+
+function ensureAdminMenuItem() {
+  const syncBtn = document.getElementById('pmSyncBtn');
+  if (!syncBtn) return null;
+  let btn = document.getElementById('pmAdminBtn');
+  if (!btn) {
+    btn = document.createElement('button');
+    btn.id = 'pmAdminBtn';
+    btn.className = 'pm-item hidden';
+    btn.innerText = 'एडमिन पोर्टल';
+    btn.onclick = ev => {
+      ev.stopPropagation();
+      closeProfileMenu();
+      openAdminPortal();
+    };
+    syncBtn.insertAdjacentElement('beforebegin', btn);
+  }
+  return btn;
+}
+
+async function openAdminPortal() {
+  if (APP.authState !== 'ready' || !isAdminUser()) return;
+  if (typeof AI_STATE !== 'undefined') AI_STATE.open = false;
+  ADMIN_STATE.open = true;
+  renderAll();
+  await Promise.all([loadAdminUsers(), loadAdminPrompt()]);
+  if (ADMIN_STATE.open) renderAll();
+}
+
+function closeAdminPortal() {
+  ADMIN_STATE.open = false;
+  renderAll();
+}
+
+function switchAdminTab(tab) {
+  ADMIN_STATE.tab = ['projects', 'tasks', 'hisaab', 'users', 'prompt'].includes(tab) ? tab : 'projects';
+  ADMIN_STATE.query = '';
+  renderAll();
+  if (ADMIN_STATE.tab === 'users') loadAdminUsers().then(() => { if (ADMIN_STATE.open) renderAll(); });
+  if (ADMIN_STATE.tab === 'prompt' && !ADMIN_STATE.promptLoaded) {
+    loadAdminPrompt().then(() => { if (ADMIN_STATE.open) renderAll(); });
+  }
+}
+
+function setAdminQuery(val) {
+  ADMIN_STATE.query = val;
+  const mount = document.getElementById('admListMount');
+  if (mount) mount.innerHTML = renderAdminTabBody();
+}
+
+async function loadAdminUsers() {
+  const { data } = await sb
+    .from('users')
+    .select('id, name, email, status, ai_credits, ai_credits_date')
+    .order('name', { ascending: true });
+  if (Array.isArray(data)) APP.allUsers = data;
+}
+
+async function loadAdminPrompt() {
+  const { data } = await sb
+    .from('app_config')
+    .select('value')
+    .eq('key', 'ai_prompt')
+    .maybeSingle();
+  ADMIN_STATE.promptText = (data && data.value) || '';
+  ADMIN_STATE.promptLoaded = true;
+}
+
+function startAdminHold(kind, id) {
+  clearAdminHold();
+  adminHoldTimer = setTimeout(() => openAdminItemMenu(kind, id), 520);
+}
+function clearAdminHold() {
+  if (adminHoldTimer) {
+    clearTimeout(adminHoldTimer);
+    adminHoldTimer = null;
+  }
+}
+
+function admRowHtml(kind, id, title, rightMeta) {
+  return `
+    <div class="adm-row"
+      oncontextmenu="event.preventDefault(); openAdminItemMenu('${kind}', '${esc(id)}')"
+      ontouchstart="startAdminHold('${kind}', '${esc(id)}')"
+      ontouchend="clearAdminHold()"
+      ontouchmove="clearAdminHold()">
+      <span class="adm-title">${esc(title)}</span>
+      ${rightMeta ? `<span class="adm-meta">${esc(rightMeta)}</span>` : ''}
+    </div>
+  `;
+}
+
+function renderAdminTabBody() {
+  const q = ADMIN_STATE.query.trim().toLowerCase();
+  const hit = s => !q || String(s || '').toLowerCase().includes(q);
+
+  if (ADMIN_STATE.tab === 'projects') {
+    const rows = APP.projects
+      .filter(p => hit(p.naam) || hit(p.project_id))
+      .map(p => admRowHtml('project', p.project_id, p.naam, formatDayMon(p.tarikh)))
+      .join('');
+    return `<div class="adm-list">${rows || '<div class="empty-state">कुछ नहीं मिला।</div>'}</div>`;
+  }
+
+  if (ADMIN_STATE.tab === 'tasks') {
+    const rows = APP.tasks
+      .filter(t => hit(t.kaam) || hit(t.task_id))
+      .map(t => admRowHtml('task', t.task_id, t.kaam, taskStage(t)))
+      .join('');
+    return `<div class="adm-list">${rows || '<div class="empty-state">कुछ नहीं मिला।</div>'}</div>`;
+  }
+
+  if (ADMIN_STATE.tab === 'hisaab') {
+    const taskMap = {};
+    APP.tasks.forEach(t => { taskMap[t.task_id] = t.kaam; });
+    const rows = (APP.payments || [])
+      .filter(p => {
+        const lbl = p.task_id ? (taskMap[p.task_id] || p.task_id) : (p.paid_to || 'खर्च');
+        return hit(lbl) || hit(p.pay_id) || hit(p.paid_to);
+      })
+      .map(p => {
+        const lbl = p.task_id ? (taskMap[p.task_id] || p.task_id) : (p.paid_to || 'खर्च');
+        return admRowHtml('payment', p.pay_id, lbl, formatINR(p.amount));
+      })
+      .join('');
+    return `<div class="adm-list">${rows || '<div class="empty-state">कुछ नहीं मिला।</div>'}</div>`;
+  }
+
+  if (ADMIN_STATE.tab === 'users') {
+    const pool = (APP.allUsers && APP.allUsers.length) ? APP.allUsers : APP.members;
+    const rows = pool
+      .filter(u => hit(u.name) || hit(u.email) || hit(u.status))
+      .map(u => {
+        const st = u.status || 'Approved';
+        const cr = u.ai_credits != null ? `${u.ai_credits} cr` : '10 cr';
+        return admRowHtml('user', u.id, u.name || u.email || u.id, `${st} · ${cr}`);
+      })
+      .join('');
+    return `<div class="adm-list">${rows || '<div class="empty-state">कोई यूज़र नहीं।</div>'}</div>`;
+  }
+
+  return `
+    <div class="task-page-card">
+      <label class="modal-lbl">AI Saathi प्रॉम्प्ट</label>
+      <textarea id="admPromptInp" class="notion-note" style="min-height:220px;"
+        placeholder="सिस्टम प्रॉम्प्ट लिखें...">${esc(ADMIN_STATE.promptText)}</textarea>
+      <div class="modal-actions">
+        <button id="admPromptSaveBtn" type="button" class="btn-primary" onclick="saveAdminPrompt()">Save</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderAdminPortalView() {
+  const showSearch = ADMIN_STATE.tab !== 'prompt';
+  return `
+    <div class="sub-bar">
+      <div class="sub-inner" style="overflow-x:auto;">
+        <div class="tab-pills">
+          <button class="tab-pill ${ADMIN_STATE.tab === 'projects' ? 'active' : ''}" onclick="switchAdminTab('projects')">Projects</button>
+          <button class="tab-pill ${ADMIN_STATE.tab === 'tasks' ? 'active' : ''}" onclick="switchAdminTab('tasks')">Kaam</button>
+          <button class="tab-pill ${ADMIN_STATE.tab === 'hisaab' ? 'active' : ''}" onclick="switchAdminTab('hisaab')">Hisaab</button>
+          <button class="tab-pill ${ADMIN_STATE.tab === 'users' ? 'active' : ''}" onclick="switchAdminTab('users')">Users</button>
+          <button class="tab-pill ${ADMIN_STATE.tab === 'prompt' ? 'active' : ''}" onclick="switchAdminTab('prompt')">Prompt</button>
+        </div>
+      </div>
+    </div>
+    <div class="ws-body">
+      <div class="adm-wrap">
+        ${showSearch ? `
+          <input class="modal-inp adm-search" value="${esc(ADMIN_STATE.query)}"
+            oninput="setAdminQuery(this.value)" placeholder="खोजें..." />
+          <div class="adm-hint">लिखने या हटाने के लिए आइटम दबाकर रखें</div>` : ''}
+        <div id="admListMount">${renderAdminTabBody()}</div>
+      </div>
+    </div>
+  `;
+}
+
+function openAdminItemMenu(kind, id) {
+  if (kind === 'user') return openAdminUserEditModal(id);
+
+  let title = id;
+  if (kind === 'project') title = (APP.projects.find(p => p.project_id === id) || {}).naam || id;
+  if (kind === 'task') title = (APP.tasks.find(t => t.task_id === id) || {}).kaam || id;
+  if (kind === 'payment') {
+    const p = (APP.payments || []).find(x => x.pay_id === id);
+    title = p ? `${formatINR(p.amount)} · ${p.paid_to || 'खर्च'}` : id;
+  }
+
+  openModal(`
+    <h3 class="modal-title">${esc(title)}</h3>
+    <div class="modal-actions" style="justify-content:space-between;">
+      <button type="button" class="btn-ghost" style="color:var(--no);" onclick="confirmAdminDelete('${kind}', '${esc(id)}')">हटाएं</button>
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="btn-ghost" onclick="closeModal()">बंद करें</button>
+        <button type="button" class="btn-primary btn-ic" onclick="openAdminEdit('${kind}', '${esc(id)}')">${editBtnHtml('लिखें')}</button>
+      </div>
+    </div>
+  `);
+}
+
+function openAdminEdit(kind, id) {
+  if (kind === 'project') {
+    const p = APP.projects.find(x => x.project_id === id);
+    if (!p) return;
+    openModal(`
+      <h3 class="modal-title">प्रोजेक्ट में लिखें</h3>
+      <input id="admPrjName" class="modal-inp" value="${esc(p.naam)}" placeholder="नाम" />
+      <input id="admPrjDate" type="date" class="modal-inp" value="${esc(p.tarikh || '')}" />
+      <div class="modal-actions">
+        <button type="button" class="btn-ghost" onclick="closeModal()">बंद करें</button>
+        <button id="admSaveBtn" type="button" class="btn-primary" onclick="saveAdminProject('${esc(p.project_id)}')">Save</button>
+      </div>
+    `);
+    return;
+  }
+  if (kind === 'task') {
+    const t = APP.tasks.find(x => x.task_id === id);
+    if (!t) return;
+    closeModal();
+    ADMIN_STATE.open = false;
+    openTaskPage(t.project_id, t.task_id, false);
+    return;
+  }
+  if (kind === 'payment') {
+    openEditPaymentModal(id);
+  }
+}
+
+async function saveAdminProject(pid) {
+  const p = APP.projects.find(x => x.project_id === pid);
+  if (!p) return;
+  const naam = document.getElementById('admPrjName').value.trim();
+  const tarikh = document.getElementById('admPrjDate').value || null;
+  if (!naam) return;
+
+  const btn = document.getElementById('admSaveBtn');
+  setBtnBusy(btn, true, 'सेव...');
+  const { error } = await sb.from('projects').update({ naam, tarikh }).eq('project_id', pid);
+  setBtnBusy(btn, false);
+  if (error) return showToast('Update fail: ' + (error.message || 'error'));
+
+  p.naam = naam;
+  p.tarikh = tarikh;
+  saveCache();
+  closeModal();
+  showToast('Saved');
+  renderAll();
+}
+
+function confirmAdminDelete(kind, id) {
+  openModal(`
+    <h3 class="modal-title">पक्का हटाएं?</h3>
+    <div class="task-sub">यह डेटाबेस से हट जाएगा।</div>
+    <div class="modal-actions">
+      <button type="button" class="btn-ghost" onclick="closeModal()">नहीं</button>
+      <button id="admDelBtn" type="button" class="btn-primary" style="background:var(--no);"
+        onclick="execAdminDelete('${kind}', '${esc(id)}')">हाँ, हटाएं</button>
+    </div>
+  `);
+}
+
+async function execAdminDelete(kind, id) {
+  const btn = document.getElementById('admDelBtn');
+  setBtnBusy(btn, true, 'हट रहा है...');
+  let error = null;
+
+  if (kind === 'project') {
+    ({ error } = await sb.from('projects').delete().eq('project_id', id));
+    if (!error) {
+      APP.projects = APP.projects.filter(p => p.project_id !== id);
+      APP.tasks = APP.tasks.filter(t => t.project_id !== id);
+    }
+  } else if (kind === 'task') {
+    ({ error } = await sb.from('tasks').delete().eq('task_id', id));
+    if (!error) APP.tasks = APP.tasks.filter(t => t.task_id !== id);
+  } else if (kind === 'payment') {
+    const target = (APP.payments || []).find(p => p.pay_id === id);
+    ({ error } = await sb.from('payments').delete().eq('pay_id', id));
+    if (!error) {
+      APP.payments = (APP.payments || []).filter(p => p.pay_id !== id);
+      if (target && target.task_id) {
+        const sum = taskPaidSum(target.task_id);
+        const t = APP.tasks.find(x => x.task_id === target.task_id);
+        if (t) t.paid = sum;
+        await sb.from('tasks').update({ paid: sum }).eq('task_id', target.task_id);
+      }
+    }
+  }
+
+  setBtnBusy(btn, false);
+  if (error) return showToast('Delete fail: ' + (error.message || 'error'));
+
+  saveCache();
+  closeModal();
+  showToast('हट गया');
+  renderAll();
+}
+
+function openAdminUserEditModal(uid) {
+  const pool = (APP.allUsers && APP.allUsers.length) ? APP.allUsers : APP.members;
+  const u = pool.find(x => x.id === uid);
+  if (!u) return;
+  const st = u.status || 'Approved';
+  const cr = u.ai_credits != null ? Number(u.ai_credits) : 10;
+
+  openModal(`
+    <h3 class="modal-title">${esc(u.name || 'User')}</h3>
+    <div class="task-sub" style="margin-bottom:8px;">${esc(u.email || '')}</div>
+    <label class="modal-lbl">एक्सेस / अप्रूवल</label>
+    <select id="admUsrStatus" class="modal-sel">
+      <option value="Pending" ${st === 'Pending' ? 'selected' : ''}>Pending</option>
+      <option value="Approved" ${st === 'Approved' ? 'selected' : ''}>Approved</option>
+      <option value="Admin" ${st === 'Admin' ? 'selected' : ''}>Admin</option>
+    </select>
+    <label class="modal-lbl">AI क्रेडिट्स</label>
+    <input id="admUsrCredits" type="number" min="0" class="modal-inp" value="${cr}" />
+    <div class="modal-actions">
+      <button type="button" class="btn-ghost" onclick="closeModal()">बंद करें</button>
+      <button id="admUsrSaveBtn" type="button" class="btn-primary" onclick="saveAdminUser('${esc(u.id)}')">Save</button>
+    </div>
+  `);
+}
+
+async function saveAdminUser(uid) {
+  const status = document.getElementById('admUsrStatus').value;
+  const ai_credits = Math.max(0, Number(document.getElementById('admUsrCredits').value || 0));
+  const ai_credits_date = todayIstKey();
+
+  const btn = document.getElementById('admUsrSaveBtn');
+  setBtnBusy(btn, true, 'सेव...');
+  const { error } = await sb
+    .from('users')
+    .update({ status, ai_credits, ai_credits_date })
+    .eq('id', uid);
+  setBtnBusy(btn, false);
+  if (error) return showToast('Update fail: ' + (error.message || 'error'));
+
+  const pool = (APP.allUsers && APP.allUsers.length) ? APP.allUsers : APP.members;
+  const u = pool.find(x => x.id === uid);
+  if (u) Object.assign(u, { status, ai_credits, ai_credits_date });
+  if (uid === myUid() && typeof AI_STATE !== 'undefined') {
+    AI_STATE.credits = ai_credits;
+  }
+  saveCache();
+  closeModal();
+  showToast('Saved');
+  renderAll();
+}
+
+async function saveAdminPrompt() {
+  const value = (document.getElementById('admPromptInp')?.value || '').trim();
+  if (!value) return showToast('प्रॉम्प्ट खाली है');
+  const btn = document.getElementById('admPromptSaveBtn');
+  setBtnBusy(btn, true, 'सेव...');
+  const { error } = await sb
+    .from('app_config')
+    .upsert({ key: 'ai_prompt', value }, { onConflict: 'key' });
+  setBtnBusy(btn, false);
+  if (error) return showToast('Save fail: ' + (error.message || 'error'));
+
+  ADMIN_STATE.promptText = value;
+  ADMIN_STATE.promptLoaded = true;
+  showToast('Saved');
+}
