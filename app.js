@@ -1,0 +1,406 @@
+const FS_KEY = 'vivah27_font_px';
+const CACHE_PREFIX = 'vivah27_sb_cache_v1_';
+const IST = 'Asia/Kolkata';
+
+let sb = null;
+
+const APP = {
+  session: null,
+  profile: null,
+  authState: 'checking',
+  appName: 'Vivah 2027',
+  weddingDate: '2027-05-05T00:00:00+05:30',
+  members: [],
+  projects: [],
+  tasks: [],
+  chatByProject: {},
+  projectId: null,
+  focusTaskId: null,
+  subTab: 'task',
+  fontPx: Math.min(18, Math.max(14, Number(localStorage.getItem(FS_KEY) || 16))),
+  onlineNames: [],
+  typingByUser: {},
+  presenceCh: null,
+  dbCh: null,
+  typingCh: null,
+  typingChannelPid: null,
+  lastTypingSent: 0,
+  timer: null
+};
+
+function firstName(full) {
+  return String(full || 'Member').trim().split(/\s+/)[0] || 'Member';
+}
+
+function isApproved(st) {
+  const s = String(st || '').trim().toLowerCase();
+  return s === 'member' || s === 'admin';
+}
+
+function myUid() {
+  return APP.session && APP.session.user ? APP.session.user.id : '';
+}
+
+function cacheKey() {
+  return myUid() ? CACHE_PREFIX + myUid() : '';
+}
+
+function saveCache() {
+  const ck = cacheKey();
+  if (!ck || APP.authState !== 'ready') return;
+  localStorage.setItem(ck, JSON.stringify({
+    appName: APP.appName,
+    weddingDate: APP.weddingDate,
+    members: APP.members,
+    projects: APP.projects,
+    tasks: APP.tasks,
+    chatByProject: APP.chatByProject
+  }));
+}
+
+function loadCache() {
+  const ck = cacheKey();
+  if (!ck) return false;
+  try {
+    const raw = JSON.parse(localStorage.getItem(ck) || 'null');
+    if (!raw) return false;
+    APP.appName = raw.appName || APP.appName;
+    APP.weddingDate = raw.weddingDate || APP.weddingDate;
+    APP.members = raw.members || [];
+    APP.projects = raw.projects || [];
+    APP.tasks = raw.tasks || [];
+    APP.chatByProject = raw.chatByProject || {};
+    return true;
+  } catch (e) { return false; }
+}
+
+function formatDateIN(val) {
+  if (!val) return '';
+  const s = String(val).trim();
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+  const dt = new Date(s);
+  if (isNaN(dt.getTime())) return s;
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: IST }).formatToParts(dt);
+  const get = t => (parts.find(p => p.type === t) || {}).value || '';
+  return `${get('day')}-${get('month')}-${get('year')}`;
+}
+
+function dateKeyFromIso(iso) {
+  if (!iso) return '';
+  const dt = new Date(iso);
+  if (isNaN(dt.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: IST }).formatToParts(dt);
+  const get = t => (parts.find(p => p.type === t) || {}).value || '';
+  return `${get('day')}-${get('month')}-${get('year')}`;
+}
+
+function timeLabelFromIso(iso) {
+  if (!iso) return '';
+  const dt = new Date(iso);
+  if (isNaN(dt.getTime())) return '';
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone: IST, hour: 'numeric', minute: '2-digit', hour12: true
+  }).format(dt).toLowerCase();
+}
+
+function dayPillLabel(dateKey) {
+  if (!dateKey) return '';
+  if (dateKey === dateKeyFromIso(new Date().toISOString())) return 'Aaj';
+  if (dateKey === dateKeyFromIso(new Date(Date.now() - 86400000).toISOString())) return 'Kal';
+  return dateKey;
+}
+
+function parseRoute(path) {
+  const parts = String(path || location.pathname).replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
+  const pid = (parts[0] || '').toUpperCase();
+  const tab = (parts[1] || '').toLowerCase() === 'chat' ? 'chat' : 'task';
+  const taskId = parts[2] ? parts[2].toUpperCase() : null;
+  return { pid, tab, taskId };
+}
+
+function applyRoute(path) {
+  const { pid, tab, taskId } = parseRoute(path);
+  if (!pid) {
+    APP.projectId = null; APP.focusTaskId = null; APP.subTab = 'task';
+    return;
+  }
+  const match = APP.projects.find(p => String(p.project_id).toUpperCase() === pid);
+  APP.projectId = match ? match.project_id : null;
+  APP.subTab = match ? tab : 'task';
+  APP.focusTaskId = match ? taskId : null;
+}
+
+function currentRoutePath() {
+  if (!APP.projectId) return '/';
+  if (APP.subTab === 'task' && APP.focusTaskId) return `/${APP.projectId}/task/${APP.focusTaskId}`;
+  return `/${APP.projectId}/${APP.subTab}`;
+}
+
+function syncUrl() {
+  const next = currentRoutePath();
+  if (location.pathname !== next) history.pushState(null, '', next);
+}
+
+async function loginWithGoogle() {
+  if (!sb) return;
+  closeProfileMenu();
+  await sb.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo: location.origin + location.pathname,
+      queryParams: { prompt: 'select_account' }
+    }
+  });
+}
+
+async function logoutAccount() {
+  closeProfileMenu();
+  teardownRealtime();
+  if (sb) await sb.auth.signOut();
+  APP.session = null;
+  APP.profile = null;
+  APP.authState = 'logged_out';
+  APP.projectId = null;
+  APP.focusTaskId = null;
+  APP.onlineNames = [];
+  updateProfileUi();
+  renderAll();
+}
+
+async function ensureUserRow(user) {
+  const meta = user.user_metadata || {};
+  const name = meta.full_name || meta.name || 'Member';
+  const email = (user.email || '').toLowerCase();
+  const dp = meta.avatar_url || meta.picture || '';
+
+  const { data: existing } = await sb.from('users').select('*').eq('id', user.id).maybeSingle();
+  if (existing) {
+    const { data: updated } = await sb.from('users')
+      .update({ name, dp, last_login: new Date().toISOString() })
+      .eq('id', user.id).select().single();
+    return updated || existing;
+  }
+
+  const code = 'USR-' + user.id.replace(/-/g, '').slice(0, 6).toUpperCase();
+  const { data: created } = await sb.from('users')
+    .insert({ id: user.id, user_id: code, name, email, dp, status: 'Pending' })
+    .select().single();
+  return created || { id: user.id, name, email, dp, status: 'Pending' };
+}
+
+async function loadAllData() {
+  const [cfgRes, memRes, prjRes, tskRes, chtRes] = await Promise.all([
+    sb.from('app_config').select('*'),
+    sb.from('users').select('id, user_id, name, email, dp, status'),
+    sb.from('projects').select('*').neq('status', 'Archived').order('project_id'),
+    sb.from('tasks').select('*').order('tarikh', { ascending: true, nullsFirst: false }),
+    sb.from('chat').select('*').order('created_at', { ascending: true }).limit(400)
+  ]);
+
+  const cfg = {};
+  (cfgRes.data || []).forEach(r => { cfg[r.key] = r.value; });
+  APP.appName = cfg.APP_NAME || 'Vivah 2027';
+  APP.weddingDate = cfg.WEDDING_DATE || '2027-05-05T00:00:00+05:30';
+
+  const allUsers = memRes.data || [];
+  const approved = allUsers.filter(u => isApproved(u.status));
+  APP.members = approved.length ? approved : allUsers;
+  APP.projects = prjRes.data || [];
+  APP.tasks = tskRes.data || [];
+
+  const grouped = {};
+  (chtRes.data || []).forEach(m => {
+    if (!grouped[m.project_id]) grouped[m.project_id] = [];
+    grouped[m.project_id].push(m);
+  });
+  APP.chatByProject = grouped;
+
+  document.getElementById('appTitle').innerText = APP.appName;
+  saveCache();
+}
+
+async function bootSession(session, showSpin) {
+  APP.session = session;
+  if (!session || !session.user) {
+    APP.profile = null;
+    APP.authState = 'logged_out';
+    teardownRealtime();
+    updateProfileUi();
+    renderAll();
+    return;
+  }
+
+  if (showSpin) {
+    APP.authState = 'checking';
+    renderAll();
+  }
+
+  const profile = await ensureUserRow(session.user);
+  APP.profile = profile;
+  updateProfileUi();
+
+  if (!isApproved(profile.status)) {
+    APP.authState = 'pending';
+    teardownRealtime();
+    renderAll();
+    return;
+  }
+
+  if (loadCache()) {
+    APP.authState = 'ready';
+    applyRoute(location.pathname);
+    renderAll();
+  }
+
+  await loadAllData();
+  APP.authState = 'ready';
+  applyRoute(location.pathname);
+  updateProfileUi();
+  renderAll();
+  setupRealtime();
+  syncTypingChannel();
+}
+
+function teardownRealtime() {
+  if (!sb) return;
+  if (APP.presenceCh) { sb.removeChannel(APP.presenceCh); APP.presenceCh = null; }
+  if (APP.dbCh) { sb.removeChannel(APP.dbCh); APP.dbCh = null; }
+  if (APP.typingCh) { sb.removeChannel(APP.typingCh); APP.typingCh = null; APP.typingChannelPid = null; }
+}
+
+function setupRealtime() {
+  if (!APP.presenceCh && APP.session && APP.profile) {
+    const ch = sb.channel('vivah-online', { config: { presence: { key: myUid() } } });
+    ch.on('presence', { event: 'sync' }, () => {
+      const names = [];
+      const seen = new Set();
+      Object.values(ch.presenceState()).forEach(entries => {
+        const first = entries && entries[0];
+        if (!first || !first.name) return;
+        const fn = firstName(first.name);
+        if (!seen.has(fn.toLowerCase())) {
+          seen.add(fn.toLowerCase());
+          names.push(fn);
+        }
+      });
+      APP.onlineNames = names;
+      updateOnlineUi();
+    });
+    ch.subscribe(async status => {
+      if (status === 'SUBSCRIBED') {
+        await ch.track({ name: firstName(APP.profile.name), at: Date.now() });
+      }
+    });
+    APP.presenceCh = ch;
+  }
+
+  if (!APP.dbCh) {
+    APP.dbCh = sb.channel('vivah-db')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat' }, payload => {
+        const msg = payload.new;
+        if (!msg) return;
+        const list = APP.chatByProject[msg.project_id] || [];
+        if (!list.some(x => String(x.msg_id) === String(msg.msg_id))) {
+          APP.chatByProject[msg.project_id] = list.filter(x =>
+            !(String(x.msg_id).startsWith('TMP_') && x.message === msg.message && x.user_id === msg.user_id)
+          ).concat(msg);
+          saveCache();
+          if (APP.projectId === msg.project_id && APP.subTab === 'chat') patchChatMessages(msg.project_id);
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, payload => {
+        if (payload.eventType === 'DELETE') {
+          APP.tasks = APP.tasks.filter(t => t.task_id !== payload.old.task_id);
+        } else if (payload.new) {
+          const idx = APP.tasks.findIndex(t => t.task_id === payload.new.task_id);
+          if (idx > -1) APP.tasks[idx] = payload.new;
+          else APP.tasks.push(payload.new);
+        }
+        saveCache();
+        if (APP.projectId && APP.subTab === 'task') renderProjectView();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'projects' }, payload => {
+        if (payload.new && payload.new.status !== 'Archived') {
+          const idx = APP.projects.findIndex(p => p.project_id === payload.new.project_id);
+          if (idx > -1) APP.projects[idx] = payload.new;
+          else APP.projects.push(payload.new);
+          saveCache();
+          if (!APP.projectId) renderHomeView();
+        }
+      })
+      .subscribe();
+  }
+}
+
+function syncTypingChannel() {
+  const needPid = (APP.authState === 'ready' && APP.projectId && APP.subTab === 'chat') ? APP.projectId : null;
+  if (APP.typingChannelPid === needPid) return;
+  if (APP.typingCh && sb) {
+    sb.removeChannel(APP.typingCh);
+    APP.typingCh = null;
+    APP.typingChannelPid = null;
+  }
+  APP.typingByUser = {};
+  if (!needPid || !sb) return;
+
+  const ch = sb.channel('vivah-typing-' + needPid);
+  ch.on('broadcast', { event: 'typing' }, ({ payload }) => {
+    if (!payload || !payload.uid || payload.uid === myUid()) return;
+    if (payload.active) {
+      APP.typingByUser[payload.uid] = { name: firstName(payload.name), exp: Date.now() + 3500 };
+    } else {
+      delete APP.typingByUser[payload.uid];
+    }
+    renderTypingLine();
+  });
+  ch.subscribe();
+  APP.typingCh = ch;
+  APP.typingChannelPid = needPid;
+}
+
+function notifyTyping(active) {
+  if (!APP.typingCh || !APP.session || !APP.profile) return;
+  const now = Date.now();
+  if (active && now - APP.lastTypingSent < 2200) return;
+  APP.lastTypingSent = active ? now : 0;
+  APP.typingCh.send({
+    type: 'broadcast',
+    event: 'typing',
+    payload: { uid: myUid(), name: firstName(APP.profile.name), active }
+  });
+}
+
+function nextCode(list, field, prefix, padLen) {
+  let maxNum = 0;
+  list.forEach(item => {
+    const m = String(item[field] || '').match(/(\d+)$/);
+    if (m) maxNum = Math.max(maxNum, Number(m[1]));
+  });
+  return prefix + String(maxNum + 1).padStart(padLen, '0');
+}
+
+async function initApp() {
+  applyFontSize(APP.fontPx);
+  updateProfileUi();
+  startCountdownLoop();
+  renderAll();
+
+  const res = await fetch('/api/config');
+  const cfg = await res.json();
+  if (!cfg.supabaseUrl || !cfg.supabaseKey) {
+    APP.authState = 'logged_out';
+    renderAll();
+    showToast('Vercel env keys missing');
+    return;
+  }
+
+  sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey);
+  const { data } = await sb.auth.getSession();
+  await bootSession(data.session, true);
+
+  sb.auth.onAuthStateChange((event, session) => {
+    if (event === 'SIGNED_IN') bootSession(session, true);
+    if (event === 'SIGNED_OUT') bootSession(null, false);
+  });
+}
