@@ -1,12 +1,35 @@
 const MON_UPPER = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-let pickerOwnerId = '';
-let pickerOwnerName = '';
+
+const PICK = {
+  ownerOpen: false,
+  ownerId: '',
+  ownerName: '',
+  paidOpen: false,
+  paidById: '',
+  paidByName: ''
+};
 
 function formatDayMon(val) {
   const m = String(val || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!m) return '';
   const mon = MON_UPPER[Number(m[2]) - 1] || m[2];
   return `${String(Number(m[3])).padStart(2, '0')} ${mon}`;
+}
+
+function shortRupee(n) {
+  const num = Math.round(Number(n) || 0);
+  if (num >= 100000) return '₹' + +(num / 100000).toFixed(1) + 'L';
+  if (num >= 1000) return '₹' + +(num / 1000).toFixed(1) + 'k';
+  return '₹' + num;
+}
+
+function taskMoneyShort(t) {
+  const hasB = t.budget != null && t.budget !== '' && Number(t.budget) > 0;
+  const hasP = t.paid != null && t.paid !== '' && Number(t.paid) > 0;
+  if (hasP && hasB) return `${shortRupee(t.paid)} / ${shortRupee(t.budget)}`;
+  if (hasP) return `${shortRupee(t.paid)} दिया`;
+  if (hasB) return shortRupee(t.budget);
+  return '';
 }
 
 function todayIsoIN() {
@@ -73,34 +96,17 @@ function next7DaysPakkaCount() {
   }).length;
 }
 
-function ownerAvatarHtml(ownerId, ownerName) {
-  if (ownerId) {
-    const m = APP.members.find(x => x.id === ownerId);
-    if (m) {
-      const nm = firstName(m.name);
-      if (m.dp) return `<img class="owner-av" src="${esc(m.dp)}" alt="${esc(nm)}" title="${esc(nm)}" />`;
-      return `<span class="owner-av" title="${esc(nm)}">${esc((nm[0] || 'M').toUpperCase())}</span>`;
-    }
+function resolvePersonName(id, customName) {
+  if (id) {
+    const m = APP.members.find(x => x.id === id);
+    if (m) return firstName(m.name);
   }
-  const extra = String(ownerName || '').trim();
-  if (!extra) return '';
-  return `<span class="owner-av" title="${esc(extra)}">${esc(extra[0].toUpperCase())}</span>`;
+  return String(customName || '').trim();
 }
 
-function ownerChipLabelHtml(ownerId, ownerName) {
-  if (ownerId) {
-    const m = APP.members.find(x => x.id === ownerId);
-    if (m) {
-      const nm = firstName(m.name);
-      const av = m.dp
-        ? `<img class="owner-chip-av" src="${esc(m.dp)}" alt="" />`
-        : `<span class="owner-chip-av">${esc((nm[0] || 'M').toUpperCase())}</span>`;
-      return `<span class="owner-pill">${av}<span>${esc(nm)}</span></span>`;
-    }
-  }
-  const extra = String(ownerName || '').trim();
-  if (!extra) return '';
-  return `<span class="owner-pill text-only">${esc(extra)}</span>`;
+function ownerAvatarHtml(ownerId, ownerName) {
+  const nm = resolvePersonName(ownerId, ownerName);
+  return nm ? `<span class="owner-badge">${esc(nm)}</span>` : '';
 }
 
 async function toggleTaskDoneCheck(taskId) {
@@ -125,23 +131,24 @@ function renderHomeKaamHtml() {
   const rows = list.map(t => {
     const dateShort = formatDayMon(t.tarikh);
     const prjName = prjMap[t.project_id] || t.project_id;
-    const ownerHtml = ownerChipLabelHtml(t.owner_id, t.owner_name);
+    const ownerNm = APP.taskScope === 'all' ? resolvePersonName(t.owner_id, t.owner_name) : '';
 
     return `
-      <div class="task-row pakka">
-        <button type="button" class="task-chk" onclick="toggleTaskDoneCheck('${t.task_id}')" title="हो गया"></button>
-        <div class="task-main" onclick="openProject('${t.project_id}', 'task', '${t.task_id}')">
-          <div class="task-body-col">
-            <div class="task-title">${esc(t.kaam)}</div>
-            <div class="task-meta-line">
-              <span class="prj-tag">Project: ${esc(prjName)}</span>
-              ${dateShort ? `<span class="task-meta-date-short">· ${esc(dateShort)}</span>` : ''}
-            </div>
-            ${t.note ? `<div class="task-meta-note">${esc(t.note)}</div>` : ''}
-            ${ownerHtml ? `<div style="margin-top:5px;">${ownerHtml}</div>` : ''}
+      <div class="task-row pakka is-packed">
+        <div class="task-body-col">
+          <div class="task-head-line">
+            <button type="button" class="task-chk" style="margin-top:0;" onclick="toggleTaskDoneCheck('${t.task_id}')" title="हो गया"></button>
+            <div class="task-title task-clamp-2" style="flex:1; min-width:0; cursor:pointer;"
+              onclick="openProject('${t.project_id}', 'task', '${t.task_id}')">${esc(t.kaam)}</div>
+            ${taskCountdownHtml(t.tarikh)}
+          </div>
+          <div class="task-meta-line" style="padding-left:30px; cursor:pointer;"
+            onclick="openProject('${t.project_id}', 'task', '${t.task_id}')">
+            <span class="prj-soft">${esc(prjName)}</span>
+            ${dateShort ? `<span>·</span><span class="task-meta-date-short">${esc(dateShort)}</span>` : ''}
+            ${ownerNm ? `<span>·</span><span class="owner-subtle">${esc(ownerNm)}</span>` : ''}
           </div>
         </div>
-        ${taskCountdownHtml(t.tarikh)}
       </div>
     `;
   }).join('');
@@ -181,16 +188,21 @@ function renderTasksHtml(pid) {
     const liked = likes.includes(myUid());
     const pct = Math.min(100, Math.round((likes.length / totalMem) * 100));
     const dateShort = formatDayMon(t.tarikh);
-    const metaLine = (dateShort || t.note) ? `
-      <div class="task-meta-line">
-        ${dateShort ? `<span class="task-meta-date-short">${esc(dateShort)}</span>` : ''}
-        ${dateShort && t.note ? '<span>·</span>' : ''}
-        ${t.note ? `<span class="task-meta-note-inline">${esc(t.note)}</span>` : ''}
-      </div>` : '';
+    const moneyShort = taskMoneyShort(t);
+    const ownerNm = resolvePersonName(t.owner_id, t.owner_name);
 
-    const chkHtml = st === 'Raay' ? '' : `
-      <button type="button" class="task-chk ${st === 'Ho gaya' ? 'checked' : ''}"
-        onclick="toggleTaskDoneCheck('${t.task_id}')" title="हो गया">${st === 'Ho gaya' ? '✓' : ''}</button>`;
+    const metaParts = [];
+    if (dateShort) metaParts.push(`<span class="task-meta-date-short">${esc(dateShort)}</span>`);
+    if (moneyShort) metaParts.push(`<span class="money-chip">${esc(moneyShort)}</span>`);
+    if (t.note) metaParts.push(`<span class="task-meta-note-inline">${esc(t.note)}</span>`);
+    const metaHtml = metaParts.length
+      ? `<div class="task-meta-line">${metaParts.join('<span>·</span>')}</div>`
+      : '';
+
+    const leadHtml = st === 'Raay'
+      ? `<span class="stage-pill stage-raay" style="margin-top:0;">Raay</span>`
+      : `<button type="button" class="task-chk ${st === 'Ho gaya' ? 'checked' : ''}" style="margin-top:0;"
+          onclick="toggleTaskDoneCheck('${t.task_id}')" title="हो गया">${st === 'Ho gaya' ? '✓' : ''}</button>`;
 
     const rightSlot = st === 'Pakka'
       ? taskCountdownHtml(t.tarikh)
@@ -206,17 +218,17 @@ function renderTasksHtml(pid) {
         </div>`);
 
     return `
-      <div class="task-row ${st === 'Pakka' ? 'pakka' : ''} ${st === 'Ho gaya' ? 'stage-done' : ''} ${APP.focusTaskId === t.task_id ? 'focused' : ''}">
-        ${chkHtml}
-        <div class="task-main" onclick="focusTask('${t.task_id}'); openEditTaskModal('${t.task_id}')">
-          <span class="stage-pill ${stageClass(st)}">${esc(st)}</span>
-          <div class="task-body-col">
-            <div class="task-title">${esc(t.kaam)}</div>
-            ${metaLine}
+      <div class="task-row is-packed ${st === 'Pakka' ? 'pakka' : ''} ${st === 'Ho gaya' ? 'stage-done' : ''} ${APP.focusTaskId === t.task_id ? 'focused' : ''}">
+        <div class="task-body-col">
+          <div class="task-head-line">
+            ${leadHtml}
+            <div class="task-title task-clamp-2" style="flex:1; min-width:0; cursor:pointer;"
+              onclick="focusTask('${t.task_id}'); openEditTaskModal('${t.task_id}')">${esc(t.kaam)}</div>
+            ${ownerNm ? `<span class="owner-badge">${esc(ownerNm)}</span>` : ''}
+            ${rightSlot}
           </div>
-          ${ownerAvatarHtml(t.owner_id, t.owner_name)}
+          ${metaHtml ? `<div style="cursor:pointer;" onclick="focusTask('${t.task_id}'); openEditTaskModal('${t.task_id}')">${metaHtml}</div>` : ''}
         </div>
-        ${rightSlot}
       </div>
     `;
   }).join('');
@@ -260,50 +272,126 @@ function showLikersModal(taskId) {
   `);
 }
 
-function initOwnerPicker(ownerId, ownerName) {
-  pickerOwnerId = ownerId || '';
-  pickerOwnerName = ownerId ? '' : (ownerName || '');
+function parsePaidByNote(noteStr) {
+  const s = String(noteStr || '');
+  const m = s.match(/\[दिया:\s*([^\]]+)\]/);
+  return m ? m[1].trim() : '';
 }
 
-function renderOwnerPickerHtml() {
-  const isOther = !pickerOwnerId && Boolean(pickerOwnerName);
-  const chips = APP.members.map(m => {
+function stripPaidByNote(noteStr) {
+  return String(noteStr || '').replace(/\s*\[दिया:\s*[^\]]+\]/g, '').trim();
+}
+
+function composeNoteWithPaidCustom(cleanNote, paidById, paidByName, paidNum) {
+  const base = stripPaidByNote(cleanNote);
+  if (paidNum > 0 && !paidById && paidByName) {
+    return base ? `${base} [दिया: ${paidByName}]` : `[दिया: ${paidByName}]`;
+  }
+  return base;
+}
+
+function initPickers(t) {
+  PICK.ownerOpen = false;
+  PICK.ownerId = (t && t.owner_id) || '';
+  PICK.ownerName = PICK.ownerId ? '' : ((t && t.owner_name) || '');
+
+  PICK.paidOpen = false;
+  PICK.paidById = (t && t.paid_by) || '';
+  PICK.paidByName = PICK.paidById ? '' : parsePaidByNote(t && t.note);
+}
+
+function renderCollapsiblePicker(kind) {
+  const isOwner = kind === 'owner';
+  const open = isOwner ? PICK.ownerOpen : PICK.paidOpen;
+  const selId = isOwner ? PICK.ownerId : PICK.paidById;
+  const selName = isOwner ? PICK.ownerName : PICK.paidByName;
+  const isCustom = !selId && Boolean(selName);
+  const currentLabel = resolvePersonName(selId, selName) || 'चुनें';
+
+  const memberChips = APP.members.map(m => {
     const nm = firstName(m.name);
-    const av = m.dp
-      ? `<img class="owner-chip-av" src="${esc(m.dp)}" alt="" />`
-      : `<span class="owner-chip-av">${esc((nm[0] || 'M').toUpperCase())}</span>`;
-    return `<button type="button" class="owner-chip ${pickerOwnerId === m.id ? 'active' : ''}" onclick="selectOwnerMember('${m.id}')">${av}<span>${esc(nm)}</span></button>`;
+    return `<button type="button" class="owner-chip picker-opt ${selId === m.id ? 'active' : ''}"
+      onclick="pickPerson('${kind}', '${m.id}')">${esc(nm)}</button>`;
   }).join('');
 
+  const noneChip = isOwner
+    ? `<button type="button" class="owner-chip picker-opt ${!selId && !isCustom ? 'active' : ''}"
+        onclick="pickPerson('${kind}', '')">कोई नहीं</button>`
+    : '';
+
   return `
-    <div id="ownerPicker" class="owner-picker">
-      <button type="button" class="owner-chip ${!pickerOwnerId && !isOther ? 'active' : ''}" onclick="selectOwnerMember('')">कोई नहीं</button>
-      ${chips}
-      <button type="button" class="owner-chip ${isOther ? 'active' : ''}" onclick="selectOwnerOther()">अन्य</button>
-    </div>
-    <input id="ownerOtherInp" class="modal-inp ${isOther ? '' : 'hidden'}" value="${esc(pickerOwnerName)}"
-      oninput="pickerOwnerName = this.value" placeholder="नाम लिखें..." />
+    <button type="button" class="picker-btn" onclick="togglePersonPicker('${kind}')">
+      <span>${esc(currentLabel)}</span>
+      <span>${open ? '▾' : '▸'}</span>
+    </button>
+    ${open ? `
+      <div class="picker-panel">
+        <div class="owner-picker" style="margin-bottom:${isCustom ? '8px' : '0'};">
+          ${noneChip}
+          ${memberChips}
+          <button type="button" class="owner-chip picker-opt ${isCustom ? 'active' : ''}"
+            onclick="pickCustomPerson('${kind}')">नाम लिखें</button>
+        </div>
+        ${isCustom ? `
+          <input id="${kind}CustomInp" class="modal-inp" style="margin-bottom:0;" value="${esc(selName.trim())}"
+            oninput="updateCustomPerson('${kind}', this.value)" placeholder="नाम लिखें..." />` : ''}
+      </div>` : ''}
   `;
 }
 
-function selectOwnerMember(id) { pickerOwnerId = id || ''; pickerOwnerName = ''; refreshOwnerPicker(); }
-function selectOwnerOther() {
-  pickerOwnerId = '';
-  pickerOwnerName = pickerOwnerName || ' ';
-  refreshOwnerPicker();
-  const inp = document.getElementById('ownerOtherInp');
-  if (inp) { if (inp.value === ' ') inp.value = ''; pickerOwnerName = inp.value; inp.focus(); }
-}
-function refreshOwnerPicker() {
-  const el = document.getElementById('ownerPicker');
-  if (el && el.parentElement) el.parentElement.innerHTML = renderOwnerPickerHtml();
+function refreshPickerMount(kind) {
+  const mount = document.getElementById(kind + 'PickerMount');
+  if (mount) mount.innerHTML = renderCollapsiblePicker(kind);
 }
 
-function memberOptionsHtml(selectedId) {
-  const opts = APP.members.map(m =>
-    `<option value="${esc(m.id)}" ${m.id === selectedId ? 'selected' : ''}>${esc(firstName(m.name))}</option>`
-  ).join('');
-  return `<option value="">कोई नहीं</option>${opts}`;
+function togglePersonPicker(kind) {
+  if (kind === 'owner') PICK.ownerOpen = !PICK.ownerOpen;
+  else PICK.paidOpen = !PICK.paidOpen;
+  refreshPickerMount(kind);
+}
+
+function pickPerson(kind, id) {
+  if (kind === 'owner') {
+    PICK.ownerId = id || '';
+    PICK.ownerName = '';
+    PICK.ownerOpen = false;
+  } else {
+    PICK.paidById = id || '';
+    PICK.paidByName = '';
+    PICK.paidOpen = false;
+  }
+  refreshPickerMount(kind);
+  clearPaidErr();
+}
+
+function pickCustomPerson(kind) {
+  if (kind === 'owner') {
+    PICK.ownerId = '';
+    PICK.ownerName = PICK.ownerName || ' ';
+    PICK.ownerOpen = true;
+  } else {
+    PICK.paidById = '';
+    PICK.paidByName = PICK.paidByName || ' ';
+    PICK.paidOpen = true;
+  }
+  refreshPickerMount(kind);
+  const inp = document.getElementById(kind + 'CustomInp');
+  if (inp) {
+    inp.focus();
+    updateCustomPerson(kind, inp.value);
+  }
+  clearPaidErr();
+}
+
+function updateCustomPerson(kind, val) {
+  if (kind === 'owner') PICK.ownerName = val;
+  else PICK.paidByName = val;
+  clearPaidErr();
+}
+
+function clearPaidErr() {
+  const err = document.getElementById('paidByErr');
+  if (err) err.classList.add('hidden');
 }
 
 function togglePaiseBox() {
@@ -314,10 +402,17 @@ function togglePaiseBox() {
   if (mark) mark.innerText = hidden ? '▸' : '▾';
 }
 
+function syncPaidByVisibility() {
+  const wrap = document.getElementById('paidByWrap');
+  const paidVal = Number(document.getElementById('eTskPaid')?.value || 0);
+  if (wrap) wrap.classList.toggle('hidden', !(paidVal > 0));
+  clearPaidErr();
+}
+
 function openAddTaskModal(prefillTitle, isEncoded) {
   let title = prefillTitle || '';
   if (isEncoded) { try { title = decodeURIComponent(title); } catch (e) {} }
-  initOwnerPicker('', '');
+  initPickers(null);
 
   openModal(`
     <h3 class="modal-title">Naya Kaam</h3>
@@ -325,7 +420,7 @@ function openAddTaskModal(prefillTitle, isEncoded) {
     <label class="modal-lbl">तारीख</label>
     <input id="mTskDate" type="date" class="modal-inp" />
     <label class="modal-lbl">ज़िम्मेदार</label>
-    <div>${renderOwnerPickerHtml()}</div>
+    <div id="ownerPickerMount">${renderCollapsiblePicker('owner')}</div>
     <textarea id="mTskNote" class="modal-inp grow-inp" rows="1" oninput="autoGrowInput(this)" placeholder="Note"></textarea>
     <div class="modal-actions">
       <button class="btn-ghost" onclick="closeModal()">Cancel</button>
@@ -337,8 +432,8 @@ function openAddTaskModal(prefillTitle, isEncoded) {
 async function saveNewTask() {
   const kaam = document.getElementById('mTskTitle').value.trim();
   const tarikh = document.getElementById('mTskDate').value || null;
-  const owner_id = pickerOwnerId || null;
-  const owner_name = owner_id ? '' : (document.getElementById('ownerOtherInp')?.value || '').trim();
+  const owner_id = PICK.ownerId || null;
+  const owner_name = owner_id ? '' : PICK.ownerName.trim();
   const note = document.getElementById('mTskNote').value.trim();
   if (!kaam || !APP.projectId) return;
   closeModal();
@@ -359,8 +454,10 @@ function openEditTaskModal(taskId) {
   const t = APP.tasks.find(x => x.task_id === taskId);
   if (!t) return;
   const st = taskStage(t);
-  const hasMoney = (t.budget != null && t.budget !== '') || (t.paid != null && t.paid !== '') || Boolean(t.paid_by);
-  initOwnerPicker(t.owner_id, t.owner_name);
+  const hasMoney = (t.budget != null && t.budget !== '' && Number(t.budget) > 0) ||
+    (t.paid != null && t.paid !== '' && Number(t.paid) > 0);
+  const paidPositive = Number(t.paid || 0) > 0;
+  initPickers(t);
 
   openModal(`
     <h3 class="modal-title">काम अपडेट करें</h3>
@@ -380,8 +477,8 @@ function openEditTaskModal(taskId) {
       </div>
     </div>
     <label class="modal-lbl">ज़िम्मेदार</label>
-    <div>${renderOwnerPickerHtml()}</div>
-    <textarea id="eTskNote" class="modal-inp grow-inp" rows="1" oninput="autoGrowInput(this)" placeholder="नोट">${esc(t.note || '')}</textarea>
+    <div id="ownerPickerMount">${renderCollapsiblePicker('owner')}</div>
+    <textarea id="eTskNote" class="modal-inp grow-inp" rows="1" oninput="autoGrowInput(this)" placeholder="नोट">${esc(stripPaidByNote(t.note || ''))}</textarea>
     <button type="button" class="paise-toggle" onclick="togglePaiseBox()">
       <span>Paise</span>
       <span id="paiseMark">${hasMoney ? '▾' : '▸'}</span>
@@ -394,11 +491,15 @@ function openEditTaskModal(taskId) {
         </div>
         <div>
           <label class="modal-lbl">दिया (₹)</label>
-          <input id="eTskPaid" type="number" min="0" class="modal-inp" value="${t.paid ?? ''}" placeholder="5000" />
+          <input id="eTskPaid" type="number" min="0" class="modal-inp" value="${t.paid ?? ''}"
+            oninput="syncPaidByVisibility()" placeholder="5000" />
         </div>
       </div>
-      <label class="modal-lbl">किसने दिया</label>
-      <select id="eTskPaidBy" class="modal-sel">${memberOptionsHtml(t.paid_by)}</select>
+      <div id="paidByWrap" class="${paidPositive ? '' : 'hidden'}">
+        <label class="modal-lbl">किसने दिया</label>
+        <div id="paidPickerMount">${renderCollapsiblePicker('paid')}</div>
+        <div id="paidByErr" class="field-err hidden">किसने दिया, नाम चुनें या लिखें।</div>
+      </div>
     </div>
     <div class="modal-actions" style="justify-content:space-between;">
       <button class="btn-ghost" style="color:var(--no);" onclick="confirmDeleteTask('${t.task_id}')">हटाएं</button>
@@ -418,14 +519,24 @@ async function saveEditedTask(taskId) {
   if (!kaam) return;
   const stage = document.getElementById('eTskStage').value;
   const tarikh = document.getElementById('eTskDate').value || null;
-  const owner_id = pickerOwnerId || null;
-  const owner_name = owner_id ? '' : (document.getElementById('ownerOtherInp')?.value || '').trim();
-  const note = document.getElementById('eTskNote').value.trim();
+  const owner_id = PICK.ownerId || null;
+  const owner_name = owner_id ? '' : PICK.ownerName.trim();
   const bRaw = document.getElementById('eTskBudget').value;
   const pRaw = document.getElementById('eTskPaid').value;
   const budget = bRaw === '' ? null : Number(bRaw);
   const paid = pRaw === '' ? null : Number(pRaw);
-  const paid_by = document.getElementById('eTskPaidBy').value || null;
+  const paid_by = paid > 0 ? (PICK.paidById || null) : null;
+  const paidCustom = paid > 0 && !paid_by ? PICK.paidByName.trim() : '';
+
+  if (paid > 0 && !paid_by && !paidCustom) {
+    PICK.paidOpen = true;
+    refreshPickerMount('paid');
+    const err = document.getElementById('paidByErr');
+    if (err) err.classList.remove('hidden');
+    return;
+  }
+
+  const note = composeNoteWithPaidCustom(document.getElementById('eTskNote').value, paid_by, paidCustom, paid || 0);
   const pakka = stage !== 'Raay';
 
   closeModal();
