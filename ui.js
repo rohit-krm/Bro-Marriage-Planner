@@ -48,11 +48,12 @@ function updateProfileUi() {
 function updateOnlineUi() {
   const badge = document.getElementById('onlineBadge');
   const box = document.getElementById('pmOnline');
-  const list = APP.onlineNames || [];
-  if (APP.authState === 'ready' && list.length > 0) {
-    badge.innerText = String(list.length);
+  const me = myUid();
+  const others = (APP.onlineNames || []).filter(u => typeof u === 'string' || u.uid !== me);
+  if (APP.authState === 'ready' && others.length > 0) {
+    badge.innerText = String(others.length);
     badge.classList.remove('hidden');
-    const items = list.map(u => {
+    const items = others.map(u => {
       const name = typeof u === 'string' ? u : u.name;
       const dp = typeof u === 'string' ? '' : (u.dp || '');
       const av = dp
@@ -60,7 +61,7 @@ function updateOnlineUi() {
         : `<span class="online-av">${esc((name[0] || 'M').toUpperCase())}</span>`;
       return `<div class="online-row">${av}<span class="online-name">${esc(name)}</span><span class="live-dot"></span></div>`;
     }).join('');
-    box.innerHTML = `<div style="margin-bottom:4px;">Online (${list.length})</div>${items}`;
+    box.innerHTML = `<div style="margin-bottom:4px;">Online (${others.length})</div>${items}`;
     box.classList.remove('hidden');
   } else {
     badge.classList.add('hidden');
@@ -101,7 +102,7 @@ function getActiveProject() { return APP.projects.find(p => p.project_id === APP
 function goHome() {
   if (APP.authState !== 'ready') return;
   APP.projectId = null; APP.focusTaskId = null; APP.subTab = 'task';
-  syncUrl(); syncTypingChannel(); renderAll();
+  syncUrl(); syncTypingChannel(); renderAll(); armHomeGuard();
 }
 
 function openProject(pid, tab) {
@@ -376,6 +377,24 @@ function buildChatInnerHtml(pid) {
   return `<div class="chat-intro">${esc(title)} पर सब लोग अपनी राय लिख सकते हैं।</div>${items}`;
 }
 
+function autoGrowChatInput(el) {
+  if (!el) return;
+  el.style.height = 'auto';
+  const cs = getComputedStyle(el);
+  const maxH = parseFloat(cs.maxHeight) || 110;
+  const nextH = Math.min(el.scrollHeight, maxH);
+  el.style.height = nextH + 'px';
+  el.style.overflowY = el.scrollHeight > maxH ? 'auto' : 'hidden';
+}
+
+function handleChatKey(ev, pid) {
+  const isTouch = window.matchMedia('(pointer: coarse)').matches;
+  if (!isTouch && ev.key === 'Enter' && !ev.shiftKey) {
+    ev.preventDefault();
+    submitChat(pid);
+  }
+}
+
 function renderChatHtml(pid) {
   return `
     <div class="chat-wrap">
@@ -384,10 +403,10 @@ function renderChatHtml(pid) {
       </div>
       <div id="typingLine" class="typing-line"></div>
       <div class="chat-bar">
-        <input id="chatInp" class="inp" placeholder="Sandesh likhein..."
-          oninput="notifyTyping(true)"
+        <textarea id="chatInp" class="inp chat-inp" rows="1" placeholder="Sandesh likhein..."
+          oninput="autoGrowChatInput(this); notifyTyping(true)"
           onblur="notifyTyping(false)"
-          onkeydown="if(event.key==='Enter') submitChat('${pid}')" />
+          onkeydown="handleChatKey(event, '${pid}')"></textarea>
         <button class="btn-primary" onclick="submitChat('${pid}')">Bhejein</button>
       </div>
     </div>
@@ -408,6 +427,7 @@ async function submitChat(pid) {
   const text = (inp && inp.value || '').trim();
   if (!text || !APP.profile) return;
   inp.value = '';
+  autoGrowChatInput(inp);
   notifyTyping(false);
 
   const tmpId = 'TMP_' + Date.now();
@@ -621,20 +641,64 @@ function syncVisualViewport() {
   }
 }
 
+let allowExitOnce = false;
+
+function armHomeGuard() {
+  if (APP.authState === 'ready' && !APP.projectId && !(history.state && history.state.vivahGuard)) {
+    history.pushState({ vivahGuard: true }, '', '/');
+  }
+}
+
+function openExitConfirm() {
+  openModal(`
+    <h3 class="modal-title">ऐप बंद करें?</h3>
+    <div class="task-sub">क्या आप सच में बंद करना चाहते हैं?</div>
+    <div class="modal-actions">
+      <button class="btn-ghost" onclick="closeModal()">नहीं</button>
+      <button class="btn-primary" onclick="confirmExitApp()">हाँ</button>
+    </div>
+  `);
+}
+
+function confirmExitApp() {
+  closeModal();
+  allowExitOnce = true;
+  history.back();
+}
+
 document.addEventListener('click', ev => {
   const wrap = document.querySelector('.profile-wrap');
   if (wrap && !wrap.contains(ev.target)) closeProfileMenu();
 });
+document.addEventListener('pointerdown', armHomeGuard, { passive: true });
+
 window.addEventListener('popstate', () => {
+  if (allowExitOnce) {
+    allowExitOnce = false;
+    return;
+  }
   if (APP.authState !== 'ready') return;
+  const { pid } = parseRoute(location.pathname);
+  if (!pid && !APP.projectId) {
+    history.pushState({ vivahGuard: true }, '', '/');
+    openExitConfirm();
+    return;
+  }
   applyRoute(location.pathname);
   syncTypingChannel();
   renderAll();
+  armHomeGuard();
 });
+
 if (window.visualViewport) {
   window.visualViewport.addEventListener('resize', syncVisualViewport);
   window.visualViewport.addEventListener('scroll', () => window.scrollTo(0, 0));
   syncVisualViewport();
+}
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
 }
 setInterval(renderTypingLine, 1200);
 initApp();
