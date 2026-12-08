@@ -19,8 +19,13 @@ function syncCreditsFromProfile(row) {
 async function refreshAiCredits() {
   const uid = myUid();
   if (!uid) return;
-  const { data } = await sb.from('users').select('ai_credits, ai_credits_date').eq('id', uid).maybeSingle();
+  const { data } = await sb
+    .from('users')
+    .select('ai_credits, ai_credits_date')
+    .eq('id', uid)
+    .maybeSingle();
   if (data) syncCreditsFromProfile(data);
+  updateProfileUi();
   syncHeaderMode(getActiveProject());
 }
 
@@ -41,7 +46,7 @@ function ensureAiMenuItem() {
     syncBtn.insertAdjacentElement('beforebegin', btn);
   }
   const pill = document.getElementById('pmAiCredits');
-  if (pill) pill.innerText = `${AI_STATE.credits}/10`;
+  if (pill) pill.innerText = String(AI_STATE.credits);
   return btn;
 }
 
@@ -52,7 +57,7 @@ function openAiSaathi() {
   renderAll();
   setTimeout(() => {
     const inp = document.getElementById('aiInp');
-    if (inp) inp.focus();
+    if (inp && AI_STATE.credits > 0) inp.focus();
   }, 40);
 }
 
@@ -93,7 +98,8 @@ function useAiPrompt(text) {
 }
 
 function renderAiSaathiView() {
-  const chips = !AI_STATE.messages.length ? `
+  const outOfCredits = AI_STATE.credits <= 0;
+  const chips = !AI_STATE.messages.length && !outOfCredits ? `
     <div class="ai-starters">
       <button type="button" class="ai-chip" onclick="useAiPrompt('Is hafte kya sabse pehle niptana chahiye?')">Is hafte ki priority</button>
       <button type="button" class="ai-chip" onclick="useAiPrompt('Abhi tak ke budget ka short review do')">Budget review</button>
@@ -111,8 +117,6 @@ function renderAiSaathiView() {
       <div class="ai-bubble ai-typing"><span></span><span></span><span></span></div>
     </div>` : '';
 
-  const outOfCredits = AI_STATE.credits <= 0;
-
   return `
     <div class="ai-wrap">
       <div id="aiScroll" class="ai-scroll">
@@ -127,10 +131,11 @@ function renderAiSaathiView() {
           ${typing}
         </div>
       </div>
+      ${outOfCredits ? `<div class="ai-exhausted">आपका क्रेडिट ख़त्म हो चुका है, कृपया कल दुबारा ट्राई करें।</div>` : ''}
       <div class="ai-bar">
         <textarea id="aiInp" class="inp chat-inp" rows="1"
           ${outOfCredits ? 'disabled' : ''}
-          placeholder="${outOfCredits ? 'Aaj ke 10 credits khatam — kal phir poochhein' : 'Kuchh bhi poochhein...'}"
+          placeholder="${outOfCredits ? 'क्रेडिट 0 — कल दुबारा ट्राई करें' : 'Kuchh bhi poochhein...'}"
           oninput="autoGrowInput(this)"
           onkeydown="handleAiKey(event)"></textarea>
         <button id="aiSendBtn" type="button" class="btn-primary"
@@ -151,7 +156,9 @@ function handleAiKey(ev) {
 
 async function sendAiMessage() {
   if (AI_STATE.busy) return;
-  if (AI_STATE.credits <= 0) return showToast('Aaj ke 10 credits khatam ho gaye');
+  if (AI_STATE.credits <= 0) {
+    return showToast('आपका क्रेडिट ख़त्म हो चुका है, कृपया कल दुबारा ट्राई करें।');
+  }
   const inp = document.getElementById('aiInp');
   const text = (inp && inp.value || '').trim();
   if (!text) return;
@@ -175,7 +182,7 @@ async function sendAiMessage() {
       })
     });
     const data = await res.json().catch(() => ({}));
-    if (typeof data.credits === 'number') AI_STATE.credits = data.credits;
+    if (typeof data.credits === 'number') AI_STATE.credits = Math.max(0, data.credits);
 
     if (!res.ok) {
       AI_STATE.messages.pop();
@@ -188,6 +195,7 @@ async function sendAiMessage() {
     showToast('Network issue — credit nahi kata');
   } finally {
     AI_STATE.busy = false;
+    updateProfileUi();
     renderAll();
     scrollAiBottom();
     const nextInp = document.getElementById('aiInp');
