@@ -185,6 +185,7 @@ function renderTasksHtml(pid) {
     const dateShort = formatDayMon(t.tarikh);
     const moneyShort = taskMoneyShort(t);
     const ownerNm = resolvePersonName(t.owner_id, t.owner_name);
+    const hasMoney = (t.budget != null && t.budget !== '' && Number(t.budget) > 0) || taskPaidSum(t.task_id) > 0;
 
     const metaParts = [];
     if (dateShort) metaParts.push(`<span class="task-meta-date-short">${esc(dateShort)}</span>`);
@@ -199,9 +200,13 @@ function renderTasksHtml(pid) {
       : `<button type="button" class="task-chk ${st === 'Ho gaya' ? 'checked' : ''}" style="margin-top:0;"
           onclick="toggleTaskDoneCheck('${t.task_id}')" title="हो गया">${st === 'Ho gaya' ? '✓' : ''}</button>`;
 
+    const rupeeBtn = `<button type="button" class="rupee-btn ${hasMoney ? 'active' : ''}"
+      onclick="focusTask('${t.task_id}'); openTaskMoneyModal('${t.task_id}', false)" title="पैसे">₹</button>`;
+
     const rightSlot = st === 'Pakka'
-      ? taskCountdownHtml(t.tarikh)
-      : (st === 'Ho gaya' ? `<span class="task-cd muted">हो गया</span>` : `
+      ? `${rupeeBtn}${taskCountdownHtml(t.tarikh)}`
+      : (st === 'Ho gaya' ? `${rupeeBtn}<span class="task-cd muted">हो गया</span>` : `
+        ${rupeeBtn}
         <div class="like-wrap">
           <button class="thumb-btn ${liked ? 'liked' : ''}" onclick="toggleTaskLike('${t.task_id}')" aria-label="Like">
             <span>👍</span>
@@ -390,20 +395,6 @@ function clearErr(id) {
   if (el) el.classList.add('hidden');
 }
 
-function togglePaiseBox() {
-  const box = document.getElementById('paiseBox');
-  const mark = document.getElementById('paiseMark');
-  if (!box) return;
-  const hidden = box.classList.toggle('hidden');
-  if (mark) mark.innerText = hidden ? '▸' : '▾';
-}
-
-function updateLiveBaaki(paidSum) {
-  const bVal = Number(document.getElementById('eTskBudget')?.value || 0);
-  const el = document.getElementById('eTskBaakiVal');
-  if (el) el.innerText = formatINR(Math.max(0, bVal - paidSum));
-}
-
 function openAddTaskModal(prefillTitle, isEncoded) {
   let title = prefillTitle || '';
   if (isEncoded) { try { title = decodeURIComponent(title); } catch (e) {} }
@@ -414,9 +405,9 @@ function openAddTaskModal(prefillTitle, isEncoded) {
     <input id="mTskTitle" class="modal-inp" value="${esc(title)}" placeholder="काम लिखें" />
     <label class="modal-lbl">तारीख</label>
     <input id="mTskDate" type="date" class="modal-inp" />
-    <label class="modal-lbl">ज़िम्मेदार</label>
+    <label class="modal-lbl">ज़िम्मेदारी</label>
     <div id="ownerPickerMount">${renderCollapsiblePicker('owner')}</div>
-    <div id="ownerErr" class="field-err hidden">ज़िम्मेदार चुनें या नाम लिखें।</div>
+    <div id="ownerErr" class="field-err hidden">ज़िम्मेदारी चुनें या नाम लिखें।</div>
     <textarea id="mTskNote" class="modal-inp grow-inp" rows="1" oninput="autoGrowInput(this)" placeholder="नोट"></textarea>
     <div class="modal-actions">
       <button class="btn-ghost" onclick="closeModal()">Cancel</button>
@@ -458,15 +449,7 @@ function openEditTaskModal(taskId) {
   const t = APP.tasks.find(x => x.task_id === taskId);
   if (!t) return;
   const st = taskStage(t);
-  const paidSum = taskPaidSum(t.task_id);
-  const hasMoney = (t.budget != null && t.budget !== '' && Number(t.budget) > 0) || paidSum > 0;
   initPickers(t);
-
-  const payRows = (APP.payments || []).filter(p => p.task_id === t.task_id).map(p => `
-    <div class="pay-mini-row" onclick="openPaymentDetailModal('${p.pay_id}')">
-      <span>${esc(formatDayMon(p.paid_on))} · ${esc(resolvePersonName(p.paid_by, p.paid_by_name) || '—')}${p.paid_to ? ' → ' + esc(p.paid_to) : ''}</span>
-      <span class="pay-mini-amt">${formatINR(p.amount)}</span>
-    </div>`).join('');
 
   openModal(`
     <h3 class="modal-title">काम अपडेट करें</h3>
@@ -485,43 +468,13 @@ function openEditTaskModal(taskId) {
         <input id="eTskDate" type="date" class="modal-inp" value="${esc(t.tarikh || '')}" />
       </div>
     </div>
-    <label class="modal-lbl">ज़िम्मेदार</label>
+    <label class="modal-lbl">ज़िम्मेदारी</label>
     <div id="ownerPickerMount">${renderCollapsiblePicker('owner')}</div>
-    <div id="ownerErr" class="field-err hidden">ज़िम्मेदार चुनें या नाम लिखें।</div>
+    <div id="ownerErr" class="field-err hidden">ज़िम्मेदारी चुनें या नाम लिखें।</div>
     <textarea id="eTskNote" class="modal-inp grow-inp" rows="1" oninput="autoGrowInput(this)" placeholder="नोट">${esc(t.note || '')}</textarea>
-    <button type="button" class="paise-toggle" onclick="togglePaiseBox()">
-      <span>Paise</span>
-      <span id="paiseMark">${hasMoney ? '▾' : '▸'}</span>
-    </button>
-    <div id="paiseBox" class="${hasMoney ? '' : 'hidden'}">
-      <label class="modal-lbl">तय रकम (₹)</label>
-      <input id="eTskBudget" type="number" min="0" class="modal-inp" value="${t.budget ?? ''}"
-        oninput="updateLiveBaaki(${paidSum})"
-        onblur="updateLiveBaaki(${paidSum})"
-        onkeydown="if(event.key==='Enter'){event.preventDefault();updateLiveBaaki(${paidSum});this.blur();}"
-        placeholder="0" />
-      <div class="money-ro-grid">
-        <div class="money-ro">
-          <div class="money-ro-lbl">दिया</div>
-          <div class="money-ro-val">${formatINR(paidSum)}</div>
-        </div>
-        <div class="money-ro">
-          <div class="money-ro-lbl">बाकी</div>
-          <div id="eTskBaakiVal" class="money-ro-val">${formatINR(Math.max(0, (Number(t.budget) || 0) - paidSum))}</div>
-        </div>
-      </div>
-      ${payRows ? `<div class="pay-mini-list">${payRows}</div>` : ''}
-      <button type="button" class="paise-toggle" style="margin-top:0;" onclick="openAddPaymentModal('${t.project_id}', '${t.task_id}')">
-        <span>+ भुगतान जोड़ें</span>
-        <span>+</span>
-      </button>
-    </div>
-    <div class="modal-actions" style="justify-content:space-between;">
-      <button class="btn-ghost" style="color:var(--no);" onclick="confirmDeleteTask('${t.task_id}')">हटाएं</button>
-      <div style="display:flex; gap:8px;">
-        <button class="btn-ghost" onclick="closeModal()">Cancel</button>
-        <button class="btn-primary" onclick="saveEditedTask('${t.task_id}')">Save</button>
-      </div>
+    <div class="modal-actions">
+      <button class="btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn-primary" onclick="saveEditedTask('${t.task_id}')">Save</button>
     </div>
   `);
   autoGrowInput(document.getElementById('eTskNote'));
@@ -544,41 +497,16 @@ async function saveEditedTask(taskId) {
     return;
   }
 
-  const bRaw = document.getElementById('eTskBudget').value;
-  const budget = bRaw === '' ? null : Number(bRaw);
   const note = document.getElementById('eTskNote').value.trim();
   const pakka = stage !== 'Raay';
 
   closeModal();
-  Object.assign(t, { kaam, stage, pakka, tarikh, owner_id, owner_name, note, budget });
+  Object.assign(t, { kaam, stage, pakka, tarikh, owner_id, owner_name, note });
   saveCache();
   renderProjectView();
 
   const { error } = await sb.from('tasks')
-    .update({ kaam, stage, pakka, tarikh, owner_id, owner_name, note, budget })
+    .update({ kaam, stage, pakka, tarikh, owner_id, owner_name, note })
     .eq('task_id', taskId);
   if (error) showToast('Update fail: ' + (error.message || 'error'));
-}
-
-function confirmDeleteTask(taskId) {
-  const t = APP.tasks.find(x => x.task_id === taskId);
-  if (!t) return;
-  openModal(`
-    <h3 class="modal-title">काम हटाएं?</h3>
-    <div class="task-sub"><b>${esc(t.kaam)}</b> लिस्ट से हट जाएगा।</div>
-    <div class="modal-actions">
-      <button class="btn-ghost" onclick="openEditTaskModal('${taskId}')">नहीं</button>
-      <button class="btn-primary" onclick="deleteTaskNow('${taskId}')">हाँ, हटाएं</button>
-    </div>
-  `);
-}
-
-async function deleteTaskNow(taskId) {
-  closeModal();
-  APP.tasks = APP.tasks.filter(x => x.task_id !== taskId);
-  if (APP.focusTaskId === taskId) APP.focusTaskId = null;
-  saveCache();
-  renderProjectView();
-  const { error } = await sb.from('tasks').delete().eq('task_id', taskId);
-  if (error) showToast('Delete nahi hua');
 }
