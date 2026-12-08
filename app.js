@@ -11,6 +11,7 @@ const APP = {
   appName: 'Vivah 2027',
   weddingDate: '2027-05-05T00:00:00+05:30',
   members: [],
+  allUsers: [],
   projects: [],
   tasks: [],
   chatByProject: {},
@@ -58,6 +59,7 @@ function saveCache() {
     appName: APP.appName,
     weddingDate: APP.weddingDate,
     members: APP.members,
+    allUsers: APP.allUsers,
     projects: APP.projects,
     tasks: APP.tasks,
     chatByProject: APP.chatByProject,
@@ -76,6 +78,7 @@ function loadCache() {
     APP.appName = raw.appName || APP.appName;
     APP.weddingDate = raw.weddingDate || APP.weddingDate;
     APP.members = raw.members || [];
+    APP.allUsers = raw.allUsers || raw.members || [];
     APP.projects = raw.projects || [];
     APP.tasks = raw.tasks || [];
     APP.chatByProject = raw.chatByProject || {};
@@ -281,6 +284,7 @@ async function loadAllData() {
 
   const allUsers = memRes.data || [];
   const approved = allUsers.filter(u => isApproved(u.status));
+  APP.allUsers = allUsers;
   APP.members = approved.length ? approved : allUsers;
   APP.projects = prjRes.data || [];
   APP.tasks = tskRes.data || [];
@@ -500,7 +504,8 @@ function exportTasksCsv() {
   const prjMap = {};
   APP.projects.forEach(p => { prjMap[p.project_id] = p.naam; });
   const memMap = {};
-  APP.members.forEach(m => { memMap[m.id] = firstName(m.name); });
+  const pool = (APP.allUsers && APP.allUsers.length) ? APP.allUsers : APP.members;
+  pool.forEach(m => { memMap[m.id] = firstName(m.name); });
 
   const header = ['Project', 'Task_ID', 'Kaam', 'Stage', 'Tarikh', 'Zimmedar', 'Likes', 'Budget', 'Paid', 'Paid_By', 'Note'];
   const rows = APP.tasks.map(t => [
