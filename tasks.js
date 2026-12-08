@@ -438,9 +438,8 @@ function renderTaskDetailPageHtml(prj, t) {
             <button type="button" class="task-page-back" onclick="closeTaskPage()">‹ काम सूची</button>
             <span class="task-page-prj">${esc(prj.naam)} · ${esc(t.task_id)}</span>
           </div>
-          <label class="modal-lbl">काम</label>
-          <input id="eTskTitle" class="modal-inp" value="${esc(t.kaam)}" placeholder="काम" />
-          <div class="paise-grid">
+          <input id="eTskTitle" class="modal-inp" style="font-size:1.08rem; font-weight:800;" value="${esc(t.kaam)}" placeholder="काम" />
+          <div class="notion-meta">
             <div>
               <label class="modal-lbl">स्टेटस</label>
               <select id="eTskStage" class="modal-sel">
@@ -457,8 +456,6 @@ function renderTaskDetailPageHtml(prj, t) {
           <label class="modal-lbl">ज़िम्मेदारी</label>
           <div id="ownerPickerMount">${renderCollapsiblePicker('owner')}</div>
           <div id="ownerErr" class="field-err hidden">ज़िम्मेदारी चुनें या नाम लिखें।</div>
-          <label class="modal-lbl">नोट</label>
-          <textarea id="eTskNote" class="modal-inp grow-inp" rows="1" oninput="autoGrowInput(this)" placeholder="नोट">${esc(t.note || '')}</textarea>
 
           <button type="button" class="paise-toggle" onclick="toggleTaskPageMoney()">
             <span>Paise</span>
@@ -488,6 +485,8 @@ function renderTaskDetailPageHtml(prj, t) {
             </button>
           </div>
 
+          <label class="modal-lbl">नोट</label>
+          <textarea id="eTskNote" class="notion-note" placeholder="इस काम से जुड़ी बात लिखें...">${esc(t.note || '')}</textarea>
           <div class="modal-actions">
             <button type="button" class="btn-ghost" onclick="closeTaskPage()">वापस</button>
             <button type="button" class="btn-primary" onclick="saveEditedTask('${t.task_id}')">Save</button>
@@ -496,6 +495,56 @@ function renderTaskDetailPageHtml(prj, t) {
       </div>
     </div>
   `;
+}
+
+function openQuickTaskModal() {
+  if (!APP.projects.length) return showToast('पहले प्रोजेक्ट बनाएं');
+  initPickers(null);
+  const prjOpts = APP.projects.map(p =>
+    `<option value="${esc(p.project_id)}">${esc(p.naam)}</option>`
+  ).join('');
+
+  openModal(`
+    <h3 class="modal-title">नया काम</h3>
+    <label class="modal-lbl">प्रोजेक्ट</label>
+    <select id="qTskPrj" class="modal-sel">${prjOpts}</select>
+    <input id="qTskTitle" class="modal-inp" placeholder="काम लिखें" />
+    <label class="modal-lbl">ज़िम्मेदारी</label>
+    <div id="ownerPickerMount">${renderCollapsiblePicker('owner')}</div>
+    <div id="ownerErr" class="field-err hidden">ज़िम्मेदारी चुनें या नाम लिखें।</div>
+    <div class="modal-actions">
+      <button class="btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn-primary" onclick="saveQuickTask()">Save</button>
+    </div>
+  `);
+}
+
+async function saveQuickTask() {
+  const project_id = document.getElementById('qTskPrj')?.value || '';
+  const kaam = (document.getElementById('qTskTitle')?.value || '').trim();
+  const owner_id = PICK.ownerId || null;
+  const owner_name = owner_id ? '' : PICK.ownerName.trim();
+  if (!project_id || !kaam) return;
+  if (!owner_id && !owner_name) {
+    PICK.ownerOpen = true;
+    refreshPickerMount('owner');
+    const err = document.getElementById('ownerErr');
+    if (err) err.classList.remove('hidden');
+    return;
+  }
+
+  closeModal();
+  const task_id = nextCode(APP.tasks, 'task_id', 'TSK-', 2);
+  const row = {
+    task_id, project_id, kaam, tarikh: null, owner_id, owner_name, note: '',
+    stage: 'Raay', pakka: false, tick_by: [], cross_by: [],
+    budget: null, paid: null, paid_by: null
+  };
+  const { error } = await sb.from('tasks').insert(row);
+  if (error) return showToast('Save fail: ' + (error.message || 'error'));
+  APP.tasks.push(row);
+  saveCache();
+  renderHomeView();
 }
 
 function openAddTaskModal(prefillTitle, isEncoded) {
