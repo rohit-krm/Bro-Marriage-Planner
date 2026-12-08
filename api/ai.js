@@ -34,9 +34,12 @@ export default async function handler(req, res) {
   const uRow = uRows[0];
   if (!uRow) return res.status(403).json({ error: 'Access nahi hai' });
 
-  const currentLeft = uRow.ai_credits_date < todayIST ? 10 : Number(uRow.ai_credits || 0);
+  const currentLeft = uRow.ai_credits_date < todayIST ? 10 : Math.max(0, Number(uRow.ai_credits ?? 0));
   if (currentLeft <= 0) {
-    return res.status(429).json({ error: 'Aaj ke 10 credits khatam ho gaye. Kal phir milenge.', credits: 0 });
+    return res.status(429).json({
+      error: 'आपका क्रेडिट ख़त्म हो चुका है, कृपया कल दुबारा ट्राई करें।',
+      credits: 0
+    });
   }
 
   const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
