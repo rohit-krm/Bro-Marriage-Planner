@@ -83,6 +83,7 @@ function ensureAiMenuItem() {
 
 function openAiSaathi() {
   if (APP.authState !== 'ready') return;
+  if (typeof ADMIN_STATE !== 'undefined') ADMIN_STATE.open = false;
   ensureAiMessagesLoaded();
   AI_STATE.open = true;
   refreshAiCredits();
@@ -118,7 +119,10 @@ function buildAiContextText() {
 
 function formatAiReplyHtml(text) {
   return esc(text)
+    .replace(/^#{1,3}\s+(.+)$/gm, '<b>$1</b>')
     .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+    .replace(/(^|[^\w])\*([^*\n]+)\*/g, '$1<b>$2</b>')
+    .replace(/^\*\s+/gm, '• ')
     .replace(/\n/g, '<br>');
 }
 
