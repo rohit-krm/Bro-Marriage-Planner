@@ -90,6 +90,23 @@ function showToast(msg) {
   el._t = setTimeout(() => el.classList.add('hidden'), 1800);
 }
 
+function setBtnBusy(btn, busy, busyLabel) {
+  if (!btn) return;
+  if (busy) {
+    if (!btn.dataset.origHtml) btn.dataset.origHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.classList.add('btn-spin');
+    btn.innerHTML = `<span class="mini-spin"></span><span>${esc(busyLabel || 'सेव हो रहा है...')}</span>`;
+  } else {
+    btn.disabled = false;
+    btn.classList.remove('btn-spin');
+    if (btn.dataset.origHtml) {
+      btn.innerHTML = btn.dataset.origHtml;
+      delete btn.dataset.origHtml;
+    }
+  }
+}
+
 async function manualRefresh() {
   const btn = document.getElementById('pmSyncBtn');
   if (btn) btn.innerHTML = '<span>रिफ्रेश हो रहा है...</span><span class="mini-spin"></span>';
@@ -113,10 +130,10 @@ function goHome() {
     return;
   }
   TASK_PAGE_MONEY_OPEN = false;
+  TASK_PAGE_FOCUS_OWNER = false;
   APP.projectId = null;
   APP.focusTaskId = null;
   APP.subTab = 'task';
-  prjNoteExpanded = false;
   syncUrl(true);
   syncTypingChannel();
   renderAll();
@@ -125,10 +142,10 @@ function goHome() {
 
 function openProject(pid, tab, taskId) {
   TASK_PAGE_MONEY_OPEN = false;
+  TASK_PAGE_FOCUS_OWNER = false;
   APP.projectId = pid;
   APP.focusTaskId = taskId || null;
   APP.subTab = tab || 'task';
-  prjNoteExpanded = false;
   syncUrl(true);
   syncTypingChannel();
   renderAll();
@@ -570,22 +587,6 @@ function renderHomeView() {
   home.innerHTML = `<div class="home-inner">${bodyHtml}</div>`;
 }
 
-function renderProjectMoneyStrip(pid) {
-  const m = projectMoneyTotals(pid);
-  if (!m.hasMoney) return '';
-  return `
-    <div class="prj-money-strip">
-      <div class="prj-money-strip-in">
-        <span class="pm-bud">तय ${formatINR(m.budget)}</span>
-        <span>·</span>
-        <span class="pm-paid">दिया ${formatINR(m.paid)}</span>
-        <span>·</span>
-        <span class="pm-due">बाकी ${formatINR(m.baaki)}</span>
-      </div>
-    </div>
-  `;
-}
-
 function renderProjectView() {
   const view = document.getElementById('projectView');
   const prj = getActiveProject();
@@ -616,7 +617,7 @@ function renderProjectView() {
   if (APP.subTab === 'hisaab') actionBtn = `<button class="btn-primary" onclick="openAddPaymentModal('${esc(prj.project_id)}', '')">+ खर्च</button>`;
 
   let body = '';
-  if (APP.subTab === 'task') body = renderProjectMoneyStrip(prj.project_id) + renderProjectNoteStrip(prj) + renderTasksHtml(prj.project_id);
+  if (APP.subTab === 'task') body = renderTasksHtml(prj.project_id);
   else if (APP.subTab === 'notes') body = renderNotesHtml(prj.project_id);
   else if (APP.subTab === 'hisaab') body = renderProjectHisaabHtml(prj.project_id);
   else body = renderChatHtml(prj.project_id);
@@ -653,7 +654,7 @@ function openAddProjectModal() {
     <textarea id="mPrjNote" class="modal-inp" rows="2" placeholder="नोट (ज़रूरी हो तो)"></textarea>
     <div class="modal-actions">
       <button class="btn-ghost" onclick="closeModal()">Cancel</button>
-      <button class="btn-primary" onclick="saveNewProject()">Save</button>
+      <button id="saveNewPrjBtn" class="btn-primary" onclick="saveNewProject()">Save</button>
     </div>
   `);
 }
@@ -663,13 +664,17 @@ async function saveNewProject() {
   const tarikh = document.getElementById('mPrjDate').value || null;
   const note = (document.getElementById('mPrjNote').value || '').trim();
   if (!naam) return;
-  closeModal();
+  const btn = document.getElementById('saveNewPrjBtn');
+  setBtnBusy(btn, true, 'सेव...');
   const project_id = nextCode(APP.projects, 'project_id', 'PRJ-', 2);
   const row = { project_id, naam, tarikh, note, status: 'Active' };
   const { error } = await sb.from('projects').insert(row);
+  setBtnBusy(btn, false);
   if (error) return showToast('Project save nahi hua');
   APP.projects.push(row);
   saveCache();
+  closeModal();
+  showToast('Saved');
   openProject(project_id, 'task');
 }
 
