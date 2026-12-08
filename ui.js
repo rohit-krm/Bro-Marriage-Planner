@@ -108,12 +108,14 @@ function getActiveProject() { return APP.projects.find(p => p.project_id === APP
 
 function goHome() {
   if (APP.authState !== 'ready') return;
+  TASK_PAGE_MONEY_OPEN = false;
   APP.projectId = null; APP.focusTaskId = null; APP.subTab = 'task';
   prjNoteExpanded = false;
   syncUrl(); syncTypingChannel(); renderAll(); armHomeGuard();
 }
 
 function openProject(pid, tab, taskId) {
+  TASK_PAGE_MONEY_OPEN = false;
   APP.projectId = pid; APP.focusTaskId = taskId || null; APP.subTab = tab || 'task';
   prjNoteExpanded = false;
   syncUrl(); syncTypingChannel(); renderAll();
@@ -121,32 +123,25 @@ function openProject(pid, tab, taskId) {
 
 function openTaskPage(pid, taskId, openMoney) {
   TASK_PAGE_MONEY_OPEN = Boolean(openMoney);
-  APP.projectId = pid;
-  APP.subTab = 'task';
-  APP.focusTaskId = taskId;
-  syncUrl();
-  syncTypingChannel();
-  renderAll();
+  APP.projectId = pid; APP.subTab = 'task'; APP.focusTaskId = taskId;
+  syncUrl(); syncTypingChannel(); renderAll();
 }
 
 function closeTaskPage() {
   TASK_PAGE_MONEY_OPEN = false;
   APP.focusTaskId = null;
-  syncUrl();
-  renderProjectView();
+  syncUrl(); renderProjectView();
 }
 
 function switchSubTab(tab) {
   TASK_PAGE_MONEY_OPEN = false;
-  APP.subTab = tab;
-  APP.focusTaskId = null;
-  syncUrl();
-  syncTypingChannel();
-  renderProjectView();
+  APP.subTab = tab; APP.focusTaskId = null;
+  syncUrl(); syncTypingChannel(); renderProjectView();
 }
 
 function switchHomeTab(tab) {
-  APP.homeTab = tab === 'kaam' ? 'kaam' : (tab === 'hisaab' ? 'hisaab' : 'projects');
+  APP.homeTab = ['home', 'projects', 'kaam', 'hisaab'].includes(tab) ? tab : 'home';
+  syncHeaderMode(null);
   renderHomeView();
 }
 
@@ -198,21 +193,30 @@ function projectSeqLabel(projectId, idx) {
   return String(n).padStart(2, '0');
 }
 
+function rootHeaderTitle() {
+  if (APP.homeTab === 'projects') return 'Projects';
+  if (APP.homeTab === 'kaam') return 'Kaam';
+  if (APP.homeTab === 'hisaab') return 'Hisaab';
+  return APP.appName;
+}
+
 function syncHeaderMode(prj) {
   const bar = document.getElementById('topBar');
   const brand = document.getElementById('homeBrand');
   const slot = document.getElementById('prjHeaderSlot');
   const shareBtn = document.getElementById('hdrShareBtn');
+  document.getElementById('appTitle').innerText = rootHeaderTitle();
+
   if (prj && APP.authState === 'ready') {
     bar.classList.add('in-project');
     brand.classList.add('hidden');
     slot.classList.remove('hidden');
     shareBtn.classList.remove('hidden');
-    document.getElementById('hdrPrjTitle').innerText = prj.naam;
-    document.getElementById('hdrPrjSub').innerText = [
-      formatDayMon(prj.tarikh),
-      projectHeaderMoneyLine(prj.project_id)
-    ].filter(Boolean).join(' • ');
+    const inTaskPage = APP.subTab === 'task' && Boolean(APP.focusTaskId);
+    document.getElementById('hdrPrjTitle').innerText = inTaskPage ? 'Task Page' : prj.naam;
+    document.getElementById('hdrPrjSub').innerText = inTaskPage
+      ? prj.naam
+      : [formatDayMon(prj.tarikh), projectHeaderMoneyLine(prj.project_id)].filter(Boolean).join(' • ');
   } else {
     bar.classList.remove('in-project');
     brand.classList.remove('hidden');
@@ -281,6 +285,15 @@ function syncBottomNav(show) {
   const due7 = next7DaysPakkaCount();
   nav.classList.remove('hidden');
   nav.innerHTML = `
+    <button class="bnav-btn ${APP.homeTab === 'home' ? 'active' : ''}" onclick="switchHomeTab('home')">
+      <span class="bnav-ic">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 10.5 12 3l9 7.5"></path>
+          <path d="M5 9.5V20h14V9.5"></path>
+        </svg>
+      </span>
+      <span>Home</span>
+    </button>
     <button class="bnav-btn ${APP.homeTab === 'projects' ? 'active' : ''}" onclick="switchHomeTab('projects')">
       <span class="bnav-ic">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -335,21 +348,86 @@ function renderAll() {
   }
 }
 
-function openOverdueView() { APP.homeTab = 'kaam'; APP.taskScope = 'all'; renderHomeView(); }
+function openOverdueView() { APP.homeTab = 'kaam'; APP.taskScope = 'all'; syncHeaderMode(null); renderHomeView(); }
 
-function renderHomeView() {
-  const home = document.getElementById('homeView');
-  home.classList.add('has-bnav');
-  syncBottomNav(true);
-
+function renderHomeDashboardHtml() {
   const p = getCountdownParts();
+  const tot = overallMoneyTotals();
+  const due7 = next7DaysPakkaCount();
   const overdueN = overduePakkaTasks().length;
   const overdueHtml = overdueN > 0
     ? `<button class="overdue-bar" onclick="openOverdueView()"><span>${overdueN} काम की तारीख़ निकल गई</span><span>देखें ›</span></button>`
     : '';
 
+  return `
+    <div class="hero-cd">
+      <div class="hero-date">${esc(formatDateIN(APP.weddingDate) || '05-05-2027')}</div>
+      <div id="heroDays" class="hero-days">${p.days} Din Baaki</div>
+      <div id="heroHms" class="hero-hms">${String(p.hours).padStart(2,'0')}h : ${String(p.mins).padStart(2,'0')}m : ${String(p.secs).padStart(2,'0')}s</div>
+    </div>
+    ${overdueHtml}
+    <div class="home-stats">
+      <div class="stat-card" onclick="switchHomeTab('projects')" style="cursor:pointer;">
+        <span class="stat-ic">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+          </svg>
+        </span>
+        <span class="stat-num">${APP.projects.length}</span>
+        <span class="stat-lbl">Projects</span>
+      </div>
+      <div class="stat-card" onclick="switchHomeTab('kaam')" style="cursor:pointer;">
+        <span class="stat-ic">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="9 11 12 14 22 4"></polyline>
+            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+          </svg>
+        </span>
+        <span class="stat-num">${APP.tasks.length}</span>
+        <span class="stat-lbl">कुल काम</span>
+      </div>
+      <div class="stat-card" onclick="switchHomeTab('kaam')" style="cursor:pointer;">
+        <span class="stat-ic">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"></circle>
+            <polyline points="12 7 12 12 15 14"></polyline>
+          </svg>
+        </span>
+        <span class="stat-num">${due7}</span>
+        <span class="stat-lbl">इस हफ़्ते</span>
+      </div>
+    </div>
+    <div class="hisaab-summary" onclick="switchHomeTab('hisaab')" style="cursor:pointer;">
+      <div class="hisaab-box">
+        <div class="hisaab-lbl">तय</div>
+        <div class="hisaab-val">${formatINR(tot.budget)}</div>
+      </div>
+      <div class="hisaab-box">
+        <div class="hisaab-lbl">दिया</div>
+        <div class="hisaab-val">${formatINR(tot.paid)}</div>
+      </div>
+      <div class="hisaab-box">
+        <div class="hisaab-lbl">बाकी</div>
+        <div class="hisaab-val">${formatINR(tot.baaki)}</div>
+      </div>
+    </div>
+    <div class="quick-row">
+      <button type="button" class="quick-btn" onclick="openQuickTaskModal()">+ काम</button>
+      <button type="button" class="quick-btn" onclick="openAddPaymentModal('', '')">+ खर्च</button>
+    </div>
+  `;
+}
+
+function renderHomeView() {
+  const home = document.getElementById('homeView');
+  home.classList.add('has-bnav');
+  syncBottomNav(true);
+  syncHeaderMode(null);
+
   let bodyHtml = '';
-  if (APP.homeTab === 'kaam') {
+  if (APP.homeTab === 'home') {
+    bodyHtml = renderHomeDashboardHtml();
+  } else if (APP.homeTab === 'kaam') {
     bodyHtml = renderHomeKaamHtml();
   } else if (APP.homeTab === 'hisaab') {
     bodyHtml = renderHomeHisaabHtml();
@@ -401,17 +479,7 @@ function renderHomeView() {
     `;
   }
 
-  home.innerHTML = `
-    <div class="home-inner">
-      <div class="hero-cd">
-        <div class="hero-date">${esc(formatDateIN(APP.weddingDate) || '05-05-2027')}</div>
-        <div id="heroDays" class="hero-days">${p.days} Din Baaki</div>
-        <div id="heroHms" class="hero-hms">${String(p.hours).padStart(2,'0')}h : ${String(p.mins).padStart(2,'0')}m : ${String(p.secs).padStart(2,'0')}s</div>
-      </div>
-      ${overdueHtml}
-      ${bodyHtml}
-    </div>
-  `;
+  home.innerHTML = `<div class="home-inner">${bodyHtml}</div>`;
 }
 
 function renderProjectView() {
@@ -426,17 +494,18 @@ function renderProjectView() {
 
   if (focusedTask) {
     view.innerHTML = renderTaskDetailPageHtml(prj, focusedTask);
-    autoGrowInput(document.getElementById('eTskNote'));
     return;
   }
 
   let actionBtn = '';
   if (APP.subTab === 'task') actionBtn = `<button class="btn-primary" onclick="openAddTaskModal()">+ Kaam</button>`;
   if (APP.subTab === 'notes') actionBtn = `<button class="btn-primary" onclick="openNoteEditor()">+ Note</button>`;
+  if (APP.subTab === 'hisaab') actionBtn = `<button class="btn-primary" onclick="openAddPaymentModal('${esc(prj.project_id)}', '')">+ खर्च</button>`;
 
   let body = '';
   if (APP.subTab === 'task') body = renderProjectNoteStrip(prj) + renderTasksHtml(prj.project_id);
   else if (APP.subTab === 'notes') body = renderNotesHtml(prj.project_id);
+  else if (APP.subTab === 'hisaab') body = renderProjectHisaabHtml(prj.project_id);
   else body = renderChatHtml(prj.project_id);
 
   view.innerHTML = `
@@ -446,6 +515,7 @@ function renderProjectView() {
           <button class="tab-pill ${APP.subTab === 'task' ? 'active' : ''}" onclick="switchSubTab('task')">Kaam</button>
           <button class="tab-pill ${APP.subTab === 'chat' ? 'active' : ''}" onclick="switchSubTab('chat')">Charcha</button>
           <button class="tab-pill ${APP.subTab === 'notes' ? 'active' : ''}" onclick="switchSubTab('notes')">Notes</button>
+          <button class="tab-pill ${APP.subTab === 'hisaab' ? 'active' : ''}" onclick="switchSubTab('hisaab')">Hisaab</button>
         </div>
         ${actionBtn}
       </div>
