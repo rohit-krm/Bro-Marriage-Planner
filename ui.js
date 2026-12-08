@@ -10,6 +10,10 @@ function stepFont(delta) { applyFontSize(APP.fontPx + delta); }
 function toggleProfileMenu() { document.getElementById('profileMenu').classList.toggle('hidden'); }
 function closeProfileMenu() { document.getElementById('profileMenu').classList.add('hidden'); }
 
+function editBtnHtml(label) {
+  return `${editIconSvg()}<span>${esc(label || 'लिखें')}</span>`;
+}
+
 function ensureCsvMenuItem() {
   const syncBtn = document.getElementById('pmSyncBtn');
   if (!syncBtn) return null;
@@ -35,6 +39,16 @@ function updateProfileUi() {
   const loggedIn = Boolean(APP.session && APP.profile);
   document.getElementById('pmLogoutBtn').classList.toggle('hidden', !loggedIn);
   document.getElementById('pmSyncBtn').classList.toggle('hidden', !loggedIn);
+
+  if (typeof ensureAiMenuItem === 'function') {
+    const aiBtn = ensureAiMenuItem();
+    if (aiBtn) aiBtn.classList.toggle('hidden', APP.authState !== 'ready');
+    const pill = document.getElementById('pmAiCredits');
+    if (pill && typeof AI_STATE !== 'undefined') {
+      pill.innerText = String(AI_STATE.credits);
+    }
+  }
+
   const csvBtn = ensureCsvMenuItem();
   if (csvBtn) csvBtn.classList.toggle('hidden', APP.authState !== 'ready');
 
@@ -112,6 +126,7 @@ async function manualRefresh() {
   if (btn) btn.innerHTML = '<span>रिफ्रेश हो रहा है...</span><span class="mini-spin"></span>';
   try {
     if (APP.session) await bootSession(APP.session, false);
+    if (typeof refreshAiCredits === 'function') await refreshAiCredits();
     closeProfileMenu();
     showToast('अपडेट हो गया');
   } catch (e) {
@@ -125,6 +140,10 @@ function getActiveProject() { return APP.projects.find(p => p.project_id === APP
 
 function goHome() {
   if (APP.authState !== 'ready') return;
+  if (typeof AI_STATE !== 'undefined' && AI_STATE.open) {
+    closeAiSaathi();
+    return;
+  }
   if (APP.projectId && APP.subTab === 'task' && APP.focusTaskId) {
     closeTaskPage();
     return;
@@ -141,6 +160,7 @@ function goHome() {
 }
 
 function openProject(pid, tab, taskId) {
+  if (typeof AI_STATE !== 'undefined') AI_STATE.open = false;
   TASK_PAGE_MONEY_OPEN = false;
   TASK_PAGE_FOCUS_OWNER = false;
   APP.projectId = pid;
@@ -152,6 +172,7 @@ function openProject(pid, tab, taskId) {
 }
 
 function openTaskPage(pid, taskId, openMoney, focusOwner) {
+  if (typeof AI_STATE !== 'undefined') AI_STATE.open = false;
   TASK_PAGE_MONEY_OPEN = Boolean(openMoney);
   TASK_PAGE_FOCUS_OWNER = Boolean(focusOwner);
   APP.projectId = pid;
@@ -181,6 +202,7 @@ function switchSubTab(tab) {
 }
 
 function switchHomeTab(tab) {
+  if (typeof AI_STATE !== 'undefined') AI_STATE.open = false;
   APP.homeTab = ['home', 'projects', 'kaam', 'hisaab'].includes(tab) ? tab : 'home';
   syncUrl(false);
   syncHeaderMode(null);
@@ -273,6 +295,19 @@ function syncHeaderAction(prj) {
     btn.classList.add('hidden');
     return;
   }
+  if (typeof AI_STATE !== 'undefined' && AI_STATE.open) {
+    btn.classList.remove('hidden');
+    btn.innerHTML = `<span>${AI_STATE.credits} credits</span>`;
+    btn.title = 'बचे क्रेडिट';
+    btn.onclick = () => {
+      if (AI_STATE.credits <= 0) {
+        showToast('आपका क्रेडिट ख़त्म हो चुका है, कृपया कल दुबारा ट्राई करें।');
+      } else {
+        showToast(`${AI_STATE.credits} credits बाकी हैं`);
+      }
+    };
+    return;
+  }
   if (APP.homeTab === 'projects') {
     btn.classList.remove('hidden');
     btn.innerHTML = '<span>+ प्रोजेक्ट जोड़ें</span>';
@@ -303,6 +338,17 @@ function syncHeaderMode(prj) {
   const brand = document.getElementById('homeBrand');
   const slot = document.getElementById('prjHeaderSlot');
   const shareBtn = document.getElementById('hdrShareBtn');
+
+  if (typeof AI_STATE !== 'undefined' && AI_STATE.open && APP.authState === 'ready') {
+    bar.classList.remove('in-project');
+    brand.classList.remove('hidden');
+    slot.classList.add('hidden');
+    shareBtn.classList.add('hidden');
+    document.getElementById('appTitle').innerText = 'AI Saathi';
+    syncHeaderAction(null);
+    return;
+  }
+
   document.getElementById('appTitle').innerText = rootHeaderTitle();
 
   if (prj && APP.authState === 'ready') {
@@ -440,6 +486,18 @@ function renderAll() {
     return;
   }
   gate.classList.add('hidden');
+
+  if (typeof AI_STATE !== 'undefined' && AI_STATE.open) {
+    syncHeaderMode(null);
+    syncBottomNav(false);
+    prjView.classList.add('hidden');
+    home.classList.remove('hidden', 'has-bnav');
+    home.style.padding = '0';
+    home.innerHTML = renderAiSaathiView();
+    return;
+  }
+  home.style.padding = '';
+
   const prj = getActiveProject();
   syncHeaderMode(prj);
   if (prj) {
@@ -529,6 +587,7 @@ function renderHomeDashboardHtml() {
 
 function renderHomeView() {
   const home = document.getElementById('homeView');
+  home.style.padding = '';
   home.classList.add('has-bnav');
   syncBottomNav(true);
   syncHeaderMode(null);
@@ -653,7 +712,7 @@ function openAddProjectModal() {
     <input id="mPrjDate" type="date" class="modal-inp" />
     <textarea id="mPrjNote" class="modal-inp" rows="2" placeholder="नोट (ज़रूरी हो तो)"></textarea>
     <div class="modal-actions">
-      <button class="btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn-ghost" onclick="closeModal()">बंद करें</button>
       <button id="saveNewPrjBtn" class="btn-primary" onclick="saveNewProject()">Save</button>
     </div>
   `);
@@ -725,10 +784,6 @@ function openExitConfirm() {
   `);
 }
 function confirmExitApp() { closeModal(); allowExitOnce = true; history.back(); }
-
-function editBtnHtml(label) {
-  return `${editIconSvg()}<span>${esc(label || 'लिखें')}</span>`;
-}
 
 document.addEventListener('click', ev => {
   const wrap = document.querySelector('.profile-wrap');
