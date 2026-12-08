@@ -17,7 +17,7 @@ const APP = {
   chatByProject: {},
   notesByProject: {},
   payments: [],
-  homeTab: 'projects',
+  homeTab: 'home',
   taskScope: 'mine',
   projectId: null,
   focusTaskId: null,
