@@ -134,8 +134,9 @@ function openProject(pid, tab, taskId) {
   renderAll();
 }
 
-function openTaskPage(pid, taskId, openMoney) {
+function openTaskPage(pid, taskId, openMoney, focusOwner) {
   TASK_PAGE_MONEY_OPEN = Boolean(openMoney);
+  TASK_PAGE_FOCUS_OWNER = Boolean(focusOwner);
   APP.projectId = pid;
   APP.subTab = 'task';
   APP.focusTaskId = taskId;
@@ -146,6 +147,7 @@ function openTaskPage(pid, taskId, openMoney) {
 
 function closeTaskPage() {
   TASK_PAGE_MONEY_OPEN = false;
+  TASK_PAGE_FOCUS_OWNER = false;
   APP.focusTaskId = null;
   syncUrl(true);
   renderProjectView();
@@ -153,6 +155,7 @@ function closeTaskPage() {
 
 function switchSubTab(tab) {
   TASK_PAGE_MONEY_OPEN = false;
+  TASK_PAGE_FOCUS_OWNER = false;
   APP.subTab = tab;
   APP.focusTaskId = null;
   syncUrl(false);
@@ -226,6 +229,12 @@ function rootHeaderTitle() {
   return APP.appName;
 }
 
+function filterIconSvg() {
+  return `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+  </svg>`;
+}
+
 function ensureHeaderActionBtn() {
   const prof = document.querySelector('.profile-wrap');
   if (!prof) return null;
@@ -238,12 +247,6 @@ function ensureHeaderActionBtn() {
     prof.parentElement.insertBefore(btn, prof);
   }
   return btn;
-}
-
-function filterIconSvg() {
-  return `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
-  </svg>`;
 }
 
 function syncHeaderAction(prj) {
@@ -437,6 +440,8 @@ function openOverdueView() { KAAM_SORT = 'date'; switchHomeTab('kaam'); }
 function renderHomeDashboardHtml() {
   const p = getCountdownParts();
   const tot = overallMoneyTotals();
+  const pakkaPending = approvedPendingTasks().length;
+  const raayCount = APP.tasks.filter(t => taskStage(t) === 'Raay').length;
   const due7 = next7DaysPakkaCount();
   const overdueN = overduePakkaTasks().length;
   const overdueHtml = overdueN > 0
@@ -481,7 +486,10 @@ function renderHomeDashboardHtml() {
             <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
           </svg>
         </span>
-        <span class="stat-num">${APP.tasks.length}</span>
+        <span class="stat-inline">
+          <span class="stat-num">${pakkaPending}</span>
+          ${raayCount > 0 ? `<span class="stat-sub-it">${raayCount} तय बाकी</span>` : ''}
+        </span>
         <span class="stat-lbl">कुल काम</span>
       </div>
       <div class="stat-card" onclick="switchHomeTab('kaam')" style="cursor:pointer;">
@@ -492,7 +500,7 @@ function renderHomeDashboardHtml() {
           </svg>
         </span>
         <span class="stat-num">${due7}</span>
-        <span class="stat-lbl">इस हफ़्ते</span>
+        <span class="stat-lbl">इस हफ़्ते काम</span>
       </div>
     </div>
     <div class="quick-row">
@@ -521,15 +529,17 @@ function renderHomeView() {
       const dateShort = formatDayMon(pr.tarikh);
       const money = projectMoneyTotals(pr.project_id);
       const noteText = String(pr.note || '').trim();
+      const raayN = APP.tasks.filter(t => t.project_id === pr.project_id && taskStage(t) === 'Raay').length;
 
       const sideMeta = money.hasMoney
         ? `<span class="prj-money-chip">${esc(shortRupee(money.paid))} / ${esc(shortRupee(money.budget))}</span>`
         : (noteText ? `<span class="task-meta-note-inline">${esc(noteText)}</span>` : '');
 
+      const raayChip = raayN > 0 ? `<span class="prj-raay-chip">${raayN} राय</span>` : '';
       const ringClass = money.pct >= 100 ? 'prj-ring full' : 'prj-ring';
       const rightHtml = money.hasMoney
-        ? `<div class="${ringClass}" style="--pct:${money.pct}%"><span class="prj-ring-in">${money.pct}%</span></div>`
-        : `<span class="rec-chev">›</span>`;
+        ? `${raayChip}<div class="${ringClass}" style="--pct:${money.pct}%"><span class="prj-ring-in">${money.pct}%</span></div>`
+        : `${raayChip}<span class="rec-chev">›</span>`;
 
       return `
         <button class="rec-row" onclick="openProject('${pr.project_id}', 'task')">
@@ -588,6 +598,15 @@ function renderProjectView() {
 
   if (focusedTask) {
     view.innerHTML = renderTaskDetailPageHtml(prj, focusedTask);
+    if (TASK_PAGE_FOCUS_OWNER) {
+      TASK_PAGE_FOCUS_OWNER = false;
+      PICK.ownerOpen = true;
+      PICK.ownerId = '';
+      PICK.ownerName = ' ';
+      refreshPickerMount('owner');
+      const inp = document.getElementById('ownerCustomInp');
+      if (inp) { inp.value = ''; PICK.ownerName = ''; inp.focus(); }
+    }
     return;
   }
 
@@ -607,7 +626,7 @@ function renderProjectView() {
       <div class="sub-inner">
         <div class="tab-pills">
           <button class="tab-pill ${APP.subTab === 'task' ? 'active' : ''}" onclick="switchSubTab('task')">Kaam</button>
-          <button class="tab-pill ${APP.subTab === 'chat' ? 'active' : ''}" onclick="switchSubTab('chat')">Charcha</button>
+          <button class="tab-pill ${APP.subTab === 'chat' ? 'active' : ''}" onclick="switchSubTab('chat')">Chat</button>
           <button class="tab-pill ${APP.subTab === 'notes' ? 'active' : ''}" onclick="switchSubTab('notes')">Notes</button>
           <button class="tab-pill ${APP.subTab === 'hisaab' ? 'active' : ''}" onclick="switchSubTab('hisaab')">Hisaab</button>
         </div>
@@ -717,6 +736,7 @@ window.addEventListener('popstate', () => {
     return;
   }
   TASK_PAGE_MONEY_OPEN = false;
+  TASK_PAGE_FOCUS_OWNER = false;
   applyRoute(location.pathname);
   syncTypingChannel();
   renderAll();
