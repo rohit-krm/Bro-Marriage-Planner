@@ -1,3 +1,10 @@
+let HISAAB_STEP = 0;
+
+function advanceHisaabStep() {
+  HISAAB_STEP = HISAAB_STEP === 0 ? 1 : 2;
+  renderHomeView();
+}
+
 function taskPaidSum(taskId) {
   return (APP.payments || [])
     .filter(p => p.task_id === taskId)
@@ -152,6 +159,17 @@ function renderPaymentsTableHtml(list) {
 
 function renderHomeHisaabHtml() {
   const tot = overallMoneyTotals();
+  const all = (APP.payments || []).slice().sort((a, b) => {
+    const d = String(b.paid_on || '').localeCompare(String(a.paid_on || ''));
+    return d !== 0 ? d : String(b.created_at || '').localeCompare(String(a.created_at || ''));
+  });
+  const limit = HISAAB_STEP === 0 ? 20 : (HISAAB_STEP === 1 ? 30 : all.length);
+  const shown = all.slice(0, limit);
+  const moreLabel = HISAAB_STEP === 0 ? 'See more' : 'See all';
+  const moreHtml = all.length > limit
+    ? `<div class="more-wrap"><button type="button" class="more-btn" onclick="advanceHisaabStep()">${moreLabel}</button></div>`
+    : '';
+
   return `
     <div class="hisaab-summary">
       <div class="hisaab-box">
@@ -167,11 +185,8 @@ function renderHomeHisaabHtml() {
         <div class="hisaab-val">${formatINR(tot.baaki)}</div>
       </div>
     </div>
-    <div class="list-head">
-      <h2 class="list-title">लेन-देन</h2>
-      <button class="btn-primary" onclick="openAddPaymentModal('', '')">+ खर्च</button>
-    </div>
-    ${renderPaymentsTableHtml(APP.payments || [])}
+    ${renderPaymentsTableHtml(shown)}
+    ${moreHtml}
   `;
 }
 
