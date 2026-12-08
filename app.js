@@ -1,5 +1,5 @@
 const FS_KEY = 'vivah27_font_px';
-const CACHE_PREFIX = 'vivah27_sb_cache_v1_';
+const CACHE_PREFIX = 'vivah27_sb_cache_v2_';
 const IST = 'Asia/Kolkata';
 
 let sb = null;
@@ -25,6 +25,7 @@ const APP = {
   typingCh: null,
   typingChannelPid: null,
   lastTypingSent: 0,
+  bootingUid: null,
   timer: null
 };
 
@@ -49,6 +50,7 @@ function saveCache() {
   const ck = cacheKey();
   if (!ck || APP.authState !== 'ready') return;
   localStorage.setItem(ck, JSON.stringify({
+    profile: APP.profile,
     appName: APP.appName,
     weddingDate: APP.weddingDate,
     members: APP.members,
@@ -64,6 +66,7 @@ function loadCache() {
   try {
     const raw = JSON.parse(localStorage.getItem(ck) || 'null');
     if (!raw) return false;
+    if (raw.profile) APP.profile = raw.profile;
     APP.appName = raw.appName || APP.appName;
     APP.weddingDate = raw.weddingDate || APP.weddingDate;
     APP.members = raw.members || [];
@@ -139,7 +142,9 @@ function currentRoutePath() {
 
 function syncUrl() {
   const next = currentRoutePath();
-  if (location.pathname !== next) history.pushState(null, '', next);
+  if (location.pathname !== next || location.hash) {
+    history.replaceState(null, '', next);
+  }
 }
 
 async function loginWithGoogle() {
@@ -157,6 +162,8 @@ async function loginWithGoogle() {
 async function logoutAccount() {
   closeProfileMenu();
   teardownRealtime();
+  const ck = cacheKey();
+  if (ck) localStorage.removeItem(ck);
   if (sb) await sb.auth.signOut();
   APP.session = null;
   APP.profile = null;
@@ -189,6 +196,25 @@ async function ensureUserRow(user) {
   return created || { id: user.id, name, email, dp, status: 'Pending' };
 }
 
+function mergeChatRows(freshRows) {
+  const grouped = {};
+  (freshRows || []).forEach(m => {
+    if (!grouped[m.project_id]) grouped[m.project_id] = [];
+    grouped[m.project_id].push(m);
+  });
+  Object.keys(APP.chatByProject).forEach(pid => {
+    const pending = (APP.chatByProject[pid] || []).filter(m => String(m.msg_id).startsWith('TMP_'));
+    if (!pending.length) return;
+    const base = grouped[pid] || [];
+    pending.forEach(p => {
+      const exists = base.some(b => b.message === p.message && b.user_id === p.user_id);
+      if (!exists) base.push(p);
+    });
+    grouped[pid] = base;
+  });
+  APP.chatByProject = grouped;
+}
+
 async function loadAllData() {
   const [cfgRes, memRes, prjRes, tskRes, chtRes] = await Promise.all([
     sb.from('app_config').select('*'),
@@ -208,13 +234,7 @@ async function loadAllData() {
   APP.members = approved.length ? approved : allUsers;
   APP.projects = prjRes.data || [];
   APP.tasks = tskRes.data || [];
-
-  const grouped = {};
-  (chtRes.data || []).forEach(m => {
-    if (!grouped[m.project_id]) grouped[m.project_id] = [];
-    grouped[m.project_id].push(m);
-  });
-  APP.chatByProject = grouped;
+  mergeChatRows(chtRes.data || []);
 
   document.getElementById('appTitle').innerText = APP.appName;
   saveCache();
@@ -231,35 +251,44 @@ async function bootSession(session, showSpin) {
     return;
   }
 
-  if (showSpin) {
-    APP.authState = 'checking';
-    renderAll();
-  }
+  const uid = session.user.id;
+  if (APP.bootingUid === uid) return;
+  APP.bootingUid = uid;
 
-  const profile = await ensureUserRow(session.user);
-  APP.profile = profile;
-  updateProfileUi();
+  try {
+    const hadCache = loadCache();
+    if (hadCache && APP.profile && isApproved(APP.profile.status)) {
+      APP.authState = 'ready';
+      applyRoute(location.pathname);
+      updateProfileUi();
+      renderAll();
+    } else if (showSpin && APP.authState !== 'ready') {
+      APP.authState = 'checking';
+      renderAll();
+    }
 
-  if (!isApproved(profile.status)) {
-    APP.authState = 'pending';
-    teardownRealtime();
-    renderAll();
-    return;
-  }
+    const profile = await ensureUserRow(session.user);
+    APP.profile = profile;
+    updateProfileUi();
 
-  if (loadCache()) {
+    if (!isApproved(profile.status)) {
+      APP.authState = 'pending';
+      teardownRealtime();
+      renderAll();
+      return;
+    }
+
+    await loadAllData();
     APP.authState = 'ready';
     applyRoute(location.pathname);
+    syncUrl();
+    updateProfileUi();
     renderAll();
+    setupRealtime();
+    syncTypingChannel();
+  } finally {
+    APP.bootingUid = null;
   }
-
-  await loadAllData();
-  APP.authState = 'ready';
-  applyRoute(location.pathname);
-  updateProfileUi();
-  renderAll();
-  setupRealtime();
-  syncTypingChannel();
 }
 
 function teardownRealtime() {
@@ -400,7 +429,10 @@ async function initApp() {
   await bootSession(data.session, true);
 
   sb.auth.onAuthStateChange((event, session) => {
-    if (event === 'SIGNED_IN') bootSession(session, true);
+    if (event === 'SIGNED_IN') {
+      if (APP.authState === 'ready' && session && session.user && session.user.id === myUid()) return;
+      bootSession(session, true);
+    }
     if (event === 'SIGNED_OUT') bootSession(null, false);
   });
 }
