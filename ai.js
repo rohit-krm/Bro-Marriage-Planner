@@ -2,8 +2,39 @@ const AI_STATE = {
   open: false,
   busy: false,
   credits: 10,
+  loadedUid: '',
   messages: []
 };
+
+function aiChatKey() {
+  return `vivah27_ai_chat_${myUid() || 'anon'}`;
+}
+
+function ensureAiMessagesLoaded() {
+  const uid = myUid() || 'anon';
+  if (AI_STATE.loadedUid === uid) return;
+  AI_STATE.loadedUid = uid;
+  try {
+    const raw = JSON.parse(localStorage.getItem(aiChatKey()) || '[]');
+    AI_STATE.messages = Array.isArray(raw)
+      ? raw.filter(m => m && (m.role === 'user' || m.role === 'model') && typeof m.text === 'string')
+      : [];
+  } catch (e) {
+    AI_STATE.messages = [];
+  }
+}
+
+function saveAiMessages() {
+  try {
+    localStorage.setItem(aiChatKey(), JSON.stringify(AI_STATE.messages.slice(-40)));
+  } catch (e) {}
+}
+
+function clearAiMessages() {
+  AI_STATE.messages = [];
+  try { localStorage.removeItem(aiChatKey()); } catch (e) {}
+  renderAll();
+}
 
 function todayIstKey() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: IST }).format(new Date());
@@ -52,9 +83,11 @@ function ensureAiMenuItem() {
 
 function openAiSaathi() {
   if (APP.authState !== 'ready') return;
+  ensureAiMessagesLoaded();
   AI_STATE.open = true;
   refreshAiCredits();
   renderAll();
+  scrollAiBottom();
   setTimeout(() => {
     const inp = document.getElementById('aiInp');
     if (inp && AI_STATE.credits > 0) inp.focus();
@@ -98,12 +131,18 @@ function useAiPrompt(text) {
 }
 
 function renderAiSaathiView() {
+  ensureAiMessagesLoaded();
   const outOfCredits = AI_STATE.credits <= 0;
   const chips = !AI_STATE.messages.length && !outOfCredits ? `
     <div class="ai-starters">
       <button type="button" class="ai-chip" onclick="useAiPrompt('Is hafte kya sabse pehle niptana chahiye?')">Is hafte ki priority</button>
       <button type="button" class="ai-chip" onclick="useAiPrompt('Abhi tak ke budget ka short review do')">Budget review</button>
       <button type="button" class="ai-chip" onclick="useAiPrompt('Halwai aur tent se puchhne wale 5 zaroori sawal batao')">Vendor checklist</button>
+    </div>` : '';
+
+  const clearBar = AI_STATE.messages.length ? `
+    <div style="display:flex; justify-content:flex-end;">
+      <button type="button" class="btn-ghost" style="padding:5px 11px; font-size:0.78rem;" onclick="clearAiMessages()">चैट साफ़ करें</button>
     </div>` : '';
 
   const bubbles = AI_STATE.messages.map(m => `
@@ -121,6 +160,7 @@ function renderAiSaathiView() {
     <div class="ai-wrap">
       <div id="aiScroll" class="ai-scroll">
         <div class="ai-inner">
+          ${clearBar}
           ${!AI_STATE.messages.length ? `
             <div class="ai-welcome">
               <div class="ai-welcome-title">AI Saathi</div>
@@ -155,6 +195,7 @@ function handleAiKey(ev) {
 }
 
 async function sendAiMessage() {
+  ensureAiMessagesLoaded();
   if (AI_STATE.busy) return;
   if (AI_STATE.credits <= 0) {
     return showToast('आपका क्रेडिट ख़त्म हो चुका है, कृपया कल दुबारा ट्राई करें।');
@@ -164,6 +205,7 @@ async function sendAiMessage() {
   if (!text) return;
 
   AI_STATE.messages.push({ role: 'user', text });
+  saveAiMessages();
   AI_STATE.busy = true;
   renderAll();
   scrollAiBottom();
@@ -186,12 +228,15 @@ async function sendAiMessage() {
 
     if (!res.ok) {
       AI_STATE.messages.pop();
+      saveAiMessages();
       showToast(data.error || 'Jawab nahi mil paaya');
     } else {
       AI_STATE.messages.push({ role: 'model', text: data.reply });
+      saveAiMessages();
     }
   } catch (e) {
     AI_STATE.messages.pop();
+    saveAiMessages();
     showToast('Network issue — credit nahi kata');
   } finally {
     AI_STATE.busy = false;
