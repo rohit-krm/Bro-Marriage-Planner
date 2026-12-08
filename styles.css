@@ -1343,3 +1343,53 @@ button, input, textarea { font-family: inherit; }
   font-weight: 800;
   cursor: pointer;
 }
+.top-bar {
+  background: #FFF8F1;
+  border-bottom: 1px solid #EFE2D2;
+}
+.top-bar.in-project {
+  background: linear-gradient(135deg, #6B102B 0%, #8E1B3A 100%);
+  border-bottom-color: transparent;
+}
+
+.hero-cd {
+  background: linear-gradient(135deg, #680D28 0%, #9E1F3B 52%, #C97A16 100%);
+  box-shadow: 0 12px 28px rgba(104, 13, 40, 0.22);
+}
+
+.hdr-act-btn {
+  border: 1px solid #E7D8C9;
+  background: #FFF;
+  color: var(--ink);
+  border-radius: 999px;
+  height: 34px;
+  padding: 0 12px;
+  font-size: 0.83rem;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.hdr-act-btn:hover {
+  border-color: #E8B4C4;
+  color: var(--accent);
+}
+
+.profile-btn {
+  padding: 2.5px;
+  border: none;
+  background: conic-gradient(#4285F4 0 90deg, #EA4335 90deg 180deg, #FBBC05 180deg 270deg, #34A853 270deg 360deg);
+}
+.profile-btn img,
+.profile-btn #profileInitial {
+  border: 2px solid #FFF8F1;
+  border-radius: 50%;
+}
+.online-av,
+.msg-av,
+.note-av {
+  padding: 2px;
+  background: conic-gradient(#4285F4 0 90deg, #EA4335 90deg 180deg, #FBBC05 180deg 270deg, #34A853 270deg 360deg);
+}
