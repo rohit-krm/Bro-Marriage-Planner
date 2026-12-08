@@ -15,7 +15,7 @@
     }
     .auth-sheet {
       position: fixed; inset: 0; z-index: 99;
-      background: rgba(0, 0, 0, 0.45);
+      background: rgba(0, 0, 0, 0.42);
       display: none; align-items: center; justify-content: center;
       padding: 16px;
       font-family: system-ui, -apple-system, sans-serif;
@@ -23,17 +23,14 @@
     .auth-sheet.open { display: flex; }
     .auth-card {
       background: #FFF; border-radius: 18px;
-      padding: 20px; width: 100%; max-width: 340px;
+      padding: 20px; width: 100%; max-width: 310px;
       text-align: center;
-      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.2);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.18);
     }
-    .auth-title { margin: 0 0 6px; font-size: 17px; font-weight: 800; color: #18181B; }
-    .auth-sub { margin: 0 0 16px; font-size: 13px; color: #5B6270; }
     #gisBtnWrap { display: flex; justify-content: center; min-height: 44px; }
-    .auth-err { margin-top: 10px; font-size: 12px; color: #DC2626; min-height: 16px; }
     .auth-close {
-      margin-top: 12px; border: 1px solid #E4DFD7; background: #FFF;
-      border-radius: 999px; padding: 8px 18px;
+      margin-top: 14px; border: 1px solid #E4DFD7; background: #FFF;
+      border-radius: 999px; padding: 7px 18px;
       font-size: 13px; font-weight: 700; cursor: pointer;
     }
   </style>
@@ -43,19 +40,17 @@
 
   <div id="authSheet" class="auth-sheet" onclick="if(event.target===this) closeAuth()">
     <div class="auth-card">
-      <h3 class="auth-title">Google se login karein</h3>
-      <p class="auth-sub">Naam, email aur DP apne-aap save ho jayenge</p>
       <div id="gisBtnWrap"></div>
-      <div id="authErr" class="auth-err"></div>
-      <button class="auth-close" onclick="closeAuth()">Band karein</button>
+      <button class="auth-close" onclick="closeAuth()">बंद करें</button>
     </div>
   </div>
 
   <script>
     const EXEC_URL = 'https://script.google.com/macros/s/AKfycbz4jFG4pnYT3PlhFbGo50Du9p5CaFqUCyMAAJawDuvarLnNvbpQ8oiV13rgMWuZIQeZ/exec';
+    const DEFAULT_CLIENT_ID = '31856310794-bs4ujmvpgbgkqmmvmruulodvlh4g10e3.apps.googleusercontent.com';
     const USER_KEY = 'vivah27_google_user';
     const frame = document.getElementById('appFrame');
-    let gisClientId = '';
+    let gisClientId = DEFAULT_CLIENT_ID;
     let gisInited = false;
 
     function routeFromLocation() {
@@ -85,19 +80,10 @@
       document.getElementById('authSheet').classList.remove('open');
     }
 
-    function openGoogleLogin() {
-      const sheet = document.getElementById('authSheet');
-      const err = document.getElementById('authErr');
+    function renderGisButton() {
       const wrap = document.getElementById('gisBtnWrap');
-      err.textContent = '';
-      sheet.classList.add('open');
-
-      if (!gisClientId) {
-        err.textContent = 'Config sheet mein GOOGLE_CLIENT_ID missing hai.';
-        return;
-      }
-      if (!window.google || !google.accounts || !google.accounts.id) {
-        err.textContent = 'Google login load ho raha hai, 2 second baad try karein.';
+      if (!gisClientId || !window.google || !google.accounts || !google.accounts.id) {
+        setTimeout(renderGisButton, 250);
         return;
       }
       if (!gisInited) {
@@ -128,6 +114,11 @@
       });
     }
 
+    function openGoogleLogin() {
+      document.getElementById('authSheet').classList.add('open');
+      renderGisButton();
+    }
+
     async function handleShare(route, title) {
       const url = location.origin + (route || '/');
       const text = (title || 'Vivah 2027') + ' — ' + url;
@@ -155,7 +146,7 @@
         const next = ev.data.route || '/';
         if (location.pathname !== next) history.pushState(null, '', next);
       } else if (ev.data.type === 'VIVAH_CONFIG') {
-        gisClientId = ev.data.googleClientId || '';
+        if (ev.data.googleClientId) gisClientId = ev.data.googleClientId;
         sendUserToFrame();
       } else if (ev.data.type === 'VIVAH_LOGIN') {
         openGoogleLogin();
