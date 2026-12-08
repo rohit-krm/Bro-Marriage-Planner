@@ -49,6 +49,11 @@ function updateProfileUi() {
     }
   }
 
+  if (typeof ensureAdminMenuItem === 'function') {
+    const admBtn = ensureAdminMenuItem();
+    if (admBtn) admBtn.classList.toggle('hidden', APP.authState !== 'ready' || !isAdminUser());
+  }
+
   const csvBtn = ensureCsvMenuItem();
   if (csvBtn) csvBtn.classList.toggle('hidden', APP.authState !== 'ready');
 
@@ -140,6 +145,10 @@ function getActiveProject() { return APP.projects.find(p => p.project_id === APP
 
 function goHome() {
   if (APP.authState !== 'ready') return;
+  if (typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open) {
+    closeAdminPortal();
+    return;
+  }
   if (typeof AI_STATE !== 'undefined' && AI_STATE.open) {
     closeAiSaathi();
     return;
@@ -160,6 +169,7 @@ function goHome() {
 }
 
 function openProject(pid, tab, taskId) {
+  if (typeof ADMIN_STATE !== 'undefined') ADMIN_STATE.open = false;
   if (typeof AI_STATE !== 'undefined') AI_STATE.open = false;
   TASK_PAGE_MONEY_OPEN = false;
   TASK_PAGE_FOCUS_OWNER = false;
@@ -172,6 +182,7 @@ function openProject(pid, tab, taskId) {
 }
 
 function openTaskPage(pid, taskId, openMoney, focusOwner) {
+  if (typeof ADMIN_STATE !== 'undefined') ADMIN_STATE.open = false;
   if (typeof AI_STATE !== 'undefined') AI_STATE.open = false;
   TASK_PAGE_MONEY_OPEN = Boolean(openMoney);
   TASK_PAGE_FOCUS_OWNER = Boolean(focusOwner);
@@ -202,6 +213,7 @@ function switchSubTab(tab) {
 }
 
 function switchHomeTab(tab) {
+  if (typeof ADMIN_STATE !== 'undefined') ADMIN_STATE.open = false;
   if (typeof AI_STATE !== 'undefined') AI_STATE.open = false;
   APP.homeTab = ['home', 'projects', 'kaam', 'hisaab'].includes(tab) ? tab : 'home';
   syncUrl(false);
@@ -295,6 +307,10 @@ function syncHeaderAction(prj) {
     btn.classList.add('hidden');
     return;
   }
+  if (typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open) {
+    btn.classList.add('hidden');
+    return;
+  }
   if (typeof AI_STATE !== 'undefined' && AI_STATE.open) {
     btn.classList.remove('hidden');
     btn.innerHTML = `<span>${AI_STATE.credits} credits</span>`;
@@ -338,6 +354,16 @@ function syncHeaderMode(prj) {
   const brand = document.getElementById('homeBrand');
   const slot = document.getElementById('prjHeaderSlot');
   const shareBtn = document.getElementById('hdrShareBtn');
+
+  if (typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open && APP.authState === 'ready') {
+    bar.classList.remove('in-project');
+    brand.classList.remove('hidden');
+    slot.classList.add('hidden');
+    shareBtn.classList.add('hidden');
+    document.getElementById('appTitle').innerText = 'एडमिन पोर्टल';
+    syncHeaderAction(null);
+    return;
+  }
 
   if (typeof AI_STATE !== 'undefined' && AI_STATE.open && APP.authState === 'ready') {
     bar.classList.remove('in-project');
@@ -487,16 +513,33 @@ function renderAll() {
   }
   gate.classList.add('hidden');
 
+  if (typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open) {
+    syncHeaderMode(null);
+    syncBottomNav(false);
+    prjView.classList.add('hidden');
+    home.classList.remove('hidden', 'has-bnav');
+    home.style.padding = '0';
+    home.style.display = 'flex';
+    home.style.flexDirection = 'column';
+    home.innerHTML = renderAdminPortalView();
+    return;
+  }
+
   if (typeof AI_STATE !== 'undefined' && AI_STATE.open) {
     syncHeaderMode(null);
     syncBottomNav(false);
     prjView.classList.add('hidden');
     home.classList.remove('hidden', 'has-bnav');
     home.style.padding = '0';
+    home.style.display = '';
+    home.style.flexDirection = '';
     home.innerHTML = renderAiSaathiView();
     return;
   }
+
   home.style.padding = '';
+  home.style.display = '';
+  home.style.flexDirection = '';
 
   const prj = getActiveProject();
   syncHeaderMode(prj);
@@ -588,6 +631,8 @@ function renderHomeDashboardHtml() {
 function renderHomeView() {
   const home = document.getElementById('homeView');
   home.style.padding = '';
+  home.style.display = '';
+  home.style.flexDirection = '';
   home.classList.add('has-bnav');
   syncBottomNav(true);
   syncHeaderMode(null);
