@@ -726,6 +726,10 @@ function openExitConfirm() {
 }
 function confirmExitApp() { closeModal(); allowExitOnce = true; history.back(); }
 
+function editBtnHtml(label) {
+  return `${editIconSvg()}<span>${esc(label || 'लिखें')}</span>`;
+}
+
 document.addEventListener('click', ev => {
   const wrap = document.querySelector('.profile-wrap');
   if (wrap && !wrap.contains(ev.target)) closeProfileMenu();
