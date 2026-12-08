@@ -23,9 +23,14 @@
     .auth-sheet.open { display: flex; }
     .auth-card {
       background: #FFF; border-radius: 18px;
-      padding: 20px; width: 100%; max-width: 310px;
+      padding: 20px; width: 100%; max-width: 320px;
       text-align: center;
       box-shadow: 0 16px 40px rgba(0, 0, 0, 0.18);
+    }
+    .auth-head {
+      margin: 0 0 14px;
+      font-size: 15px; font-weight: 800;
+      color: #18181B;
     }
     #gisBtnWrap { display: flex; justify-content: center; min-height: 44px; }
     .auth-close {
@@ -40,8 +45,9 @@
 
   <div id="authSheet" class="auth-sheet" onclick="if(event.target===this) closeAuth()">
     <div class="auth-card">
+      <h3 class="auth-head">Apne Gmail se login karein</h3>
       <div id="gisBtnWrap"></div>
-      <button class="auth-close" onclick="closeAuth()">बंद करें</button>
+      <button class="auth-close" onclick="closeAuth()">Band karein</button>
     </div>
   </div>
 
@@ -57,23 +63,29 @@
       return location.pathname.replace(/^\/+|\/+$/g, '');
     }
 
+    function encodeUser(obj) {
+      if (!obj) return '';
+      const bytes = new TextEncoder().encode(JSON.stringify(obj));
+      let bin = '';
+      bytes.forEach(b => { bin += String.fromCharCode(b); });
+      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function loadFrame() {
+      let user = null;
+      try { user = JSON.parse(localStorage.getItem(USER_KEY) || 'null'); } catch (e) {}
+      const qs = new URLSearchParams();
+      qs.set('route', routeFromLocation());
+      if (user && (user.email || user.sub)) qs.set('u', encodeUser(user));
+      frame.src = EXEC_URL + '?' + qs.toString();
+    }
+
     function decodeJwt(token) {
       const base64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
       const json = decodeURIComponent(atob(base64).split('').map(c =>
         '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)
       ).join(''));
       return JSON.parse(json);
-    }
-
-    function postToFrame(payload) {
-      if (frame.contentWindow) frame.contentWindow.postMessage(payload, '*');
-    }
-
-    function sendUserToFrame() {
-      try {
-        const saved = JSON.parse(localStorage.getItem(USER_KEY) || 'null');
-        if (saved) postToFrame({ type: 'VIVAH_USER', user: saved });
-      } catch (e) {}
     }
 
     function closeAuth() {
@@ -98,8 +110,8 @@
               sub: p.sub || ''
             };
             localStorage.setItem(USER_KEY, JSON.stringify(user));
-            sendUserToFrame();
             closeAuth();
+            loadFrame();
           }
         });
         gisInited = true;
@@ -134,11 +146,7 @@
       window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
     }
 
-    frame.src = EXEC_URL + '?route=' + encodeURIComponent(routeFromLocation());
-    frame.addEventListener('load', () => {
-      sendUserToFrame();
-      setTimeout(sendUserToFrame, 800);
-    });
+    loadFrame();
 
     window.addEventListener('message', ev => {
       if (!ev.data || typeof ev.data !== 'object') return;
@@ -147,19 +155,17 @@
         if (location.pathname !== next) history.pushState(null, '', next);
       } else if (ev.data.type === 'VIVAH_CONFIG') {
         if (ev.data.googleClientId) gisClientId = ev.data.googleClientId;
-        sendUserToFrame();
       } else if (ev.data.type === 'VIVAH_LOGIN') {
         openGoogleLogin();
       } else if (ev.data.type === 'VIVAH_LOGOUT') {
         localStorage.removeItem(USER_KEY);
+        loadFrame();
       } else if (ev.data.type === 'VIVAH_SHARE') {
         handleShare(ev.data.route, ev.data.title);
       }
     });
 
-    window.addEventListener('popstate', () => {
-      postToFrame({ type: 'VIVAH_ROUTE', route: routeFromLocation() });
-    });
+    window.addEventListener('popstate', loadFrame);
   </script>
 </body>
 </html>
