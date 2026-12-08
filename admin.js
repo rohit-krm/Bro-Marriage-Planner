@@ -6,8 +6,6 @@ const ADMIN_STATE = {
   promptLoaded: false
 };
 
-let adminHoldTimer = null;
-
 function isAdminUser() {
   const p = APP.profile || {};
   const tag = String(p.status || p.role || '').trim().toLowerCase();
@@ -81,28 +79,56 @@ async function loadAdminPrompt() {
   ADMIN_STATE.promptLoaded = true;
 }
 
-function startAdminHold(kind, id) {
-  clearAdminHold();
-  adminHoldTimer = setTimeout(() => openAdminItemMenu(kind, id), 520);
-}
-function clearAdminHold() {
-  if (adminHoldTimer) {
-    clearTimeout(adminHoldTimer);
-    adminHoldTimer = null;
-  }
-}
-
 function admRowHtml(kind, id, title, rightMeta) {
   return `
-    <div class="adm-row"
-      oncontextmenu="event.preventDefault(); openAdminItemMenu('${kind}', '${esc(id)}')"
-      ontouchstart="startAdminHold('${kind}', '${esc(id)}')"
-      ontouchend="clearAdminHold()"
-      ontouchmove="clearAdminHold()">
+    <div class="adm-row" onclick="openAdminItemMenu('${kind}', '${esc(id)}')">
       <span class="adm-title">${esc(title)}</span>
-      ${rightMeta ? `<span class="adm-meta">${esc(rightMeta)}</span>` : ''}
+      <span class="adm-right">
+        ${rightMeta ? `<span class="adm-meta">${esc(rightMeta)}</span>` : ''}
+        <button type="button" class="adm-act-btn" aria-label="विकल्प"
+          onclick="event.stopPropagation(); openAdminItemMenu('${kind}', '${esc(id)}')">⋮</button>
+      </span>
     </div>
   `;
+}
+
+function adminUserStatusOptions(current) {
+  const base = ['Pending', 'Member', 'Approved', 'Admin'];
+  const cur = String(current || 'Member').trim();
+  const list = base.some(x => x.toLowerCase() === cur.toLowerCase()) ? base : [cur].concat(base);
+  return list.map(opt =>
+    `<option value="${esc(opt)}" ${opt.toLowerCase() === cur.toLowerCase() ? 'selected' : ''}>${esc(opt)}</option>`
+  ).join('');
+}
+
+function renderAdminUsersList(hit) {
+  const pool = (APP.allUsers && APP.allUsers.length) ? APP.allUsers : APP.members;
+  const rows = pool
+    .filter(u => hit(u.name) || hit(u.email) || hit(u.status))
+    .map(u => {
+      const uid = String(u.id || '');
+      const st = u.status || 'Member';
+      const cr = u.ai_credits != null ? Number(u.ai_credits) : 10;
+      return `
+        <div class="adm-user-row">
+          <div class="adm-user-info">
+            <div class="adm-title">${esc(u.name || u.email || uid)}</div>
+            ${u.email ? `<div class="adm-user-email">${esc(u.email)}</div>` : ''}
+          </div>
+          <div class="adm-user-ctrls">
+            <select id="admSt_${esc(uid)}" class="adm-sel" aria-label="एक्सेस">
+              ${adminUserStatusOptions(st)}
+            </select>
+            <input id="admCr_${esc(uid)}" type="number" min="0" class="adm-cr-inp"
+              value="${cr}" aria-label="AI क्रेडिट्स" />
+            <button type="button" class="adm-save-btn"
+              onclick="saveAdminUserInline('${esc(uid)}', this)">सेव</button>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+  return `<div class="adm-list">${rows || '<div class="empty-state">कोई यूज़र नहीं।</div>'}</div>`;
 }
 
 function renderAdminTabBody() {
@@ -142,16 +168,7 @@ function renderAdminTabBody() {
   }
 
   if (ADMIN_STATE.tab === 'users') {
-    const pool = (APP.allUsers && APP.allUsers.length) ? APP.allUsers : APP.members;
-    const rows = pool
-      .filter(u => hit(u.name) || hit(u.email) || hit(u.status))
-      .map(u => {
-        const st = u.status || 'Approved';
-        const cr = u.ai_credits != null ? `${u.ai_credits} cr` : '10 cr';
-        return admRowHtml('user', u.id, u.name || u.email || u.id, `${st} · ${cr}`);
-      })
-      .join('');
-    return `<div class="adm-list">${rows || '<div class="empty-state">कोई यूज़र नहीं।</div>'}</div>`;
+    return renderAdminUsersList(hit);
   }
 
   return `
@@ -184,8 +201,7 @@ function renderAdminPortalView() {
       <div class="adm-wrap">
         ${showSearch ? `
           <input class="modal-inp adm-search" value="${esc(ADMIN_STATE.query)}"
-            oninput="setAdminQuery(this.value)" placeholder="खोजें..." />
-          <div class="adm-hint">लिखने या हटाने के लिए आइटम दबाकर रखें</div>` : ''}
+            oninput="setAdminQuery(this.value)" placeholder="खोजें..." />` : ''}
         <div id="admListMount">${renderAdminTabBody()}</div>
       </div>
     </div>
@@ -193,8 +209,6 @@ function renderAdminPortalView() {
 }
 
 function openAdminItemMenu(kind, id) {
-  if (kind === 'user') return openAdminUserEditModal(id);
-
   let title = id;
   if (kind === 'project') title = (APP.projects.find(p => p.project_id === id) || {}).naam || id;
   if (kind === 'task') title = (APP.tasks.find(t => t.task_id === id) || {}).kaam || id;
@@ -206,10 +220,12 @@ function openAdminItemMenu(kind, id) {
   openModal(`
     <h3 class="modal-title">${esc(title)}</h3>
     <div class="modal-actions" style="justify-content:space-between;">
-      <button type="button" class="btn-ghost" style="color:var(--no);" onclick="confirmAdminDelete('${kind}', '${esc(id)}')">हटाएं</button>
+      <button type="button" class="btn-ghost" style="color:var(--no);"
+        onclick="confirmAdminDelete('${kind}', '${esc(id)}')">डिलीट करें</button>
       <div style="display:flex; gap:8px;">
         <button type="button" class="btn-ghost" onclick="closeModal()">बंद करें</button>
-        <button type="button" class="btn-primary btn-ic" onclick="openAdminEdit('${kind}', '${esc(id)}')">${editBtnHtml('लिखें')}</button>
+        <button type="button" class="btn-primary btn-ic"
+          onclick="openAdminEdit('${kind}', '${esc(id)}')">${editBtnHtml('एडिट')}</button>
       </div>
     </div>
   `);
@@ -220,7 +236,7 @@ function openAdminEdit(kind, id) {
     const p = APP.projects.find(x => x.project_id === id);
     if (!p) return;
     openModal(`
-      <h3 class="modal-title">प्रोजेक्ट में लिखें</h3>
+      <h3 class="modal-title">प्रोजेक्ट एडिट</h3>
       <input id="admPrjName" class="modal-inp" value="${esc(p.naam)}" placeholder="नाम" />
       <input id="admPrjDate" type="date" class="modal-inp" value="${esc(p.tarikh || '')}" />
       <div class="modal-actions">
@@ -264,21 +280,57 @@ async function saveAdminProject(pid) {
   renderAll();
 }
 
+function syncProjectDeleteGuard(expected) {
+  const inp = document.getElementById('admPrjDelInp');
+  const btn = document.getElementById('admDelBtn');
+  if (!inp || !btn) return;
+  btn.disabled = inp.value.trim() !== String(expected || '').trim();
+}
+
 function confirmAdminDelete(kind, id) {
+  if (kind === 'project') {
+    const p = APP.projects.find(x => x.project_id === id);
+    const title = (p && p.naam) || id;
+    window._admDelPrjTitle = title;
+    openModal(`
+      <h3 class="modal-title">प्रोजेक्ट डिलीट करें</h3>
+      <div class="task-sub" style="margin-bottom:8px;">पक्का करने के लिए नीचे ठीक यही नाम लिखें:</div>
+      <div class="adm-del-target">${esc(title)}</div>
+      <input id="admPrjDelInp" class="modal-inp" placeholder="प्रोजेक्ट का नाम लिखें"
+        oninput="syncProjectDeleteGuard(window._admDelPrjTitle)" />
+      <div class="modal-actions">
+        <button type="button" class="btn-ghost" onclick="closeModal()">बंद करें</button>
+        <button id="admDelBtn" type="button" class="btn-primary adm-del-btn" disabled
+          onclick="execAdminDelete('project', '${esc(id)}')">डिलीट करें</button>
+      </div>
+    `);
+    setTimeout(() => {
+      const inp = document.getElementById('admPrjDelInp');
+      if (inp) inp.focus();
+    }, 30);
+    return;
+  }
+
   openModal(`
-    <h3 class="modal-title">पक्का हटाएं?</h3>
+    <h3 class="modal-title">पक्का डिलीट करें?</h3>
     <div class="task-sub">यह डेटाबेस से हट जाएगा।</div>
     <div class="modal-actions">
-      <button type="button" class="btn-ghost" onclick="closeModal()">नहीं</button>
-      <button id="admDelBtn" type="button" class="btn-primary" style="background:var(--no);"
-        onclick="execAdminDelete('${kind}', '${esc(id)}')">हाँ, हटाएं</button>
+      <button type="button" class="btn-ghost" onclick="closeModal()">बंद करें</button>
+      <button id="admDelBtn" type="button" class="btn-primary adm-del-btn"
+        onclick="execAdminDelete('${kind}', '${esc(id)}')">डिलीट करें</button>
     </div>
   `);
 }
 
 async function execAdminDelete(kind, id) {
+  if (kind === 'project') {
+    const expected = String(window._admDelPrjTitle || '').trim();
+    const typed = String(document.getElementById('admPrjDelInp')?.value || '').trim();
+    if (!expected || typed !== expected) return;
+  }
+
   const btn = document.getElementById('admDelBtn');
-  setBtnBusy(btn, true, 'हट रहा है...');
+  setBtnBusy(btn, true, 'डिलीट...');
   let error = null;
 
   if (kind === 'project') {
@@ -307,44 +359,22 @@ async function execAdminDelete(kind, id) {
   setBtnBusy(btn, false);
   if (error) return showToast('Delete fail: ' + (error.message || 'error'));
 
+  window._admDelPrjTitle = '';
   saveCache();
   closeModal();
-  showToast('हट गया');
+  showToast('डिलीट हो गया');
   renderAll();
 }
 
-function openAdminUserEditModal(uid) {
-  const pool = (APP.allUsers && APP.allUsers.length) ? APP.allUsers : APP.members;
-  const u = pool.find(x => x.id === uid);
-  if (!u) return;
-  const st = u.status || 'Approved';
-  const cr = u.ai_credits != null ? Number(u.ai_credits) : 10;
-
-  openModal(`
-    <h3 class="modal-title">${esc(u.name || 'User')}</h3>
-    <div class="task-sub" style="margin-bottom:8px;">${esc(u.email || '')}</div>
-    <label class="modal-lbl">एक्सेस / अप्रूवल</label>
-    <select id="admUsrStatus" class="modal-sel">
-      <option value="Pending" ${st === 'Pending' ? 'selected' : ''}>Pending</option>
-      <option value="Approved" ${st === 'Approved' ? 'selected' : ''}>Approved</option>
-      <option value="Admin" ${st === 'Admin' ? 'selected' : ''}>Admin</option>
-    </select>
-    <label class="modal-lbl">AI क्रेडिट्स</label>
-    <input id="admUsrCredits" type="number" min="0" class="modal-inp" value="${cr}" />
-    <div class="modal-actions">
-      <button type="button" class="btn-ghost" onclick="closeModal()">बंद करें</button>
-      <button id="admUsrSaveBtn" type="button" class="btn-primary" onclick="saveAdminUser('${esc(u.id)}')">Save</button>
-    </div>
-  `);
-}
-
-async function saveAdminUser(uid) {
-  const status = document.getElementById('admUsrStatus').value;
-  const ai_credits = Math.max(0, Number(document.getElementById('admUsrCredits').value || 0));
+async function saveAdminUserInline(uid, btn) {
+  const stEl = document.getElementById('admSt_' + uid);
+  const crEl = document.getElementById('admCr_' + uid);
+  if (!stEl || !crEl) return;
+  const status = stEl.value;
+  const ai_credits = Math.max(0, Number(crEl.value || 0));
   const ai_credits_date = todayIstKey();
 
-  const btn = document.getElementById('admUsrSaveBtn');
-  setBtnBusy(btn, true, 'सेव...');
+  setBtnBusy(btn, true, '...');
   const { error } = await sb
     .from('users')
     .update({ status, ai_credits, ai_credits_date })
@@ -359,9 +389,7 @@ async function saveAdminUser(uid) {
     AI_STATE.credits = ai_credits;
   }
   saveCache();
-  closeModal();
   showToast('Saved');
-  renderAll();
 }
 
 async function saveAdminPrompt() {
