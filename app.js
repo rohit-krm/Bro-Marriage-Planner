@@ -237,15 +237,20 @@ function upsertNoteLocal(note) {
     project_id: note.project_id,
     title: note.title,
     body: note.body || '',
+    pinned: Boolean(note.pinned),
     updated_by: note.updated_by || null,
     updated_by_name: note.updated_by_name || '',
     updated_at: note.updated_at || new Date().toISOString()
   };
   const list = (APP.notesByProject[clean.project_id] || []).slice();
+  if (clean.pinned) list.forEach(x => { if (x.note_id !== clean.note_id) x.pinned = false; });
   const idx = list.findIndex(x => x.note_id === clean.note_id);
   if (idx > -1) list[idx] = clean;
   else list.unshift(clean);
-  list.sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
+  list.sort((a, b) => {
+    if (Boolean(b.pinned) !== Boolean(a.pinned)) return b.pinned ? 1 : -1;
+    return String(b.updated_at || '').localeCompare(String(a.updated_at || ''));
+  });
   APP.notesByProject[clean.project_id] = list;
 }
 
