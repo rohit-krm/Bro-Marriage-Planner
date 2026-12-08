@@ -1,6 +1,8 @@
 {
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/$1" },
-    { "source": "/((?!api/|styles\\.css$|app\\.js$|ui\\.js$|tasks\\.js$|chat-notes\\.js$|hisaab\\.js$|manifest\\.webmanifest$|sw\\.js$|icon\\.svg$).*)", "destination": "/index.html" }
+    { "source": "/invite", "destination": "/invite.html" },
+    { "source": "/invite/", "destination": "/invite.html" },
+    { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
