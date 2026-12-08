@@ -1,10 +1,5 @@
 let HISAAB_STEP = 0;
 
-function advanceHisaabStep() {
-  HISAAB_STEP = HISAAB_STEP === 0 ? 1 : 2;
-  renderHomeView();
-}
-
 function taskPaidSum(taskId) {
   return (APP.payments || [])
     .filter(p => p.task_id === taskId)
@@ -16,6 +11,7 @@ function projectMoneyTotals(pid) {
   const taskIds = new Set(prjTasks.map(t => t.task_id));
   let budget = 0;
   prjTasks.forEach(t => {
+    if (taskStage(t) === 'Archive') return;
     if (t.budget != null && t.budget !== '') budget += Number(t.budget) || 0;
   });
 
@@ -41,6 +37,7 @@ function projectHeaderMoneyLine(pid) {
 function overallMoneyTotals() {
   let budget = 0;
   APP.tasks.forEach(t => {
+    if (taskStage(t) === 'Archive') return;
     if (t.budget != null && t.budget !== '') budget += Number(t.budget) || 0;
   });
   const paid = (APP.payments || []).reduce((s, p) => s + (Number(p.amount) || 0), 0);
@@ -155,6 +152,11 @@ function renderPaymentsTableHtml(list) {
         </table>` : '<div class="empty-state">अभी कोई लेन-देन दर्ज नहीं है।</div>'}</div>
     </div>
   `;
+}
+
+function advanceHisaabStep() {
+  HISAAB_STEP = HISAAB_STEP === 0 ? 1 : 2;
+  renderHomeView();
 }
 
 function renderHomeHisaabHtml() {
