@@ -1,0 +1,112 @@
+export default async function handler(req, res) {
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+
+  const apiKey = process.env.GEMINI_API_KEY;
+  const sbUrl = process.env.SUPABASE_URL;
+  const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!apiKey || !sbUrl || !sbKey) {
+    return res.status(500).json({ error: 'Server config missing' });
+  }
+
+  const auth = req.headers.authorization || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  if (!token) return res.status(401).json({ error: 'Login zaroori hai' });
+
+  const sbHeaders = {
+    apikey: sbKey,
+    Authorization: `Bearer ${sbKey}`,
+    'Content-Type': 'application/json'
+  };
+
+  const userRes = await fetch(`${sbUrl}/auth/v1/user`, {
+    headers: { apikey: sbKey, Authorization: `Bearer ${token}` }
+  });
+  if (!userRes.ok) return res.status(401).json({ error: 'Session expire ho gaya' });
+  const authUser = await userRes.json();
+  const uid = authUser.id;
+
+  const todayIST = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  const uRowRes = await fetch(
+    `${sbUrl}/rest/v1/users?id=eq.${encodeURIComponent(uid)}&select=ai_credits,ai_credits_date`,
+    { headers: sbHeaders }
+  );
+  const uRows = uRowRes.ok ? await uRowRes.json() : [];
+  const uRow = uRows[0];
+  if (!uRow) return res.status(403).json({ error: 'Access nahi hai' });
+
+  const currentLeft = uRow.ai_credits_date < todayIST ? 10 : Number(uRow.ai_credits || 0);
+  if (currentLeft <= 0) {
+    return res.status(429).json({ error: 'Aaj ke 10 credits khatam ho gaye. Kal phir milenge.', credits: 0 });
+  }
+
+  const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+  const history = Array.isArray(body.history) ? body.history.slice(-10) : [];
+  const contextText = String(body.context || '').slice(0, 2500);
+  if (!history.length) return res.status(400).json({ error: 'Sawal likhein' });
+
+  let model = 'gemini-3.5-flash-lite';
+  try {
+    const cfgRes = await fetch(
+      `${sbUrl}/rest/v1/app_config?key=eq.ai_model&select=value`,
+      { headers: sbHeaders }
+    );
+    const cfg = cfgRes.ok ? await cfgRes.json() : [];
+    if (cfg[0] && cfg[0].value) model = String(cfg[0].value).trim();
+  } catch (e) {}
+
+  const models = Array.from(new Set([model, 'gemini-3.5-flash', 'gemini-3.8-flash']));
+  const contents = history.map(m => ({
+    role: m.role === 'model' ? 'model' : 'user',
+    parts: [{ text: String(m.text || '').slice(0, 2000) }]
+  }));
+
+  const systemText = [
+    'Tum AI Saathi ho — ek Indian family wedding planner (Vivah 2027) ke samajhdar dost.',
+    'Jawab seedha, garamjoshi se aur practical do. User jis bhasha/script mein pooche usi mein jawab do.',
+    'Rupees ₹ mein rakho. Faltu gyaan mat do; short lists aur clear steps do.',
+    contextText ? `App snapshot:\n${contextText}` : ''
+  ].filter(Boolean).join('\n\n');
+
+  let reply = '';
+  let usedModel = model;
+  for (const mName of models) {
+    const gRes = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(mName)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemText }] },
+          contents,
+          generationConfig: { temperature: 0.65, maxOutputTokens: 700 }
+        })
+      }
+    );
+    if (!gRes.ok) continue;
+    const gData = await gRes.json();
+    const parts = gData?.candidates?.[0]?.content?.parts || [];
+    const txt = parts.map(p => p.text || '').join('').trim();
+    if (txt) {
+      reply = txt;
+      usedModel = mName;
+      break;
+    }
+  }
+
+  if (!reply) {
+    return res.status(502).json({ error: 'AI abhi jawab nahi de paaya. Credit nahi kata.', credits: currentLeft });
+  }
+
+  const rpcRes = await fetch(`${sbUrl}/rest/v1/rpc/consume_ai_credit`, {
+    method: 'POST',
+    headers: sbHeaders,
+    body: JSON.stringify({ p_uid: uid })
+  });
+  const nextLeft = rpcRes.ok ? await rpcRes.json() : Math.max(0, currentLeft - 1);
+
+  return res.status(200).json({
+    reply,
+    model: usedModel,
+    credits: nextLeft < 0 ? 0 : nextLeft
+  });
+}
