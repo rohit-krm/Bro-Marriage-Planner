@@ -61,6 +61,13 @@ function setAdminQuery(val) {
   if (mount) mount.innerHTML = renderAdminTabBody();
 }
 
+function adminSearchPlaceholder() {
+  if (ADMIN_STATE.tab === 'tasks') return 'काम या प्रोजेक्ट खोजें...';
+  if (ADMIN_STATE.tab === 'hisaab') return 'प्रोजेक्ट, काम या नाम खोजें...';
+  if (ADMIN_STATE.tab === 'users') return 'नाम या ईमेल खोजें...';
+  return 'खोजें...';
+}
+
 async function loadAdminUsers() {
   const { data } = await sb
     .from('users')
@@ -101,10 +108,10 @@ function adminUserStatusOptions(current) {
   ).join('');
 }
 
-function renderAdminUsersList(hit) {
+function renderAdminUsersList(matchAll) {
   const pool = (APP.allUsers && APP.allUsers.length) ? APP.allUsers : APP.members;
   const rows = pool
-    .filter(u => hit(u.name) || hit(u.email) || hit(u.status))
+    .filter(u => matchAll([u.name, u.email, u.status]))
     .map(u => {
       const uid = String(u.id || '');
       const st = u.status || 'Member';
@@ -133,11 +140,22 @@ function renderAdminUsersList(hit) {
 
 function renderAdminTabBody() {
   const q = ADMIN_STATE.query.trim().toLowerCase();
-  const hit = s => !q || String(s || '').toLowerCase().includes(q);
+  const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+  const matchAll = parts => {
+    if (!tokens.length) return true;
+    const hay = parts.filter(Boolean).join(' ').toLowerCase();
+    return tokens.every(w => hay.includes(w));
+  };
+
+  const prjMap = {};
+  APP.projects.forEach(p => { prjMap[p.project_id] = p.naam || ''; });
+
+  const taskMap = {};
+  APP.tasks.forEach(t => { taskMap[t.task_id] = t; });
 
   if (ADMIN_STATE.tab === 'projects') {
     const rows = APP.projects
-      .filter(p => hit(p.naam) || hit(p.project_id))
+      .filter(p => matchAll([p.naam, p.project_id]))
       .map(p => admRowHtml('project', p.project_id, p.naam, formatDayMon(p.tarikh)))
       .join('');
     return `<div class="adm-list">${rows || '<div class="empty-state">कुछ नहीं मिला।</div>'}</div>`;
@@ -145,30 +163,44 @@ function renderAdminTabBody() {
 
   if (ADMIN_STATE.tab === 'tasks') {
     const rows = APP.tasks
-      .filter(t => hit(t.kaam) || hit(t.task_id))
-      .map(t => admRowHtml('task', t.task_id, t.kaam, taskStage(t)))
+      .filter(t => matchAll([t.kaam, t.task_id, t.project_id, prjMap[t.project_id]]))
+      .map(t => {
+        const pName = prjMap[t.project_id];
+        const meta = tokens.length && pName ? `${pName} · ${taskStage(t)}` : taskStage(t);
+        return admRowHtml('task', t.task_id, t.kaam, meta);
+      })
       .join('');
     return `<div class="adm-list">${rows || '<div class="empty-state">कुछ नहीं मिला।</div>'}</div>`;
   }
 
   if (ADMIN_STATE.tab === 'hisaab') {
-    const taskMap = {};
-    APP.tasks.forEach(t => { taskMap[t.task_id] = t.kaam; });
     const rows = (APP.payments || [])
       .filter(p => {
-        const lbl = p.task_id ? (taskMap[p.task_id] || p.task_id) : (p.paid_to || 'खर्च');
-        return hit(lbl) || hit(p.pay_id) || hit(p.paid_to);
+        const tsk = p.task_id ? taskMap[p.task_id] : null;
+        const pid = p.project_id || (tsk && tsk.project_id) || '';
+        return matchAll([
+          tsk && tsk.kaam,
+          prjMap[pid],
+          pid,
+          p.paid_to,
+          p.pay_id,
+          p.amount
+        ]);
       })
       .map(p => {
-        const lbl = p.task_id ? (taskMap[p.task_id] || p.task_id) : (p.paid_to || 'खर्च');
-        return admRowHtml('payment', p.pay_id, lbl, formatINR(p.amount));
+        const tsk = p.task_id ? taskMap[p.task_id] : null;
+        const pid = p.project_id || (tsk && tsk.project_id) || '';
+        const lbl = (tsk && tsk.kaam) || p.paid_to || prjMap[pid] || 'खर्च';
+        const pName = prjMap[pid];
+        const meta = tokens.length && pName ? `${pName} · ${formatINR(p.amount)}` : formatINR(p.amount);
+        return admRowHtml('payment', p.pay_id, lbl, meta);
       })
       .join('');
     return `<div class="adm-list">${rows || '<div class="empty-state">कुछ नहीं मिला।</div>'}</div>`;
   }
 
   if (ADMIN_STATE.tab === 'users') {
-    return renderAdminUsersList(hit);
+    return renderAdminUsersList(matchAll);
   }
 
   return `
@@ -201,7 +233,7 @@ function renderAdminPortalView() {
       <div class="adm-wrap">
         ${showSearch ? `
           <input class="modal-inp adm-search" value="${esc(ADMIN_STATE.query)}"
-            oninput="setAdminQuery(this.value)" placeholder="खोजें..." />` : ''}
+            oninput="setAdminQuery(this.value)" placeholder="${esc(adminSearchPlaceholder())}" />` : ''}
         <div id="admListMount">${renderAdminTabBody()}</div>
       </div>
     </div>
