@@ -89,8 +89,8 @@ function openTaskMoneyModal(taskId) {
       <span>+</span>
     </button>
     <div class="modal-actions">
-      <button class="btn-ghost" onclick="closeModal()">Band</button>
-      <button class="btn-primary" onclick="saveTaskBudget('${t.task_id}')">Save</button>
+      <button class="btn-ghost" onclick="closeModal()">बंद करें</button>
+      <button id="saveTaskBudgetBtn" class="btn-primary" onclick="saveTaskBudget('${t.task_id}')">Save</button>
     </div>
   `);
 }
@@ -100,12 +100,16 @@ async function saveTaskBudget(taskId) {
   if (!t) return;
   const raw = document.getElementById('mTaskBudget')?.value ?? '';
   const budget = raw === '' ? null : Number(raw);
+  const btn = document.getElementById('saveTaskBudgetBtn');
+  setBtnBusy(btn, true, 'सेव...');
+  const { error } = await sb.from('tasks').update({ budget }).eq('task_id', taskId);
+  setBtnBusy(btn, false);
+  if (error) return showToast('Update fail: ' + (error.message || 'error'));
   t.budget = budget;
   saveCache();
   closeModal();
+  showToast('Saved');
   renderProjectView();
-  const { error } = await sb.from('tasks').update({ budget }).eq('task_id', taskId);
-  if (error) showToast('Update fail: ' + (error.message || 'error'));
 }
 
 function renderPaymentsTableHtml(list) {
@@ -287,8 +291,8 @@ function openAddPaymentModal(projectId, taskId) {
     <input id="mPayTo" class="modal-inp" placeholder="नाम लिखें" />
     <textarea id="mPayNote" class="modal-inp grow-inp" rows="1" oninput="autoGrowInput(this)" placeholder="नोट"></textarea>
     <div class="modal-actions">
-      <button class="btn-ghost" onclick="closeModal()">Cancel</button>
-      <button class="btn-primary" onclick="saveNewPayment('${esc(pid)}', '${esc(taskId || '')}')">Save</button>
+      <button class="btn-ghost" onclick="closeModal()">बंद करें</button>
+      <button id="saveNewPayBtn" class="btn-primary" onclick="saveNewPayment('${esc(pid)}', '${esc(taskId || '')}')">Save</button>
     </div>
   `);
 }
@@ -312,6 +316,8 @@ async function saveNewPayment(presetPid, presetTaskId) {
     return;
   }
 
+  const btn = document.getElementById('saveNewPayBtn');
+  setBtnBusy(btn, true, 'सेव...');
   const pay_id = nextCode(APP.payments || [], 'pay_id', 'PAY-', 3);
   const row = {
     pay_id,
@@ -325,27 +331,22 @@ async function saveNewPayment(presetPid, presetTaskId) {
     note
   };
 
+  const { error } = await sb.from('payments').insert(row);
+  setBtnBusy(btn, false);
+  if (error) return showToast('Save fail: ' + (error.message || 'error'));
+
   APP.payments = [row].concat(APP.payments || []);
   if (task_id) {
+    const sum = taskPaidSum(task_id);
     const t = APP.tasks.find(x => x.task_id === task_id);
-    if (t) t.paid = taskPaidSum(task_id);
+    if (t) t.paid = sum;
+    await sb.from('tasks').update({ paid: sum }).eq('task_id', task_id);
   }
   saveCache();
   closeModal();
+  showToast('Saved');
   if (APP.projectId) renderProjectView();
   else renderHomeView();
-
-  const { error } = await sb.from('payments').insert(row);
-  if (error) {
-    APP.payments = (APP.payments || []).filter(p => p.pay_id !== pay_id);
-    saveCache();
-    return showToast('Save fail: ' + (error.message || 'error'));
-  }
-
-  if (task_id) {
-    const sum = taskPaidSum(task_id);
-    await sb.from('tasks').update({ paid: sum }).eq('task_id', task_id);
-  }
 }
 
 function openPaymentDetailModal(payId) {
@@ -364,10 +365,10 @@ function openPaymentDetailModal(payId) {
     ${tsk ? `<div class="task-sub">काम: <b>${esc(tsk.kaam)}</b></div>` : ''}
     ${p.note ? `<div class="task-sub" style="margin-top:6px;">${esc(p.note)}</div>` : ''}
     <div class="modal-actions" style="justify-content:space-between;">
-      <button class="btn-ghost" onclick="openEditPaymentModal('${p.pay_id}')">बदलें</button>
+      <button class="btn-ghost btn-ic" onclick="openEditPaymentModal('${p.pay_id}')">${editBtnHtml('लिखें')}</button>
       <div style="display:flex; gap:8px;">
         ${tsk ? `<button class="btn-ghost" onclick="closeModal(); openTaskPage('${tsk.project_id}', '${tsk.task_id}', false)">काम खोलें</button>` : ''}
-        <button class="btn-primary" onclick="closeModal()">Band</button>
+        <button class="btn-primary" onclick="closeModal()">बंद करें</button>
       </div>
     </div>
   `);
@@ -381,7 +382,7 @@ function openEditPaymentModal(payId) {
   PICK.paidByName = PICK.paidById ? '' : (p.paid_by_name || '');
 
   openModal(`
-    <h3 class="modal-title">हिसाब बदलें</h3>
+    <h3 class="modal-title">हिसाब में लिखें</h3>
     <div class="paise-grid">
       <div>
         <label class="modal-lbl">रकम (₹)</label>
@@ -399,7 +400,7 @@ function openEditPaymentModal(payId) {
     <input id="ePayTo" class="modal-inp" value="${esc(p.paid_to || '')}" placeholder="नाम लिखें" />
     <textarea id="ePayNote" class="modal-inp grow-inp" rows="1" oninput="autoGrowInput(this)" placeholder="नोट">${esc(p.note || '')}</textarea>
     <div class="modal-actions">
-      <button class="btn-ghost" onclick="openPaymentDetailModal('${p.pay_id}')">Cancel</button>
+      <button class="btn-ghost" onclick="openPaymentDetailModal('${p.pay_id}')">बंद करें</button>
       <button class="btn-primary" onclick="confirmUpdatePayment('${p.pay_id}')">Save</button>
     </div>
   `);
@@ -429,17 +430,16 @@ function confirmUpdatePayment(payId) {
     <div class="task-sub">${formatINR(amount)} · ${esc(formatDayMon(paid_on))} · ${esc(resolvePersonName(paid_by, paid_by_name))}</div>
     <div class="modal-actions">
       <button class="btn-ghost" onclick="openEditPaymentModal('${payId}')">नहीं</button>
-      <button class="btn-primary" onclick="applyUpdatePayment()">हाँ, बदलें</button>
+      <button id="confirmPayEditBtn" class="btn-primary" onclick="applyUpdatePayment()">हाँ, लिखें</button>
     </div>
   `);
 }
 
 async function applyUpdatePayment() {
   const draft = window._pendingPayEdit;
-  window._pendingPayEdit = null;
   if (!draft) return;
   const p = (APP.payments || []).find(x => x.pay_id === draft.payId);
-  if (!p) return;
+  if (!p) { window._pendingPayEdit = null; return; }
 
   const patch = {
     amount: draft.amount,
@@ -449,21 +449,24 @@ async function applyUpdatePayment() {
     paid_to: draft.paid_to,
     note: draft.note
   };
+
+  const btn = document.getElementById('confirmPayEditBtn');
+  setBtnBusy(btn, true, 'सेव...');
+  const { error } = await sb.from('payments').update(patch).eq('pay_id', p.pay_id);
+  setBtnBusy(btn, false);
+  if (error) return showToast('Update fail: ' + (error.message || 'error'));
+
+  window._pendingPayEdit = null;
   Object.assign(p, patch);
-  let nextSum = 0;
   if (p.task_id) {
-    nextSum = taskPaidSum(p.task_id);
+    const nextSum = taskPaidSum(p.task_id);
     const t = APP.tasks.find(x => x.task_id === p.task_id);
     if (t) t.paid = nextSum;
+    await sb.from('tasks').update({ paid: nextSum }).eq('task_id', p.task_id);
   }
   saveCache();
   closeModal();
+  showToast('Saved');
   if (APP.projectId) renderProjectView();
   else renderHomeView();
-
-  const { error } = await sb.from('payments').update(patch).eq('pay_id', p.pay_id);
-  if (error) return showToast('Update fail: ' + (error.message || 'error'));
-  if (p.task_id) {
-    await sb.from('tasks').update({ paid: nextSum }).eq('task_id', p.task_id);
-  }
 }
