@@ -113,7 +113,7 @@ function openAddPaymentModal(projectId, taskId) {
     <div class="paise-grid">
       <div>
         <label class="modal-lbl">रकम (₹)</label>
-        <input id="mPayAmt" type="number" min="1" class="modal-inp" placeholder="5000" />
+        <input id="mPayAmt" type="number" min="1" class="modal-inp" placeholder="0" />
       </div>
       <div>
         <label class="modal-lbl">कब दिया</label>
@@ -124,8 +124,8 @@ function openAddPaymentModal(projectId, taskId) {
     <div id="paidPickerMount">${renderCollapsiblePicker('paid')}</div>
     <div id="paidByErr" class="field-err hidden">किसने दिया, नाम चुनें या लिखें।</div>
     <label class="modal-lbl">किसको दिया</label>
-    <input id="mPayTo" class="modal-inp" placeholder="हलवाई, टेंट, ड्राइवर..." />
-    <textarea id="mPayNote" class="modal-inp grow-inp" rows="1" oninput="autoGrowInput(this)" placeholder="नोट (UPI, नकद...)"></textarea>
+    <input id="mPayTo" class="modal-inp" placeholder="नाम लिखें" />
+    <textarea id="mPayNote" class="modal-inp grow-inp" rows="1" oninput="autoGrowInput(this)" placeholder="नोट"></textarea>
     <div class="modal-actions">
       <button class="btn-ghost" onclick="${taskId ? `openEditTaskModal('${taskId}')` : 'closeModal()'}">Cancel</button>
       <button class="btn-primary" onclick="saveNewPayment('${esc(pid)}', '${esc(taskId || '')}')">Save</button>
@@ -197,14 +197,14 @@ function openPaymentDetailModal(payId) {
 
   openModal(`
     <h3 class="modal-title">${formatINR(p.amount)}</h3>
-    <div class="task-sub">तारीख़: <b>${esc(formatDateIN(p.paid_on))}</b></div>
+    <div class="task-sub">तारीख़: <b>${esc(formatDayMon(p.paid_on) || formatDateIN(p.paid_on))}</b></div>
     <div class="task-sub">किसने दिया: <b>${esc(by)}</b></div>
     ${p.paid_to ? `<div class="task-sub">किसको दिया: <b>${esc(p.paid_to)}</b></div>` : ''}
     ${prj ? `<div class="task-sub">प्रोजेक्ट: <b>${esc(prj.naam)}</b></div>` : ''}
     ${tsk ? `<div class="task-sub">काम: <b>${esc(tsk.kaam)}</b></div>` : ''}
     ${p.note ? `<div class="task-sub" style="margin-top:6px;">${esc(p.note)}</div>` : ''}
     <div class="modal-actions" style="justify-content:space-between;">
-      <button class="btn-ghost" style="color:var(--no);" onclick="deletePaymentNow('${p.pay_id}')">हटाएं</button>
+      <button class="btn-ghost" onclick="openEditPaymentModal('${p.pay_id}')">बदलें</button>
       <div style="display:flex; gap:8px;">
         ${tsk ? `<button class="btn-ghost" onclick="closeModal(); openProject('${tsk.project_id}', 'task', '${tsk.task_id}')">काम खोलें</button>` : ''}
         <button class="btn-primary" onclick="closeModal()">Band</button>
@@ -213,23 +213,97 @@ function openPaymentDetailModal(payId) {
   `);
 }
 
-async function deletePaymentNow(payId) {
-  const target = (APP.payments || []).find(x => x.pay_id === payId);
-  closeModal();
-  APP.payments = (APP.payments || []).filter(x => x.pay_id !== payId);
+function openEditPaymentModal(payId) {
+  const p = (APP.payments || []).find(x => x.pay_id === payId);
+  if (!p) return;
+  PICK.paidOpen = false;
+  PICK.paidById = p.paid_by || '';
+  PICK.paidByName = PICK.paidById ? '' : (p.paid_by_name || '');
+
+  openModal(`
+    <h3 class="modal-title">हिसाब बदलें</h3>
+    <div class="paise-grid">
+      <div>
+        <label class="modal-lbl">रकम (₹)</label>
+        <input id="ePayAmt" type="number" min="1" class="modal-inp" value="${p.amount}" placeholder="0" />
+      </div>
+      <div>
+        <label class="modal-lbl">कब दिया</label>
+        <input id="ePayDate" type="date" class="modal-inp" value="${esc(p.paid_on || todayIsoIN())}" />
+      </div>
+    </div>
+    <label class="modal-lbl">किसने दिया</label>
+    <div id="paidPickerMount">${renderCollapsiblePicker('paid')}</div>
+    <div id="paidByErr" class="field-err hidden">किसने दिया, नाम चुनें या लिखें।</div>
+    <label class="modal-lbl">किसको दिया</label>
+    <input id="ePayTo" class="modal-inp" value="${esc(p.paid_to || '')}" placeholder="नाम लिखें" />
+    <textarea id="ePayNote" class="modal-inp grow-inp" rows="1" oninput="autoGrowInput(this)" placeholder="नोट">${esc(p.note || '')}</textarea>
+    <div class="modal-actions">
+      <button class="btn-ghost" onclick="openPaymentDetailModal('${p.pay_id}')">Cancel</button>
+      <button class="btn-primary" onclick="confirmUpdatePayment('${p.pay_id}')">Save</button>
+    </div>
+  `);
+  autoGrowInput(document.getElementById('ePayNote'));
+}
+
+function confirmUpdatePayment(payId) {
+  const amount = Number(document.getElementById('ePayAmt').value || 0);
+  const paid_on = document.getElementById('ePayDate').value || todayIsoIN();
+  const paid_by = PICK.paidById || null;
+  const paid_by_name = paid_by ? '' : PICK.paidByName.trim();
+  const paid_to = document.getElementById('ePayTo').value.trim();
+  const note = document.getElementById('ePayNote').value.trim();
+
+  if (!(amount > 0)) return showToast('रकम लिखें');
+  if (!paid_by && !paid_by_name) {
+    PICK.paidOpen = true;
+    refreshPickerMount('paid');
+    const err = document.getElementById('paidByErr');
+    if (err) err.classList.remove('hidden');
+    return;
+  }
+
+  window._pendingPayEdit = { payId, amount, paid_on, paid_by, paid_by_name, paid_to, note };
+  openModal(`
+    <h3 class="modal-title">बदलाव पक्का करें</h3>
+    <div class="task-sub">${formatINR(amount)} · ${esc(formatDayMon(paid_on))} · ${esc(resolvePersonName(paid_by, paid_by_name))}</div>
+    <div class="modal-actions">
+      <button class="btn-ghost" onclick="openEditPaymentModal('${payId}')">नहीं</button>
+      <button class="btn-primary" onclick="applyUpdatePayment()">हाँ, बदलें</button>
+    </div>
+  `);
+}
+
+async function applyUpdatePayment() {
+  const draft = window._pendingPayEdit;
+  window._pendingPayEdit = null;
+  if (!draft) return;
+  const p = (APP.payments || []).find(x => x.pay_id === draft.payId);
+  if (!p) return;
+
+  const patch = {
+    amount: draft.amount,
+    paid_on: draft.paid_on,
+    paid_by: draft.paid_by,
+    paid_by_name: draft.paid_by_name,
+    paid_to: draft.paid_to,
+    note: draft.note
+  };
+  Object.assign(p, patch);
   let nextSum = 0;
-  if (target && target.task_id) {
-    nextSum = taskPaidSum(target.task_id);
-    const t = APP.tasks.find(x => x.task_id === target.task_id);
+  if (p.task_id) {
+    nextSum = taskPaidSum(p.task_id);
+    const t = APP.tasks.find(x => x.task_id === p.task_id);
     if (t) t.paid = nextSum;
   }
   saveCache();
+  closeModal();
   if (APP.projectId) renderProjectView();
   else renderHomeView();
 
-  const { error } = await sb.from('payments').delete().eq('pay_id', payId);
-  if (error) return showToast('Delete nahi hua');
-  if (target && target.task_id) {
-    await sb.from('tasks').update({ paid: nextSum }).eq('task_id', target.task_id);
+  const { error } = await sb.from('payments').update(patch).eq('pay_id', p.pay_id);
+  if (error) return showToast('Update fail: ' + (error.message || 'error'));
+  if (p.task_id) {
+    await sb.from('tasks').update({ paid: nextSum }).eq('task_id', p.task_id);
   }
 }
