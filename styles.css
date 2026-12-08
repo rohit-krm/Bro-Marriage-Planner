@@ -1549,3 +1549,20 @@ button, input, textarea { font-family: inherit; }
   display: inline-block;
   animation: spin 0.7s linear infinite;
 }
+.default-note-card {
+  margin-bottom: 0;
+}
+.default-note-empty-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.default-note-empty-row .default-note-tag {
+  margin-bottom: 0;
+}
+.default-note-empty-val {
+  font-size: 0.82rem;
+  font-style: italic;
+  color: var(--muted);
+}
