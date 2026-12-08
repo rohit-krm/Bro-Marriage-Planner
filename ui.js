@@ -108,45 +108,66 @@ function getActiveProject() { return APP.projects.find(p => p.project_id === APP
 
 function goHome() {
   if (APP.authState !== 'ready') return;
+  if (APP.projectId && APP.subTab === 'task' && APP.focusTaskId) {
+    closeTaskPage();
+    return;
+  }
   TASK_PAGE_MONEY_OPEN = false;
-  APP.projectId = null; APP.focusTaskId = null; APP.subTab = 'task';
+  APP.projectId = null;
+  APP.focusTaskId = null;
+  APP.subTab = 'task';
   prjNoteExpanded = false;
-  syncUrl(); syncTypingChannel(); renderAll(); armHomeGuard();
+  syncUrl(true);
+  syncTypingChannel();
+  renderAll();
+  armHomeGuard();
 }
 
 function openProject(pid, tab, taskId) {
   TASK_PAGE_MONEY_OPEN = false;
-  APP.projectId = pid; APP.focusTaskId = taskId || null; APP.subTab = tab || 'task';
+  APP.projectId = pid;
+  APP.focusTaskId = taskId || null;
+  APP.subTab = tab || 'task';
   prjNoteExpanded = false;
-  syncUrl(); syncTypingChannel(); renderAll();
+  syncUrl(true);
+  syncTypingChannel();
+  renderAll();
 }
 
 function openTaskPage(pid, taskId, openMoney) {
   TASK_PAGE_MONEY_OPEN = Boolean(openMoney);
-  APP.projectId = pid; APP.subTab = 'task'; APP.focusTaskId = taskId;
-  syncUrl(); syncTypingChannel(); renderAll();
+  APP.projectId = pid;
+  APP.subTab = 'task';
+  APP.focusTaskId = taskId;
+  syncUrl(true);
+  syncTypingChannel();
+  renderAll();
 }
 
 function closeTaskPage() {
   TASK_PAGE_MONEY_OPEN = false;
   APP.focusTaskId = null;
-  syncUrl(); renderProjectView();
+  syncUrl(true);
+  renderProjectView();
 }
 
 function switchSubTab(tab) {
   TASK_PAGE_MONEY_OPEN = false;
-  APP.subTab = tab; APP.focusTaskId = null;
-  syncUrl(); syncTypingChannel(); renderProjectView();
+  APP.subTab = tab;
+  APP.focusTaskId = null;
+  syncUrl(false);
+  syncTypingChannel();
+  renderProjectView();
 }
 
 function switchHomeTab(tab) {
   APP.homeTab = ['home', 'projects', 'kaam', 'hisaab'].includes(tab) ? tab : 'home';
+  syncUrl(false);
   syncHeaderMode(null);
   renderHomeView();
 }
 
-function switchTaskScope(scope) { APP.taskScope = scope === 'all' ? 'all' : 'mine'; renderHomeView(); }
-function focusTask(taskId) { APP.focusTaskId = taskId; syncUrl(); }
+function focusTask(taskId) { APP.focusTaskId = taskId; syncUrl(true); }
 
 async function shareCurrent() {
   const prj = getActiveProject();
@@ -193,11 +214,61 @@ function projectSeqLabel(projectId, idx) {
   return String(n).padStart(2, '0');
 }
 
+function clipText(s, max) {
+  const str = String(s || '').trim();
+  return str.length > max ? str.slice(0, max - 1) + '…' : str;
+}
+
 function rootHeaderTitle() {
   if (APP.homeTab === 'projects') return 'Projects';
   if (APP.homeTab === 'kaam') return 'Kaam';
   if (APP.homeTab === 'hisaab') return 'Hisaab';
   return APP.appName;
+}
+
+function ensureHeaderActionBtn() {
+  const prof = document.querySelector('.profile-wrap');
+  if (!prof) return null;
+  let btn = document.getElementById('hdrCtxBtn');
+  if (!btn) {
+    btn = document.createElement('button');
+    btn.id = 'hdrCtxBtn';
+    btn.type = 'button';
+    btn.className = 'hdr-act-btn hidden';
+    prof.parentElement.insertBefore(btn, prof);
+  }
+  return btn;
+}
+
+function syncHeaderAction(prj) {
+  const btn = ensureHeaderActionBtn();
+  if (!btn) return;
+  if (APP.authState !== 'ready' || prj) {
+    btn.classList.add('hidden');
+    return;
+  }
+  if (APP.homeTab === 'projects') {
+    btn.classList.remove('hidden');
+    btn.innerText = '+';
+    btn.title = 'नया प्रोजेक्ट';
+    btn.onclick = () => openAddProjectModal();
+    return;
+  }
+  if (APP.homeTab === 'kaam') {
+    btn.classList.remove('hidden');
+    btn.innerText = KAAM_SORT === 'me_first' ? 'मेरा पहले' : 'तारीख़';
+    btn.title = 'क्रम बदलें';
+    btn.onclick = () => openKaamSortModal();
+    return;
+  }
+  if (APP.homeTab === 'hisaab') {
+    btn.classList.remove('hidden');
+    btn.innerText = '+';
+    btn.title = 'नया खर्च';
+    btn.onclick = () => openAddPaymentModal('', '');
+    return;
+  }
+  btn.classList.add('hidden');
 }
 
 function syncHeaderMode(prj) {
@@ -212,17 +283,23 @@ function syncHeaderMode(prj) {
     brand.classList.add('hidden');
     slot.classList.remove('hidden');
     shareBtn.classList.remove('hidden');
-    const inTaskPage = APP.subTab === 'task' && Boolean(APP.focusTaskId);
-    document.getElementById('hdrPrjTitle').innerText = inTaskPage ? 'Task Page' : prj.naam;
-    document.getElementById('hdrPrjSub').innerText = inTaskPage
-      ? prj.naam
-      : [formatDayMon(prj.tarikh), projectHeaderMoneyLine(prj.project_id)].filter(Boolean).join(' • ');
+    const focused = APP.subTab === 'task' && APP.focusTaskId
+      ? APP.tasks.find(t => t.task_id === APP.focusTaskId && t.project_id === prj.project_id)
+      : null;
+    if (focused) {
+      document.getElementById('hdrPrjTitle').innerText = 'Task: ' + clipText(focused.kaam, 24);
+      document.getElementById('hdrPrjSub').innerText = 'Project: ' + prj.naam;
+    } else {
+      document.getElementById('hdrPrjTitle').innerText = prj.naam;
+      document.getElementById('hdrPrjSub').innerText = formatDayMon(prj.tarikh) || '';
+    }
   } else {
     bar.classList.remove('in-project');
     brand.classList.remove('hidden');
     slot.classList.add('hidden');
     shareBtn.classList.add('hidden');
   }
+  syncHeaderAction(prj);
 }
 
 function weddingRingsHtml() {
@@ -348,7 +425,7 @@ function renderAll() {
   }
 }
 
-function openOverdueView() { APP.homeTab = 'kaam'; APP.taskScope = 'all'; syncHeaderMode(null); renderHomeView(); }
+function openOverdueView() { KAAM_SORT = 'date'; switchHomeTab('kaam'); }
 
 function renderHomeDashboardHtml() {
   const p = getCountdownParts();
@@ -366,6 +443,20 @@ function renderHomeDashboardHtml() {
       <div id="heroHms" class="hero-hms">${String(p.hours).padStart(2,'0')}h : ${String(p.mins).padStart(2,'0')}m : ${String(p.secs).padStart(2,'0')}s</div>
     </div>
     ${overdueHtml}
+    <div class="home-stats" onclick="switchHomeTab('hisaab')" style="cursor:pointer;">
+      <div class="stat-card stat-bud">
+        <span class="stat-lbl">तय</span>
+        <span class="stat-num">${formatINR(tot.budget)}</span>
+      </div>
+      <div class="stat-card stat-paid">
+        <span class="stat-lbl">दिया</span>
+        <span class="stat-num">${formatINR(tot.paid)}</span>
+      </div>
+      <div class="stat-card stat-due">
+        <span class="stat-lbl">बाकी</span>
+        <span class="stat-num">${formatINR(tot.baaki)}</span>
+      </div>
+    </div>
     <div class="home-stats">
       <div class="stat-card" onclick="switchHomeTab('projects')" style="cursor:pointer;">
         <span class="stat-ic">
@@ -395,20 +486,6 @@ function renderHomeDashboardHtml() {
         </span>
         <span class="stat-num">${due7}</span>
         <span class="stat-lbl">इस हफ़्ते</span>
-      </div>
-    </div>
-    <div class="hisaab-summary" onclick="switchHomeTab('hisaab')" style="cursor:pointer;">
-      <div class="hisaab-box">
-        <div class="hisaab-lbl">तय</div>
-        <div class="hisaab-val">${formatINR(tot.budget)}</div>
-      </div>
-      <div class="hisaab-box">
-        <div class="hisaab-lbl">दिया</div>
-        <div class="hisaab-val">${formatINR(tot.paid)}</div>
-      </div>
-      <div class="hisaab-box">
-        <div class="hisaab-lbl">बाकी</div>
-        <div class="hisaab-val">${formatINR(tot.baaki)}</div>
       </div>
     </div>
     <div class="quick-row">
@@ -470,16 +547,26 @@ function renderHomeView() {
       `;
     }).join('');
 
-    bodyHtml = `
-      <div class="list-head">
-        <h2 class="list-title">Projects</h2>
-        <button class="btn-primary" onclick="openAddProjectModal()">+ Project</button>
-      </div>
-      <div class="recycler">${rows || '<div class="empty-state">Abhi koi project nahi hai.</div>'}</div>
-    `;
+    bodyHtml = `<div class="recycler">${rows || '<div class="empty-state">Abhi koi project nahi hai.</div>'}</div>`;
   }
 
   home.innerHTML = `<div class="home-inner">${bodyHtml}</div>`;
+}
+
+function renderProjectMoneyStrip(pid) {
+  const m = projectMoneyTotals(pid);
+  if (!m.hasMoney) return '';
+  return `
+    <div class="prj-money-strip">
+      <div class="prj-money-strip-in">
+        <span class="pm-bud">तय ${formatINR(m.budget)}</span>
+        <span>·</span>
+        <span class="pm-paid">दिया ${formatINR(m.paid)}</span>
+        <span>·</span>
+        <span class="pm-due">बाकी ${formatINR(m.baaki)}</span>
+      </div>
+    </div>
+  `;
 }
 
 function renderProjectView() {
@@ -503,7 +590,7 @@ function renderProjectView() {
   if (APP.subTab === 'hisaab') actionBtn = `<button class="btn-primary" onclick="openAddPaymentModal('${esc(prj.project_id)}', '')">+ खर्च</button>`;
 
   let body = '';
-  if (APP.subTab === 'task') body = renderProjectNoteStrip(prj) + renderTasksHtml(prj.project_id);
+  if (APP.subTab === 'task') body = renderProjectMoneyStrip(prj.project_id) + renderProjectNoteStrip(prj) + renderTasksHtml(prj.project_id);
   else if (APP.subTab === 'notes') body = renderNotesHtml(prj.project_id);
   else if (APP.subTab === 'hisaab') body = renderProjectHisaabHtml(prj.project_id);
   else body = renderChatHtml(prj.project_id);
@@ -593,7 +680,7 @@ function syncVisualViewport() {
 let allowExitOnce = false;
 function armHomeGuard() {
   if (APP.authState === 'ready' && !APP.projectId && !(history.state && history.state.vivahGuard)) {
-    history.pushState({ vivahGuard: true }, '', '/');
+    history.pushState({ vivahGuard: true }, '', '/' + (APP.homeTab || 'home'));
   }
 }
 function openExitConfirm() {
@@ -618,10 +705,11 @@ window.addEventListener('popstate', () => {
   if (APP.authState !== 'ready') return;
   const { pid } = parseRoute(location.pathname);
   if (!pid && !APP.projectId) {
-    history.pushState({ vivahGuard: true }, '', '/');
+    history.pushState({ vivahGuard: true }, '', '/' + (APP.homeTab || 'home'));
     openExitConfirm();
     return;
   }
+  TASK_PAGE_MONEY_OPEN = false;
   applyRoute(location.pathname);
   syncTypingChannel();
   renderAll();
