@@ -1,3 +1,5 @@
+let prjNoteExpanded = false;
+
 function applyFontSize(px) {
   APP.fontPx = Math.min(18, Math.max(14, px));
   document.documentElement.style.setProperty('--fs', APP.fontPx + 'px');
@@ -102,11 +104,13 @@ function getActiveProject() { return APP.projects.find(p => p.project_id === APP
 function goHome() {
   if (APP.authState !== 'ready') return;
   APP.projectId = null; APP.focusTaskId = null; APP.subTab = 'task';
+  prjNoteExpanded = false;
   syncUrl(); syncTypingChannel(); renderAll(); armHomeGuard();
 }
 
 function openProject(pid, tab) {
   APP.projectId = pid; APP.focusTaskId = null; APP.subTab = tab || 'task';
+  prjNoteExpanded = false;
   syncUrl(); syncTypingChannel(); renderAll();
 }
 
@@ -117,7 +121,7 @@ function switchSubTab(tab) {
 
 function focusTask(taskId) {
   APP.focusTaskId = taskId;
-  syncUrl(); renderProjectView();
+  syncUrl();
 }
 
 async function shareCurrent() {
@@ -157,6 +161,21 @@ function startCountdownLoop() {
   APP.timer = setInterval(paint, 1000);
 }
 
+function formatINR(n) {
+  return '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
+}
+
+function projectMoneyLabel(pid) {
+  let budgetSum = 0;
+  let paidSum = 0;
+  APP.tasks.filter(t => t.project_id === pid).forEach(t => {
+    if (t.budget != null && t.budget !== '') budgetSum += Number(t.budget) || 0;
+    if (t.paid != null && t.paid !== '') paidSum += Number(t.paid) || 0;
+  });
+  if (!budgetSum && !paidSum) return '';
+  return `${formatINR(paidSum)} / ${formatINR(budgetSum)}`;
+}
+
 function syncHeaderMode(prj) {
   const bar = document.getElementById('topBar');
   const brand = document.getElementById('homeBrand');
@@ -168,7 +187,11 @@ function syncHeaderMode(prj) {
     slot.classList.remove('hidden');
     shareBtn.classList.remove('hidden');
     document.getElementById('hdrPrjTitle').innerText = prj.naam;
-    document.getElementById('hdrPrjSub').innerText = [prj.project_id, formatDateIN(prj.tarikh)].filter(Boolean).join(' • ');
+    document.getElementById('hdrPrjSub').innerText = [
+      prj.project_id,
+      formatDateIN(prj.tarikh),
+      projectMoneyLabel(prj.project_id)
+    ].filter(Boolean).join(' • ');
   } else {
     bar.classList.remove('in-project');
     brand.classList.remove('hidden');
@@ -286,6 +309,49 @@ function renderHomeView() {
   `;
 }
 
+function renderProjectNoteStrip(prj) {
+  const txt = String(prj.note || '').trim();
+  const label = txt || 'प्रोजेक्ट का नोट जोड़ें (वेन्यू, हलवाई, संदर्भ...)';
+  return `
+    <div class="prj-note-strip">
+      <div class="prj-note-inner">
+        <div class="prj-note-txt ${prjNoteExpanded ? '' : 'clamp'}" onclick="togglePrjNote()">${esc(label)}</div>
+        <button class="prj-note-edit" onclick="openEditProjectNoteModal()">${txt ? 'बदलें' : '+ नोट'}</button>
+      </div>
+    </div>
+  `;
+}
+
+function togglePrjNote() {
+  prjNoteExpanded = !prjNoteExpanded;
+  renderProjectView();
+}
+
+function openEditProjectNoteModal() {
+  const prj = getActiveProject();
+  if (!prj) return;
+  openModal(`
+    <h3 class="modal-title">${esc(prj.naam)} — नोट</h3>
+    <textarea id="mPrjNote" class="modal-inp" rows="4" placeholder="वेन्यू, कॉन्टैक्ट या खास बात...">${esc(prj.note || '')}</textarea>
+    <div class="modal-actions">
+      <button class="btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn-primary" onclick="saveProjectNote()">Save</button>
+    </div>
+  `);
+}
+
+async function saveProjectNote() {
+  const prj = getActiveProject();
+  if (!prj) return;
+  const note = document.getElementById('mPrjNote').value.trim();
+  closeModal();
+  prj.note = note;
+  saveCache();
+  renderProjectView();
+  const { error } = await sb.from('projects').update({ note }).eq('project_id', prj.project_id);
+  if (error) showToast('Note save nahi hua');
+}
+
 function renderProjectView() {
   const view = document.getElementById('projectView');
   const prj = getActiveProject();
@@ -302,7 +368,7 @@ function renderProjectView() {
         ${APP.subTab === 'task' ? `<button class="btn-primary" onclick="openAddTaskModal()">+ Kaam</button>` : ''}
       </div>
     </div>
-    ${APP.subTab === 'task' ? renderTasksHtml(prj.project_id) : renderChatHtml(prj.project_id)}
+    ${APP.subTab === 'task' ? renderProjectNoteStrip(prj) + renderTasksHtml(prj.project_id) : renderChatHtml(prj.project_id)}
   `;
 
   if (APP.subTab === 'chat') {
@@ -312,36 +378,227 @@ function renderProjectView() {
   }
 }
 
+function taskStage(t) {
+  if (t.stage === 'Raay' || t.stage === 'Pakka' || t.stage === 'Ho gaya') return t.stage;
+  return t.pakka ? 'Pakka' : 'Raay';
+}
+
+function stageOrder(st) {
+  if (st === 'Raay') return 0;
+  if (st === 'Pakka') return 1;
+  return 2;
+}
+
+function stageClass(st) {
+  if (st === 'Pakka') return 'stage-pakka';
+  if (st === 'Ho gaya') return 'stage-done';
+  return 'stage-raay';
+}
+
+function ownerAvatarHtml(ownerId) {
+  if (!ownerId) return '';
+  const m = APP.members.find(x => x.id === ownerId);
+  if (!m) return '';
+  const nm = firstName(m.name);
+  if (m.dp) return `<img class="owner-av" src="${esc(m.dp)}" alt="${esc(nm)}" title="${esc(nm)}" />`;
+  return `<span class="owner-av" title="${esc(nm)}">${esc((nm[0] || 'M').toUpperCase())}</span>`;
+}
+
 function renderTasksHtml(pid) {
-  const list = APP.tasks.filter(t => t.project_id === pid);
+  const list = APP.tasks
+    .filter(t => t.project_id === pid)
+    .slice()
+    .sort((a, b) => {
+      const diff = stageOrder(taskStage(a)) - stageOrder(taskStage(b));
+      if (diff !== 0) return diff;
+      return String(a.tarikh || '9999-99-99').localeCompare(String(b.tarikh || '9999-99-99'));
+    });
+
   const totalMem = Math.max(1, APP.members.length);
   if (!list.length) return '<div class="empty-state">Abhi koi kaam nahi hai.</div>';
 
-  const rows = list.map((t, idx) => {
-    const ticks = Array.isArray(t.tick_by) ? t.tick_by : [];
-    const crosses = Array.isArray(t.cross_by) ? t.cross_by : [];
-    const myTick = ticks.includes(myUid());
-    const myCross = crosses.includes(myUid());
-    const meta = [formatDateIN(t.tarikh), t.note].filter(Boolean).join(' • ');
+  const rows = list.map(t => {
+    const st = taskStage(t);
+    const likes = Array.isArray(t.tick_by) ? t.tick_by : [];
+    const liked = likes.includes(myUid());
+    const pct = Math.min(100, Math.round((likes.length / totalMem) * 100));
+
     return `
-      <div class="task-row ${t.pakka ? 'pakka' : ''} ${APP.focusTaskId === t.task_id ? 'focused' : ''}">
-        <div class="task-main" onclick="focusTask('${t.task_id}'); togglePakkaConfirm('${t.task_id}', ${Boolean(t.pakka)})">
-          <span class="task-num">${idx + 1}</span>
-          <div style="flex:1; min-width:0;">
-            <div class="task-title">${t.pakka ? '✓ ' : ''}${esc(t.kaam)}</div>
-            ${meta ? `<div class="task-sub">${esc(meta)}</div>` : ''}
-          </div>
+      <div class="task-row ${st === 'Pakka' ? 'pakka' : ''} ${st === 'Ho gaya' ? 'stage-done' : ''} ${APP.focusTaskId === t.task_id ? 'focused' : ''}">
+        <div class="task-main" onclick="focusTask('${t.task_id}'); openEditTaskModal('${t.task_id}')">
+          <span class="stage-pill ${stageClass(st)}">${esc(st)}</span>
+          <div class="task-title" style="flex:1; min-width:0;">${esc(t.kaam)}</div>
+          ${ownerAvatarHtml(t.owner_id)}
         </div>
-        <div class="vote-group">
-          <button class="sq-btn ${myTick ? 'tick-on' : ''}" onclick="confirmVote('${t.task_id}', 'tick')">✓</button>
-          <button class="sq-btn ${myCross ? 'cross-on' : ''}" onclick="confirmVote('${t.task_id}', 'cross')">✕</button>
-          <button class="ring-btn ${ticks.length ? 'has-votes' : ''}" onclick="showVoteBreakdown('${t.task_id}')">${ticks.length}/${totalMem}</button>
+        <div class="like-wrap">
+          <button class="thumb-btn ${liked ? 'liked' : ''}" onclick="toggleTaskLike('${t.task_id}')" aria-label="Like">
+            <span>👍</span><span>${likes.length}</span>
+          </button>
+          <button class="like-ring" style="--pct:${pct}%" onclick="showLikersModal('${t.task_id}')" title="किसने पसंद किया">
+            <span class="like-ring-in">${likes.length}/${totalMem}</span>
+          </button>
         </div>
       </div>
     `;
   }).join('');
 
   return `<div class="ws-body"><div class="task-list">${rows}</div></div>`;
+}
+
+async function toggleTaskLike(taskId) {
+  const t = APP.tasks.find(x => x.task_id === taskId);
+  if (!t) return;
+  const uid = myUid();
+  const cur = Array.isArray(t.tick_by) ? t.tick_by : [];
+  const next = cur.includes(uid) ? cur.filter(x => x !== uid) : cur.concat(uid);
+  t.tick_by = next;
+  saveCache();
+  renderProjectView();
+  const { error } = await sb.from('tasks').update({ tick_by: next }).eq('task_id', taskId);
+  if (error) showToast('Like save nahi hua');
+}
+
+function showLikersModal(taskId) {
+  const t = APP.tasks.find(x => x.task_id === taskId);
+  if (!t) return;
+  const likes = Array.isArray(t.tick_by) ? t.tick_by : [];
+  const total = Math.max(1, APP.members.length);
+
+  const items = likes.map(uid => {
+    const m = APP.members.find(x => x.id === uid);
+    const name = m ? firstName(m.name) : 'Member';
+    const dp = m && m.dp ? m.dp : '';
+    const av = dp
+      ? `<img class="online-av" src="${esc(dp)}" alt="" />`
+      : `<span class="online-av">${esc((name[0] || 'M').toUpperCase())}</span>`;
+    return `<div class="liker-row">${av}<span>${esc(name)}</span></div>`;
+  }).join('');
+
+  openModal(`
+    <h3 class="modal-title">${esc(t.kaam)}</h3>
+    <div class="task-sub" style="margin-bottom:8px;">👍 ${likes.length} / ${total} सहमत</div>
+    ${items || '<div class="empty-state" style="padding:12px 0;">अभी किसी ने लाइक नहीं किया।</div>'}
+    <div class="modal-actions"><button class="btn-primary" onclick="closeModal()">Band</button></div>
+  `);
+}
+
+function memberOptionsHtml(selectedId) {
+  const opts = APP.members.map(m =>
+    `<option value="${esc(m.id)}" ${m.id === selectedId ? 'selected' : ''}>${esc(firstName(m.name))}</option>`
+  ).join('');
+  return `<option value="">कोई नहीं</option>${opts}`;
+}
+
+function togglePaiseBox() {
+  const box = document.getElementById('paiseBox');
+  const mark = document.getElementById('paiseMark');
+  if (!box) return;
+  const hidden = box.classList.toggle('hidden');
+  if (mark) mark.innerText = hidden ? '▸' : '▾';
+}
+
+function openEditTaskModal(taskId) {
+  const t = APP.tasks.find(x => x.task_id === taskId);
+  if (!t) return;
+  const st = taskStage(t);
+  const hasMoney = (t.budget != null && t.budget !== '') || (t.paid != null && t.paid !== '') || Boolean(t.paid_by);
+
+  openModal(`
+    <h3 class="modal-title">काम अपडेट करें</h3>
+    <input id="eTskTitle" class="modal-inp" value="${esc(t.kaam)}" placeholder="काम" />
+    <label class="modal-lbl">स्टेज</label>
+    <select id="eTskStage" class="modal-sel">
+      <option value="Raay" ${st === 'Raay' ? 'selected' : ''}>Raay</option>
+      <option value="Pakka" ${st === 'Pakka' ? 'selected' : ''}>Pakka</option>
+      <option value="Ho gaya" ${st === 'Ho gaya' ? 'selected' : ''}>Ho gaya</option>
+    </select>
+    <div class="paise-grid">
+      <div>
+        <label class="modal-lbl">तारीख</label>
+        <input id="eTskDate" type="date" class="modal-inp" value="${esc(t.tarikh || '')}" />
+      </div>
+      <div>
+        <label class="modal-lbl">ज़िम्मेदार</label>
+        <select id="eTskOwner" class="modal-sel">${memberOptionsHtml(t.owner_id)}</select>
+      </div>
+    </div>
+    <input id="eTskNote" class="modal-inp" value="${esc(t.note || '')}" placeholder="नोट" />
+    <button type="button" class="paise-toggle" onclick="togglePaiseBox()">
+      <span>Paise</span>
+      <span id="paiseMark">${hasMoney ? '▾' : '▸'}</span>
+    </button>
+    <div id="paiseBox" class="${hasMoney ? '' : 'hidden'}">
+      <div class="paise-grid">
+        <div>
+          <label class="modal-lbl">तय रकम (₹)</label>
+          <input id="eTskBudget" type="number" min="0" class="modal-inp" value="${t.budget ?? ''}" placeholder="40000" />
+        </div>
+        <div>
+          <label class="modal-lbl">दिया (₹)</label>
+          <input id="eTskPaid" type="number" min="0" class="modal-inp" value="${t.paid ?? ''}" placeholder="5000" />
+        </div>
+      </div>
+      <label class="modal-lbl">किसने दिया</label>
+      <select id="eTskPaidBy" class="modal-sel">${memberOptionsHtml(t.paid_by)}</select>
+    </div>
+    <div class="modal-actions" style="justify-content:space-between;">
+      <button class="btn-ghost" style="color:var(--no);" onclick="confirmDeleteTask('${t.task_id}')">हटाएं</button>
+      <div style="display:flex; gap:8px;">
+        <button class="btn-ghost" onclick="closeModal()">Cancel</button>
+        <button class="btn-primary" onclick="saveEditedTask('${t.task_id}')">Save</button>
+      </div>
+    </div>
+  `);
+}
+
+async function saveEditedTask(taskId) {
+  const t = APP.tasks.find(x => x.task_id === taskId);
+  if (!t) return;
+  const kaam = document.getElementById('eTskTitle').value.trim();
+  if (!kaam) return;
+  const stage = document.getElementById('eTskStage').value;
+  const tarikh = document.getElementById('eTskDate').value || null;
+  const owner_id = document.getElementById('eTskOwner').value || null;
+  const note = document.getElementById('eTskNote').value.trim();
+  const bRaw = document.getElementById('eTskBudget').value;
+  const pRaw = document.getElementById('eTskPaid').value;
+  const budget = bRaw === '' ? null : Number(bRaw);
+  const paid = pRaw === '' ? null : Number(pRaw);
+  const paid_by = document.getElementById('eTskPaidBy').value || null;
+  const pakka = stage !== 'Raay';
+
+  closeModal();
+  Object.assign(t, { kaam, stage, pakka, tarikh, owner_id, note, budget, paid, paid_by });
+  saveCache();
+  renderProjectView();
+
+  const { error } = await sb.from('tasks')
+    .update({ kaam, stage, pakka, tarikh, owner_id, note, budget, paid, paid_by })
+    .eq('task_id', taskId);
+  if (error) showToast('Update save nahi hua');
+}
+
+function confirmDeleteTask(taskId) {
+  const t = APP.tasks.find(x => x.task_id === taskId);
+  if (!t) return;
+  openModal(`
+    <h3 class="modal-title">काम हटाएं?</h3>
+    <div class="task-sub"><b>${esc(t.kaam)}</b> लिस्ट से हट जाएगा।</div>
+    <div class="modal-actions">
+      <button class="btn-ghost" onclick="openEditTaskModal('${taskId}')">नहीं</button>
+      <button class="btn-primary" onclick="deleteTaskNow('${taskId}')">हाँ, हटाएं</button>
+    </div>
+  `);
+}
+
+async function deleteTaskNow(taskId) {
+  closeModal();
+  APP.tasks = APP.tasks.filter(x => x.task_id !== taskId);
+  if (APP.focusTaskId === taskId) APP.focusTaskId = null;
+  saveCache();
+  renderProjectView();
+  const { error } = await sb.from('tasks').delete().eq('task_id', taskId);
+  if (error) showToast('Delete nahi hua');
 }
 
 function buildChatInnerHtml(pid) {
@@ -471,102 +728,12 @@ async function submitChat(pid) {
   }
 }
 
-function confirmVote(taskId, voteType) {
-  const label = voteType === 'tick' ? 'Sahi (✓)' : 'Cross (✕)';
-  openModal(`
-    <h3 class="modal-title">Confirm karein</h3>
-    <div class="task-sub"><b>${esc(firstName(APP.profile && APP.profile.name))}</b>: <b>${label}</b> mark karein?</div>
-    <div class="modal-actions">
-      <button class="btn-ghost" onclick="closeModal()">Nahi</button>
-      <button class="btn-primary" onclick="closeModal(); applyVote('${taskId}', '${voteType}')">Haan</button>
-    </div>
-  `);
-}
-
-async function applyVote(taskId, voteType) {
-  const t = APP.tasks.find(x => x.task_id === taskId);
-  if (!t) return;
-  const uid = myUid();
-  const ticks = (Array.isArray(t.tick_by) ? t.tick_by : []).filter(x => x !== uid);
-  const crosses = (Array.isArray(t.cross_by) ? t.cross_by : []).filter(x => x !== uid);
-  if (voteType === 'tick') ticks.push(uid);
-  if (voteType === 'cross') crosses.push(uid);
-  t.tick_by = ticks;
-  t.cross_by = crosses;
-  saveCache();
-  renderProjectView();
-  await sb.from('tasks').update({ tick_by: ticks, cross_by: crosses }).eq('task_id', taskId);
-}
-
-function showVoteBreakdown(taskId) {
-  const t = APP.tasks.find(x => x.task_id === taskId);
-  if (!t) return;
-  const ticks = Array.isArray(t.tick_by) ? t.tick_by : [];
-  const crosses = Array.isArray(t.cross_by) ? t.cross_by : [];
-  let yesN = 0;
-  let noN = 0;
-
-  const rows = APP.members.map(m => {
-    const st = ticks.includes(m.id) ? 'yes' : (crosses.includes(m.id) ? 'no' : 'idle');
-    if (st === 'yes') yesN++;
-    if (st === 'no') noN++;
-    return `
-      <tr>
-        <td>${esc(firstName(m.name))}</td>
-        <td class="${st === 'yes' ? 'cell-yes' : 'cell-idle'}">${st === 'yes' ? '✓' : '—'}</td>
-        <td class="${st === 'no' ? 'cell-no' : 'cell-idle'}">${st === 'no' ? '✕' : '—'}</td>
-      </tr>
-    `;
-  }).join('');
-
-  const total = Math.max(1, APP.members.length);
-  const pendN = Math.max(0, total - yesN - noN);
-
-  openModal(`
-    <h3 class="modal-title">${esc(t.kaam)}</h3>
-    <div class="vote-bar">
-      <div class="vb-yes" style="width:${(yesN / total) * 100}%"></div>
-      <div class="vb-no" style="width:${(noN / total) * 100}%"></div>
-      <div class="vb-pend" style="width:${(pendN / total) * 100}%"></div>
-    </div>
-    <div class="vote-legend">
-      <span>हां: ${yesN}</span>
-      <span>ना: ${noN}</span>
-      <span>बाकी: ${pendN}</span>
-    </div>
-    <table class="vote-tbl">
-      <thead><tr><th>सदस्य</th><th>हां</th><th>ना</th></tr></thead>
-      <tbody>${rows}</tbody>
-    </table>
-    <div class="modal-actions"><button class="btn-primary" onclick="closeModal()">Band</button></div>
-  `);
-}
-
-function togglePakkaConfirm(taskId, currentlyPakka) {
-  openModal(`
-    <h3 class="modal-title">Status badlein</h3>
-    <div class="task-sub">Is kaam ko <b>${currentlyPakka ? 'Open' : 'Pakka'}</b> mark karein?</div>
-    <div class="modal-actions">
-      <button class="btn-ghost" onclick="closeModal()">Nahi</button>
-      <button class="btn-primary" onclick="closeModal(); applyPakka('${taskId}')">Haan</button>
-    </div>
-  `);
-}
-
-async function applyPakka(taskId) {
-  const t = APP.tasks.find(x => x.task_id === taskId);
-  if (!t) return;
-  t.pakka = !t.pakka;
-  saveCache();
-  renderProjectView();
-  await sb.from('tasks').update({ pakka: t.pakka }).eq('task_id', taskId);
-}
-
 function openAddProjectModal() {
   openModal(`
     <h3 class="modal-title">Naya Project</h3>
     <input id="mPrjName" class="modal-inp" placeholder="Naam (jaise Baarat, Card)" />
     <input id="mPrjDate" type="date" class="modal-inp" />
+    <textarea id="mPrjNote" class="modal-inp" rows="2" placeholder="नोट (ज़रूरी हो तो)"></textarea>
     <div class="modal-actions">
       <button class="btn-ghost" onclick="closeModal()">Cancel</button>
       <button class="btn-primary" onclick="saveNewProject()">Save</button>
@@ -577,10 +744,11 @@ function openAddProjectModal() {
 async function saveNewProject() {
   const naam = document.getElementById('mPrjName').value.trim();
   const tarikh = document.getElementById('mPrjDate').value || null;
+  const note = (document.getElementById('mPrjNote').value || '').trim();
   if (!naam) return;
   closeModal();
   const project_id = nextCode(APP.projects, 'project_id', 'PRJ-', 2);
-  const row = { project_id, naam, tarikh, status: 'Active' };
+  const row = { project_id, naam, tarikh, note, status: 'Active' };
   const { error } = await sb.from('projects').insert(row);
   if (error) return showToast('Project save nahi hua');
   APP.projects.push(row);
@@ -588,11 +756,20 @@ async function saveNewProject() {
   openProject(project_id, 'task');
 }
 
-function openAddTaskModal() {
+function openAddTaskModal(prefillTitle) {
   openModal(`
     <h3 class="modal-title">Naya Kaam</h3>
-    <input id="mTskTitle" class="modal-inp" placeholder="Kaam (jaise 20 Bolero, DJ)" />
-    <input id="mTskDate" type="date" class="modal-inp" />
+    <input id="mTskTitle" class="modal-inp" value="${esc(prefillTitle || '')}" placeholder="Kaam (jaise 20 Bolero, DJ)" />
+    <div class="paise-grid">
+      <div>
+        <label class="modal-lbl">तारीख</label>
+        <input id="mTskDate" type="date" class="modal-inp" />
+      </div>
+      <div>
+        <label class="modal-lbl">ज़िम्मेदार</label>
+        <select id="mTskOwner" class="modal-sel">${memberOptionsHtml('')}</select>
+      </div>
+    </div>
     <input id="mTskNote" class="modal-inp" placeholder="Note" />
     <div class="modal-actions">
       <button class="btn-ghost" onclick="closeModal()">Cancel</button>
@@ -604,11 +781,16 @@ function openAddTaskModal() {
 async function saveNewTask() {
   const kaam = document.getElementById('mTskTitle').value.trim();
   const tarikh = document.getElementById('mTskDate').value || null;
+  const owner_id = document.getElementById('mTskOwner').value || null;
   const note = document.getElementById('mTskNote').value.trim();
   if (!kaam || !APP.projectId) return;
   closeModal();
   const task_id = nextCode(APP.tasks, 'task_id', 'TSK-', 2);
-  const row = { task_id, project_id: APP.projectId, kaam, tarikh, note, tick_by: [], cross_by: [], pakka: false };
+  const row = {
+    task_id, project_id: APP.projectId, kaam, tarikh, owner_id, note,
+    stage: 'Raay', pakka: false, tick_by: [], cross_by: [],
+    budget: null, paid: null, paid_by: null
+  };
   const { error } = await sb.from('tasks').insert(row);
   if (error) return showToast('Kaam save nahi hua');
   APP.tasks.push(row);
