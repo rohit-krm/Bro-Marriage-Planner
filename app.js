@@ -262,7 +262,8 @@ async function loadAllData() {
     sb.from('tasks').select('*').order('tarikh', { ascending: true, nullsFirst: false }),
     sb.from('chat').select('*').order('created_at', { ascending: true }).limit(400),
     sb.from('notes')
-      .select('note_id, project_id, title, body, updated_by, updated_by_name, updated_at')
+      .select('note_id, project_id, title, body, pinned, updated_by, updated_by_name, updated_at')
+      .order('pinned', { ascending: false })
       .order('updated_at', { ascending: false })
   ]);
 
@@ -488,7 +489,7 @@ function exportTasksCsv() {
     t.kaam,
     t.stage || (t.pakka ? 'Pakka' : 'Raay'),
     formatDateIN(t.tarikh),
-    memMap[t.owner_id] || '',
+    memMap[t.owner_id] || t.owner_name || '',
     Array.isArray(t.tick_by) ? t.tick_by.length : 0,
     t.budget ?? '',
     t.paid ?? '',
