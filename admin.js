@@ -3,7 +3,9 @@ const ADMIN_STATE = {
   tab: 'projects',
   query: '',
   promptText: '',
-  promptLoaded: false
+  promptLoaded: false,
+  inviteData: null,
+  inviteLoaded: false
 };
 
 function isAdminUser() {
@@ -36,7 +38,7 @@ async function openAdminPortal() {
   if (typeof AI_STATE !== 'undefined') AI_STATE.open = false;
   ADMIN_STATE.open = true;
   renderAll();
-  await Promise.all([loadAdminUsers(), loadAdminPrompt()]);
+  await Promise.all([loadAdminUsers(), loadAdminPrompt(), loadAdminInvite()]);
   if (ADMIN_STATE.open) renderAll();
 }
 
@@ -46,12 +48,15 @@ function closeAdminPortal() {
 }
 
 function switchAdminTab(tab) {
-  ADMIN_STATE.tab = ['projects', 'tasks', 'hisaab', 'users', 'prompt'].includes(tab) ? tab : 'projects';
+  ADMIN_STATE.tab = ['projects', 'tasks', 'hisaab', 'users', 'invite', 'prompt'].includes(tab) ? tab : 'projects';
   ADMIN_STATE.query = '';
   renderAll();
   if (ADMIN_STATE.tab === 'users') loadAdminUsers().then(() => { if (ADMIN_STATE.open) renderAll(); });
   if (ADMIN_STATE.tab === 'prompt' && !ADMIN_STATE.promptLoaded) {
     loadAdminPrompt().then(() => { if (ADMIN_STATE.open) renderAll(); });
+  }
+  if (ADMIN_STATE.tab === 'invite' && !ADMIN_STATE.inviteLoaded) {
+    loadAdminInvite().then(() => { if (ADMIN_STATE.open) renderAll(); });
   }
 }
 
@@ -84,6 +89,32 @@ async function loadAdminPrompt() {
     .maybeSingle();
   ADMIN_STATE.promptText = (data && data.value) || '';
   ADMIN_STATE.promptLoaded = true;
+}
+
+async function loadAdminInvite() {
+  const { data } = await sb
+    .from('invite_card')
+    .select('*')
+    .eq('id', 'main')
+    .maybeSingle();
+  ADMIN_STATE.inviteData = data || {
+    id: 'main',
+    tag_text: 'सस्नेह निमंत्रण',
+    title: 'रोशन भैया का शुभ विवाह',
+    subtitle: '',
+    date_text: 'बुधवार, 05 मई 2027',
+    schedule_rows: [
+      { label: 'बारात प्रस्थान', value: 'शाम 6:00 बजे' },
+      { label: 'जयमाल व प्रीतिभोज', value: 'रात 8:00 बजे से' }
+    ],
+    venue_name: 'जौनपुर, उत्तर प्रदेश',
+    venue_address: '',
+    map_url: 'https://maps.app.goo.gl/H4YGTB6bXomSAVdh6',
+    note_text: 'सपरिवार पधारकर वर-वधू को आशीर्वाद दें।',
+    contact_name: '',
+    contact_phone: ''
+  };
+  ADMIN_STATE.inviteLoaded = true;
 }
 
 function admRowHtml(kind, id, title, rightMeta) {
@@ -136,6 +167,88 @@ function renderAdminUsersList(matchAll) {
     })
     .join('');
   return `<div class="adm-list">${rows || '<div class="empty-state">कोई यूज़र नहीं।</div>'}</div>`;
+}
+
+function renderInviteScheduleEditor(rows) {
+  const list = Array.isArray(rows) && rows.length ? rows : [{ label: '', value: '' }];
+  return list.map((r, idx) => `
+    <div class="adm-sched-row" data-idx="${idx}">
+      <input class="modal-inp adm-sch-lbl" value="${esc(r.label || '')}" placeholder="कार्यक्रम (जैसे बारात)" />
+      <input class="modal-inp adm-sch-val" value="${esc(r.value || '')}" placeholder="समय / विवरण" />
+      <button type="button" class="adm-act-btn" title="हटाएं" onclick="this.parentElement.remove()">✕</button>
+    </div>
+  `).join('');
+}
+
+function addInviteScheduleRow() {
+  const box = document.getElementById('admInvSchedBox');
+  if (!box) return;
+  const div = document.createElement('div');
+  div.className = 'adm-sched-row';
+  div.innerHTML = `
+    <input class="modal-inp adm-sch-lbl" placeholder="कार्यक्रम (जैसे हल्दी)" />
+    <input class="modal-inp adm-sch-val" placeholder="समय / विवरण" />
+    <button type="button" class="adm-act-btn" title="हटाएं" onclick="this.parentElement.remove()">✕</button>
+  `;
+  box.appendChild(div);
+}
+
+function renderAdminInviteEditor() {
+  const d = ADMIN_STATE.inviteData || {};
+  return `
+    <div class="task-page-card">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px;">
+        <div class="modal-title" style="margin:0;">निमंत्रण पेज कंटेंट</div>
+        <a class="btn-ghost" style="text-decoration:none; padding:6px 12px; font-size:0.8rem;"
+          href="/invite" target="_blank" rel="noopener">प्रीव्यू देखें ↗</a>
+      </div>
+
+      <label class="modal-lbl">ऊपर का टैग</label>
+      <input id="admInvTag" class="modal-inp" value="${esc(d.tag_text || '')}" placeholder="सस्नेह निमंत्रण" />
+
+      <label class="modal-lbl">मुख्य शीर्षक</label>
+      <input id="admInvTitle" class="modal-inp" value="${esc(d.title || '')}" placeholder="रोशन भैया का शुभ विवाह" />
+
+      <label class="modal-lbl">उप-शीर्षक / परिवार नाम (वैकल्पिक)</label>
+      <input id="admInvSub" class="modal-inp" value="${esc(d.subtitle || '')}" placeholder="जैसे: सुपुत्र श्री ... मौर्य" />
+
+      <label class="modal-lbl">विवाह तिथि</label>
+      <input id="admInvDate" class="modal-inp" value="${esc(d.date_text || '')}" placeholder="बुधवार, 05 मई 2027" />
+
+      <div style="display:flex; align-items:center; justify-content:space-between; margin:6px 0 4px;">
+        <label class="modal-lbl" style="margin:0;">कार्यक्रम सूची</label>
+        <button type="button" class="adm-save-btn" onclick="addInviteScheduleRow()">+ लाइन जोड़ें</button>
+      </div>
+      <div id="admInvSchedBox">${renderInviteScheduleEditor(d.schedule_rows)}</div>
+
+      <label class="modal-lbl">स्थान (Venue / शहर)</label>
+      <input id="admInvVenue" class="modal-inp" value="${esc(d.venue_name || '')}" placeholder="जौनपुर, उत्तर प्रदेश" />
+
+      <label class="modal-lbl">पूरा पता / लैंडमार्क</label>
+      <input id="admInvAddr" class="modal-inp" value="${esc(d.venue_address || '')}" placeholder="ग्राम / मैरिज हॉल का पता" />
+
+      <label class="modal-lbl">Google Maps लोकेशन URL</label>
+      <input id="admInvMap" class="modal-inp" value="${esc(d.map_url || '')}" placeholder="https://maps.app.goo.gl/..." />
+
+      <label class="modal-lbl">विशेष संदेश / नोट</label>
+      <textarea id="admInvNote" class="modal-inp" rows="3" placeholder="सपरिवार पधारकर...">${esc(d.note_text || '')}</textarea>
+
+      <div class="paise-grid">
+        <div>
+          <label class="modal-lbl">संपर्क व्यक्ति</label>
+          <input id="admInvCName" class="modal-inp" value="${esc(d.contact_name || '')}" placeholder="नाम" />
+        </div>
+        <div>
+          <label class="modal-lbl">संपर्क फ़ोन</label>
+          <input id="admInvCPhone" class="modal-inp" value="${esc(d.contact_phone || '')}" placeholder="+91..." />
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button id="admInvSaveBtn" type="button" class="btn-primary" onclick="saveAdminInvite()">Save</button>
+      </div>
+    </div>
+  `;
 }
 
 function renderAdminTabBody() {
@@ -203,6 +316,10 @@ function renderAdminTabBody() {
     return renderAdminUsersList(matchAll);
   }
 
+  if (ADMIN_STATE.tab === 'invite') {
+    return renderAdminInviteEditor();
+  }
+
   return `
     <div class="task-page-card">
       <label class="modal-lbl">AI Saathi प्रॉम्प्ट</label>
@@ -216,7 +333,7 @@ function renderAdminTabBody() {
 }
 
 function renderAdminPortalView() {
-  const showSearch = ADMIN_STATE.tab !== 'prompt';
+  const showSearch = !['prompt', 'invite'].includes(ADMIN_STATE.tab);
   return `
     <div class="sub-bar">
       <div class="sub-inner" style="overflow-x:auto;">
@@ -225,6 +342,7 @@ function renderAdminPortalView() {
           <button class="tab-pill ${ADMIN_STATE.tab === 'tasks' ? 'active' : ''}" onclick="switchAdminTab('tasks')">Kaam</button>
           <button class="tab-pill ${ADMIN_STATE.tab === 'hisaab' ? 'active' : ''}" onclick="switchAdminTab('hisaab')">Hisaab</button>
           <button class="tab-pill ${ADMIN_STATE.tab === 'users' ? 'active' : ''}" onclick="switchAdminTab('users')">Users</button>
+          <button class="tab-pill ${ADMIN_STATE.tab === 'invite' ? 'active' : ''}" onclick="switchAdminTab('invite')">Invite</button>
           <button class="tab-pill ${ADMIN_STATE.tab === 'prompt' ? 'active' : ''}" onclick="switchAdminTab('prompt')">Prompt</button>
         </div>
       </div>
@@ -421,6 +539,43 @@ async function saveAdminUserInline(uid, btn) {
     AI_STATE.credits = ai_credits;
   }
   saveCache();
+  showToast('Saved');
+}
+
+async function saveAdminInvite() {
+  const schedule_rows = Array.from(document.querySelectorAll('#admInvSchedBox .adm-sched-row'))
+    .map(row => ({
+      label: (row.querySelector('.adm-sch-lbl')?.value || '').trim(),
+      value: (row.querySelector('.adm-sch-val')?.value || '').trim()
+    }))
+    .filter(r => r.label || r.value);
+
+  const payload = {
+    id: 'main',
+    tag_text: (document.getElementById('admInvTag')?.value || '').trim() || 'सस्नेह निमंत्रण',
+    title: (document.getElementById('admInvTitle')?.value || '').trim() || 'विवाह निमंत्रण',
+    subtitle: (document.getElementById('admInvSub')?.value || '').trim(),
+    date_text: (document.getElementById('admInvDate')?.value || '').trim(),
+    schedule_rows,
+    venue_name: (document.getElementById('admInvVenue')?.value || '').trim(),
+    venue_address: (document.getElementById('admInvAddr')?.value || '').trim(),
+    map_url: (document.getElementById('admInvMap')?.value || '').trim(),
+    note_text: (document.getElementById('admInvNote')?.value || '').trim(),
+    contact_name: (document.getElementById('admInvCName')?.value || '').trim(),
+    contact_phone: (document.getElementById('admInvCPhone')?.value || '').trim(),
+    updated_at: new Date().toISOString()
+  };
+
+  const btn = document.getElementById('admInvSaveBtn');
+  setBtnBusy(btn, true, 'सेव...');
+  const { error } = await sb
+    .from('invite_card')
+    .upsert(payload, { onConflict: 'id' });
+  setBtnBusy(btn, false);
+  if (error) return showToast('Save fail: ' + (error.message || 'error'));
+
+  ADMIN_STATE.inviteData = payload;
+  ADMIN_STATE.inviteLoaded = true;
   showToast('Saved');
 }
 
