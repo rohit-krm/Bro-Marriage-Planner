@@ -910,3 +910,55 @@ button, input, textarea { font-family: inherit; }
 .hisaab-main { font-size: 0.92rem; font-weight: 700; color: var(--ink); }
 .hisaab-sub { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
 .hisaab-amt { font-size: 0.96rem; font-weight: 800; color: var(--ink); flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.modal-card {
+  max-height: 86dvh;
+  overflow-y: auto;
+}
+.modal-inp::placeholder,
+.modal-sel::placeholder {
+  color: #C4C4CC;
+  opacity: 1;
+}
+
+.dd-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dd-item {
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+}
+.dd-item:hover { background: #EFECE6; }
+.dd-item.active { background: var(--accent-soft); color: var(--accent); }
+
+.dd-custom-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.dd-custom-row .modal-inp { margin-bottom: 0; flex: 1; }
+.dd-ok-btn {
+  width: 38px;
+  height: 38px;
+  border: none;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #FFF;
+  font-size: 1rem;
+  font-weight: 800;
+  flex-shrink: 0;
+  cursor: pointer;
+}
