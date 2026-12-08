@@ -152,7 +152,7 @@ function openQuickAssignModal(taskId) {
         <span>नाम लिखें</span><span>+</span>
       </button>
     </div>
-    <div class="modal-actions"><button class="btn-ghost" onclick="closeModal()">Band</button></div>
+    <div class="modal-actions"><button class="btn-ghost" onclick="closeModal()">बंद करें</button></div>
   `);
 }
 
@@ -268,7 +268,7 @@ function openKaamSortModal() {
       <button type="button" class="dd-item ${KAAM_SORT === 'date' ? 'active' : ''}"
         onclick="setKaamSort('date')"><span>तारीख़ से</span><span>${KAAM_SORT === 'date' ? '✓' : ''}</span></button>
     </div>
-    <div class="modal-actions"><button class="btn-ghost" onclick="closeModal()">Band</button></div>
+    <div class="modal-actions"><button class="btn-ghost" onclick="closeModal()">बंद करें</button></div>
   `);
 }
 
@@ -366,7 +366,7 @@ function showLikersModal(taskId) {
     <h3 class="modal-title">${esc(t.kaam)}</h3>
     <div class="task-sub" style="margin-bottom:8px;">👍 ${likes.length} / ${total} सहमत</div>
     ${items || '<div class="empty-state" style="padding:12px 0;">अभी किसी ने लाइक नहीं किया।</div>'}
-    <div class="modal-actions"><button class="btn-primary" onclick="closeModal()">Band</button></div>
+    <div class="modal-actions"><button class="btn-primary" onclick="closeModal()">बंद करें</button></div>
   `);
 }
 
@@ -573,7 +573,7 @@ function openQuickTaskModal() {
     <div id="ownerPickerMount">${renderCollapsiblePicker('owner')}</div>
     <div id="ownerErr" class="field-err hidden">ज़िम्मेदारी चुनें या नाम लिखें।</div>
     <div class="modal-actions">
-      <button class="btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn-ghost" onclick="closeModal()">बंद करें</button>
       <button id="saveQuickTaskBtn" class="btn-primary" onclick="saveQuickTask()">Save</button>
     </div>
   `);
@@ -627,7 +627,7 @@ function openAddTaskModal(prefillTitle, isEncoded) {
     <div id="ownerErr" class="field-err hidden">ज़िम्मेदारी चुनें या नाम लिखें।</div>
     <textarea id="mTskNote" class="modal-inp grow-inp" rows="1" oninput="autoGrowInput(this)" placeholder="नोट"></textarea>
     <div class="modal-actions">
-      <button class="btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn-ghost" onclick="closeModal()">बंद करें</button>
       <button id="saveNewTaskBtn" class="btn-primary" onclick="saveNewTask()">Save</button>
     </div>
   `);
