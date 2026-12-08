@@ -1,6 +1,8 @@
 const MON_TITLE = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 let TASK_PAGE_MONEY_OPEN = false;
+let KAAM_SORT = 'date';
+let KAAM_LIMIT = 10;
 
 const PICK = {
   ownerOpen: false,
@@ -64,16 +66,6 @@ function stageOrder(st) {
   return 2;
 }
 
-function taskCountdownHtml(tarikh) {
-  const d = String(tarikh || '').slice(0, 10);
-  if (!d) return `<span class="task-cd muted">तारीख़ नहीं</span>`;
-  const today = todayIsoIN();
-  const diff = Math.round((new Date(d + 'T00:00:00Z') - new Date(today + 'T00:00:00Z')) / 86400000);
-  if (diff === 0) return `<span class="task-cd today">आज करना है</span>`;
-  if (diff > 0) return `<span class="task-cd">${diff} दिन बाकी</span>`;
-  return `<span class="task-cd over">${Math.abs(diff)} दिन निकले</span>`;
-}
-
 function approvedPendingTasks() {
   return APP.tasks.filter(t => taskStage(t) === 'Pakka').slice().sort(compareByDateAsc);
 }
@@ -114,58 +106,129 @@ async function toggleTaskDoneCheck(taskId) {
   if (error) showToast('Update fail: ' + (error.message || 'error'));
 }
 
-function renderHomeKaamHtml() {
-  const prjMap = {};
-  APP.projects.forEach(p => { prjMap[p.project_id] = p.naam; });
-  const allPakka = approvedPendingTasks();
-  const list = APP.taskScope === 'mine' ? allPakka.filter(t => t.owner_id === myUid()) : allPakka;
-
-  const rows = list.map(t => {
-    const dateShort = formatDayMon(t.tarikh);
-    const prjName = prjMap[t.project_id] || t.project_id;
-    const ownerNm = APP.taskScope === 'all' ? resolvePersonName(t.owner_id, t.owner_name) : '';
-
-    return `
-      <div class="task-row pakka is-packed">
-        <div class="task-body-col">
-          <div class="task-head-line">
-            <button type="button" class="task-chk" style="margin-top:0;" onclick="toggleTaskDoneCheck('${t.task_id}')" title="हो गया"></button>
-            <div class="task-title task-clamp-2" style="flex:1; min-width:0; cursor:pointer;"
-              onclick="openTaskPage('${t.project_id}', '${t.task_id}', false)">${esc(t.kaam)}</div>
-            ${taskCountdownHtml(t.tarikh)}
-          </div>
-          <div class="task-meta-line" style="padding-left:30px; cursor:pointer;"
-            onclick="openTaskPage('${t.project_id}', '${t.task_id}', false)">
-            <span class="prj-soft">${esc(prjName)}</span>
-            ${dateShort ? `<span>·</span><span class="task-meta-date-short">${esc(dateShort)}</span>` : ''}
-            ${ownerNm ? `<span>·</span><span class="owner-subtle">${esc(ownerNm)}</span>` : ''}
-          </div>
-        </div>
-      </div>
-    `;
-  }).join('');
-
-  const emptyMsg = APP.taskScope === 'mine'
-    ? 'आपके हिस्से अभी कोई पक्का काम नहीं है।'
-    : 'अभी कोई पक्का काम बाकी नहीं है।';
-
-  return `
-    <div class="list-head">
-      <h2 class="list-title">पक्के काम</h2>
-      <div class="scope-pills">
-        <button class="tab-pill ${APP.taskScope === 'mine' ? 'active' : ''}" onclick="switchTaskScope('mine')">Mere</button>
-        <button class="tab-pill ${APP.taskScope === 'all' ? 'active' : ''}" onclick="switchTaskScope('all')">Sab</button>
-      </div>
-    </div>
-    <div class="task-list">${rows || `<div class="empty-state">${emptyMsg}</div>`}</div>
-  `;
-}
-
 function editIconSvg() {
   return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <path d="M12 20h9"></path>
     <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path>
   </svg>`;
+}
+
+function buildTaskRowHtml(t, prjName) {
+  const st = taskStage(t);
+  const totalMem = Math.max(1, APP.members.length);
+  const likes = Array.isArray(t.tick_by) ? t.tick_by : [];
+  const liked = likes.includes(myUid());
+  const pct = Math.min(100, Math.round((likes.length / totalMem) * 100));
+  const dateShort = formatDayMon(t.tarikh);
+  const moneyShort = taskMoneyShort(t);
+  const isMe = Boolean(t.owner_id && t.owner_id === myUid());
+  const ownerNm = resolvePersonName(t.owner_id, t.owner_name);
+  const hasMoney = (t.budget != null && t.budget !== '' && Number(t.budget) > 0) || taskPaidSum(t.task_id) > 0;
+
+  const metaParts = [];
+  if (prjName) metaParts.push(`<span class="prj-soft">${esc(prjName)}</span>`);
+  if (dateShort) metaParts.push(`<span class="task-meta-date-short">${esc(dateShort)}</span>`);
+  if (moneyShort) metaParts.push(`<span class="money-chip">${esc(moneyShort)}</span>`);
+  if (t.note) metaParts.push(`<span class="task-meta-note-inline">${esc(t.note)}</span>`);
+  const metaHtml = metaParts.length
+    ? `<div class="task-meta-line">${metaParts.join('<span>·</span>')}</div>`
+    : '';
+
+  const leadHtml = st === 'Raay'
+    ? `<span class="stage-pill stage-raay" style="margin-top:0;">Raay</span>`
+    : `<button type="button" class="task-chk ${st === 'Ho gaya' ? 'checked' : ''}" style="margin-top:0;"
+        onclick="toggleTaskDoneCheck('${t.task_id}')" title="हो गया">${st === 'Ho gaya' ? '✓' : ''}</button>`;
+
+  const ownerHtml = isMe
+    ? `<span class="me-chip">Me</span>`
+    : (ownerNm
+      ? `<span class="owner-badge">${esc(ownerNm)}</span>`
+      : (st === 'Pakka' ? `<span class="unassigned-badge">ज़िम्मेदार नहीं</span>` : ''));
+
+  const actionsHtml = st === 'Raay'
+    ? `<div class="like-wrap">
+        <button class="thumb-btn ${liked ? 'liked' : ''}" onclick="toggleTaskLike('${t.task_id}')" aria-label="Like">
+          <span>👍</span>
+          ${likes.length ? `<span class="thumb-badge">${likes.length}</span>` : ''}
+        </button>
+        <button class="like-ring" style="--pct:${pct}%" onclick="showLikersModal('${t.task_id}')" title="किसने पसंद किया">
+          <span class="like-ring-in">${likes.length}/${totalMem}</span>
+        </button>
+      </div>`
+    : `<div class="row-actions">
+        <button type="button" class="icon-edit-btn" onclick="openTaskPage('${t.project_id}', '${t.task_id}', false)" title="खोलें">${editIconSvg()}</button>
+        ${hasMoney ? `<button type="button" class="rupee-btn active" onclick="openTaskMoneyModal('${t.task_id}')" title="पैसे">₹</button>` : ''}
+      </div>`;
+
+  return `
+    <div class="task-row is-packed ${st === 'Pakka' ? 'pakka' : ''} ${st === 'Ho gaya' ? 'stage-done' : ''}">
+      <div class="task-body-col">
+        <div class="task-head-line">
+          ${leadHtml}
+          <div class="task-title task-clamp-2" style="flex:1; min-width:0; cursor:pointer;"
+            onclick="openTaskPage('${t.project_id}', '${t.task_id}', false)">${esc(t.kaam)}</div>
+          ${ownerHtml}
+          ${actionsHtml}
+        </div>
+        ${metaHtml ? `<div style="cursor:pointer;" onclick="openTaskPage('${t.project_id}', '${t.task_id}', false)">${metaHtml}</div>` : ''}
+      </div>
+    </div>
+  `;
+}
+
+function openKaamSortModal() {
+  openModal(`
+    <h3 class="modal-title">काम का क्रम</h3>
+    <div class="dd-list">
+      <button type="button" class="dd-item ${KAAM_SORT === 'me_first' ? 'active' : ''}"
+        onclick="setKaamSort('me_first')"><span>मेरा पहले</span><span>${KAAM_SORT === 'me_first' ? '✓' : ''}</span></button>
+      <button type="button" class="dd-item ${KAAM_SORT === 'date' ? 'active' : ''}"
+        onclick="setKaamSort('date')"><span>तारीख़ से</span><span>${KAAM_SORT === 'date' ? '✓' : ''}</span></button>
+    </div>
+    <div class="modal-actions"><button class="btn-ghost" onclick="closeModal()">Band</button></div>
+  `);
+}
+
+function setKaamSort(mode) {
+  KAAM_SORT = mode === 'me_first' ? 'me_first' : 'date';
+  KAAM_LIMIT = 10;
+  closeModal();
+  syncHeaderMode(null);
+  renderHomeView();
+}
+
+function seeMoreKaam() {
+  KAAM_LIMIT += 10;
+  renderHomeView();
+}
+
+function renderHomeKaamHtml() {
+  const prjMap = {};
+  APP.projects.forEach(p => { prjMap[p.project_id] = p.naam; });
+  const me = myUid();
+
+  const sorted = APP.tasks.slice().sort((a, b) => {
+    const da = taskStage(a) === 'Ho gaya' ? 1 : 0;
+    const db = taskStage(b) === 'Ho gaya' ? 1 : 0;
+    if (da !== db) return da - db;
+    if (KAAM_SORT === 'me_first') {
+      const ma = a.owner_id === me ? 0 : 1;
+      const mb = b.owner_id === me ? 0 : 1;
+      if (ma !== mb) return ma - mb;
+    }
+    const sd = stageOrder(taskStage(a)) - stageOrder(taskStage(b));
+    if (sd !== 0) return sd;
+    return compareByDateAsc(a, b);
+  });
+
+  if (!sorted.length) return '<div class="empty-state">Abhi koi kaam nahi hai.</div>';
+  const shown = sorted.slice(0, KAAM_LIMIT);
+  const rows = shown.map(t => buildTaskRowHtml(t, prjMap[t.project_id] || t.project_id)).join('');
+  const moreHtml = sorted.length > KAAM_LIMIT
+    ? `<div class="more-wrap"><button type="button" class="more-btn" onclick="seeMoreKaam()">See more</button></div>`
+    : '';
+
+  return `<div class="task-list">${rows}</div>${moreHtml}`;
 }
 
 function renderTasksHtml(pid) {
@@ -178,72 +241,8 @@ function renderTasksHtml(pid) {
       return compareByDateAsc(a, b);
     });
 
-  const totalMem = Math.max(1, APP.members.length);
   if (!list.length) return '<div class="empty-state">Abhi koi kaam nahi hai.</div>';
-
-  const rows = list.map(t => {
-    const st = taskStage(t);
-    const likes = Array.isArray(t.tick_by) ? t.tick_by : [];
-    const liked = likes.includes(myUid());
-    const pct = Math.min(100, Math.round((likes.length / totalMem) * 100));
-    const dateShort = formatDayMon(t.tarikh);
-    const moneyShort = taskMoneyShort(t);
-    const ownerNm = resolvePersonName(t.owner_id, t.owner_name);
-    const hasMoney = (t.budget != null && t.budget !== '' && Number(t.budget) > 0) || taskPaidSum(t.task_id) > 0;
-
-    const metaParts = [];
-    if (dateShort) metaParts.push(`<span class="task-meta-date-short">${esc(dateShort)}</span>`);
-    if (moneyShort) metaParts.push(`<span class="money-chip">${esc(moneyShort)}</span>`);
-    if (t.note) metaParts.push(`<span class="task-meta-note-inline">${esc(t.note)}</span>`);
-    const metaHtml = metaParts.length
-      ? `<div class="task-meta-line">${metaParts.join('<span>·</span>')}</div>`
-      : '';
-
-    const leadHtml = st === 'Raay'
-      ? `<span class="stage-pill stage-raay" style="margin-top:0;">Raay</span>`
-      : `<button type="button" class="task-chk ${st === 'Ho gaya' ? 'checked' : ''}" style="margin-top:0;"
-          onclick="toggleTaskDoneCheck('${t.task_id}')" title="हो गया">${st === 'Ho gaya' ? '✓' : ''}</button>`;
-
-    const rupeeBtn = hasMoney
-      ? `<button type="button" class="rupee-btn active" onclick="openTaskMoneyModal('${t.task_id}')" title="पैसे">₹</button>`
-      : '';
-
-    const editBtn = `<button type="button" class="icon-edit-btn" onclick="openTaskPage('${t.project_id}', '${t.task_id}', false)" title="खोलें">${editIconSvg()}</button>`;
-
-    const votePart = st === 'Raay' ? `
-      <div class="like-wrap">
-        <button class="thumb-btn ${liked ? 'liked' : ''}" onclick="toggleTaskLike('${t.task_id}')" aria-label="Like">
-          <span>👍</span>
-          ${likes.length ? `<span class="thumb-badge">${likes.length}</span>` : ''}
-        </button>
-        <button class="like-ring" style="--pct:${pct}%" onclick="showLikersModal('${t.task_id}')" title="किसने पसंद किया">
-          <span class="like-ring-in">${likes.length}/${totalMem}</span>
-        </button>
-      </div>` : '';
-
-    return `
-      <div class="task-row is-packed ${st === 'Pakka' ? 'pakka' : ''} ${st === 'Ho gaya' ? 'stage-done' : ''}">
-        <div class="task-body-col">
-          <div class="task-head-line">
-            ${leadHtml}
-            <div class="task-title task-clamp-2" style="flex:1; min-width:0; cursor:pointer;"
-              onclick="openTaskPage('${t.project_id}', '${t.task_id}', false)">${esc(t.kaam)}</div>
-            ${ownerNm
-              ? `<span class="owner-badge">${esc(ownerNm)}</span>`
-              : (st === 'Pakka' ? `<span class="unassigned-badge">ज़िम्मेदार नहीं</span>` : '')}
-            <div class="row-actions">
-              ${votePart}
-              ${editBtn}
-              ${rupeeBtn}
-            </div>
-          </div>
-          ${metaHtml ? `<div style="cursor:pointer;" onclick="openTaskPage('${t.project_id}', '${t.task_id}', false)">${metaHtml}</div>` : ''}
-        </div>
-      </div>
-    `;
-  }).join('');
-
-  return `<div class="ws-body"><div class="task-list">${rows}</div></div>`;
+  return `<div class="ws-body"><div class="task-list">${list.map(t => buildTaskRowHtml(t, '')).join('')}</div></div>`;
 }
 
 async function toggleTaskLike(taskId) {
@@ -254,7 +253,8 @@ async function toggleTaskLike(taskId) {
   const next = cur.includes(uid) ? cur.filter(x => x !== uid) : cur.concat(uid);
   t.tick_by = next;
   saveCache();
-  renderProjectView();
+  if (APP.projectId) renderProjectView();
+  else renderHomeView();
   const { error } = await sb.from('tasks').update({ tick_by: next }).eq('task_id', taskId);
   if (error) showToast('Like save nahi hua');
 }
@@ -344,35 +344,18 @@ function togglePersonPicker(kind) {
 }
 
 function pickPerson(kind, id) {
-  if (kind === 'owner') {
-    PICK.ownerId = id || '';
-    PICK.ownerName = '';
-    PICK.ownerOpen = false;
-  } else {
-    PICK.paidById = id || '';
-    PICK.paidByName = '';
-    PICK.paidOpen = false;
-  }
+  if (kind === 'owner') { PICK.ownerId = id || ''; PICK.ownerName = ''; PICK.ownerOpen = false; }
+  else { PICK.paidById = id || ''; PICK.paidByName = ''; PICK.paidOpen = false; }
   refreshPickerMount(kind);
   clearErr(kind === 'owner' ? 'ownerErr' : 'paidByErr');
 }
 
 function pickCustomPerson(kind) {
-  if (kind === 'owner') {
-    PICK.ownerId = '';
-    PICK.ownerName = PICK.ownerName || ' ';
-    PICK.ownerOpen = true;
-  } else {
-    PICK.paidById = '';
-    PICK.paidByName = PICK.paidByName || ' ';
-    PICK.paidOpen = true;
-  }
+  if (kind === 'owner') { PICK.ownerId = ''; PICK.ownerName = PICK.ownerName || ' '; PICK.ownerOpen = true; }
+  else { PICK.paidById = ''; PICK.paidByName = PICK.paidByName || ' '; PICK.paidOpen = true; }
   refreshPickerMount(kind);
   const inp = document.getElementById(kind + 'CustomInp');
-  if (inp) {
-    inp.focus();
-    updateCustomPerson(kind, inp.value);
-  }
+  if (inp) { inp.focus(); updateCustomPerson(kind, inp.value); }
 }
 
 function updateCustomPerson(kind, val) {
@@ -385,15 +368,8 @@ function confirmCustomPerson(kind) {
   const inp = document.getElementById(kind + 'CustomInp');
   const val = (inp ? inp.value : (kind === 'owner' ? PICK.ownerName : PICK.paidByName)).trim();
   if (!val) return;
-  if (kind === 'owner') {
-    PICK.ownerId = '';
-    PICK.ownerName = val;
-    PICK.ownerOpen = false;
-  } else {
-    PICK.paidById = '';
-    PICK.paidByName = val;
-    PICK.paidOpen = false;
-  }
+  if (kind === 'owner') { PICK.ownerId = ''; PICK.ownerName = val; PICK.ownerOpen = false; }
+  else { PICK.paidById = ''; PICK.paidByName = val; PICK.paidOpen = false; }
   refreshPickerMount(kind);
   clearErr(kind === 'owner' ? 'ownerErr' : 'paidByErr');
 }
@@ -434,10 +410,7 @@ function renderTaskDetailPageHtml(prj, t) {
     <div class="ws-body">
       <div class="task-page">
         <div class="task-page-card">
-          <div class="task-page-top">
-            <button type="button" class="task-page-back" onclick="closeTaskPage()">‹ काम सूची</button>
-            <span class="task-page-prj">${esc(prj.naam)} · ${esc(t.task_id)}</span>
-          </div>
+          <div class="task-page-prj" style="margin-bottom:8px;">Project: ${esc(prj.naam)}</div>
           <input id="eTskTitle" class="modal-inp" style="font-size:1.08rem; font-weight:800;" value="${esc(t.kaam)}" placeholder="काम" />
           <div class="notion-meta">
             <div>
@@ -488,7 +461,6 @@ function renderTaskDetailPageHtml(prj, t) {
           <label class="modal-lbl">नोट</label>
           <textarea id="eTskNote" class="notion-note" placeholder="इस काम से जुड़ी बात लिखें...">${esc(t.note || '')}</textarea>
           <div class="modal-actions">
-            <button type="button" class="btn-ghost" onclick="closeTaskPage()">वापस</button>
             <button type="button" class="btn-primary" onclick="saveEditedTask('${t.task_id}')">Save</button>
           </div>
         </div>
