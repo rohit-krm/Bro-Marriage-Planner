@@ -125,19 +125,27 @@ function dayPillLabel(dateKey) {
   return dateKey;
 }
 
+const ROOT_TABS = ['home', 'projects', 'kaam', 'hisaab'];
+
 function parseRoute(path) {
   const parts = String(path || location.pathname).replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
-  const pid = (parts[0] || '').toUpperCase();
+  const first = (parts[0] || '').toLowerCase();
+  if (!first) return { rootTab: 'home', pid: '', tab: 'task', taskId: null };
+  if (ROOT_TABS.includes(first)) return { rootTab: first, pid: '', tab: 'task', taskId: null };
+  const pid = first.toUpperCase();
   const rawTab = (parts[1] || '').toLowerCase();
-  const tab = (rawTab === 'chat' || rawTab === 'notes' || rawTab === 'hisaab') ? rawTab : 'task';
+  const tab = ['chat', 'notes', 'hisaab'].includes(rawTab) ? rawTab : 'task';
   const taskId = tab === 'task' && parts[2] ? parts[2].toUpperCase() : null;
-  return { pid, tab, taskId };
+  return { rootTab: null, pid, tab, taskId };
 }
 
 function applyRoute(path) {
-  const { pid, tab, taskId } = parseRoute(path);
+  const { rootTab, pid, tab, taskId } = parseRoute(path);
   if (!pid) {
-    APP.projectId = null; APP.focusTaskId = null; APP.subTab = 'task';
+    APP.homeTab = rootTab || 'home';
+    APP.projectId = null;
+    APP.focusTaskId = null;
+    APP.subTab = 'task';
     return;
   }
   const match = APP.projects.find(p => String(p.project_id).toUpperCase() === pid);
@@ -147,15 +155,16 @@ function applyRoute(path) {
 }
 
 function currentRoutePath() {
-  if (!APP.projectId) return '/';
+  if (!APP.projectId) return '/' + (APP.homeTab || 'home');
   if (APP.subTab === 'task' && APP.focusTaskId) return `/${APP.projectId}/task/${APP.focusTaskId}`;
   return `/${APP.projectId}/${APP.subTab}`;
 }
 
-function syncUrl() {
+function syncUrl(push) {
   const next = currentRoutePath();
   if (location.pathname !== next || location.hash) {
-    history.replaceState(null, '', next);
+    if (push) history.pushState(null, '', next);
+    else history.replaceState(null, '', next);
   }
 }
 
