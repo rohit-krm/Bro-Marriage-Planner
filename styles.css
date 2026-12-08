@@ -1566,3 +1566,25 @@ button, input, textarea { font-family: inherit; }
   font-style: italic;
   color: var(--muted);
 }
+.btn-ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.default-note-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.default-note-head .default-note-tag {
+  margin-bottom: 0;
+}
+.default-note-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #9A5B13;
+}
