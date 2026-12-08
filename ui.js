@@ -1,510 +1,512 @@
-function applyFontSize(px) {
-  APP.fontPx = Math.min(18, Math.max(14, px));
-  document.documentElement.style.setProperty('--fs', APP.fontPx + 'px');
-  localStorage.setItem(FS_KEY, String(APP.fontPx));
-  const fv = document.getElementById('fontVal');
-  if (fv) fv.innerText = String(APP.fontPx);
+const MON_TITLE = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+const PICK = {
+  ownerOpen: false,
+  ownerId: '',
+  ownerName: '',
+  paidOpen: false,
+  paidById: '',
+  paidByName: ''
+};
+
+function formatDayMon(val) {
+  const m = String(val || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return '';
+  const mon = MON_TITLE[Number(m[2]) - 1] || m[2];
+  return `${String(Number(m[3])).padStart(2, '0')} ${mon}`;
 }
 
-function stepFont(delta) { applyFontSize(APP.fontPx + delta); }
-function toggleProfileMenu() { document.getElementById('profileMenu').classList.toggle('hidden'); }
-function closeProfileMenu() { document.getElementById('profileMenu').classList.add('hidden'); }
+function shortRupee(n) {
+  const num = Math.round(Number(n) || 0);
+  if (num >= 100000) return '₹' + +(num / 100000).toFixed(1) + 'L';
+  if (num >= 1000) return '₹' + +(num / 1000).toFixed(1) + 'k';
+  return '₹' + num;
+}
 
-function ensureCsvMenuItem() {
-  const syncBtn = document.getElementById('pmSyncBtn');
-  if (!syncBtn) return null;
-  let btn = document.getElementById('pmCsvBtn');
-  if (!btn) {
-    btn = document.createElement('button');
-    btn.id = 'pmCsvBtn';
-    btn.className = 'pm-item hidden';
-    btn.innerText = 'CSV डाउनलोड';
-    btn.onclick = ev => {
-      ev.stopPropagation();
-      closeProfileMenu();
-      exportTasksCsv();
-    };
-    syncBtn.insertAdjacentElement('afterend', btn);
+function taskMoneyShort(t) {
+  const hasB = t.budget != null && t.budget !== '' && Number(t.budget) > 0;
+  const pVal = taskPaidSum(t.task_id);
+  if (pVal > 0 && hasB) return `${shortRupee(pVal)} / ${shortRupee(t.budget)}`;
+  if (pVal > 0) return `${shortRupee(pVal)} दिया`;
+  if (hasB) return shortRupee(t.budget);
+  return '';
+}
+
+function todayIsoIN() {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: IST }).formatToParts(new Date());
+  const get = t => (parts.find(p => p.type === t) || {}).value || '';
+  return `${get('year')}-${get('month')}-${get('day')}`;
+}
+
+function addDaysIso(iso, days) {
+  const dt = new Date(iso + 'T00:00:00Z');
+  dt.setUTCDate(dt.getUTCDate() + days);
+  return dt.toISOString().slice(0, 10);
+}
+
+function compareByDateAsc(a, b) {
+  const da = String(a.tarikh || '9999-99-99').slice(0, 10);
+  const db = String(b.tarikh || '9999-99-99').slice(0, 10);
+  if (da !== db) return da.localeCompare(db);
+  return String(a.task_id || '').localeCompare(String(b.task_id || ''));
+}
+
+function taskStage(t) {
+  if (t.stage === 'Raay' || t.stage === 'Pakka' || t.stage === 'Ho gaya') return t.stage;
+  return t.pakka ? 'Pakka' : 'Raay';
+}
+
+function stageOrder(st) {
+  if (st === 'Raay') return 0;
+  if (st === 'Pakka') return 1;
+  return 2;
+}
+
+function taskCountdownHtml(tarikh) {
+  const d = String(tarikh || '').slice(0, 10);
+  if (!d) return `<span class="task-cd muted">तारीख़ नहीं</span>`;
+  const today = todayIsoIN();
+  const diff = Math.round((new Date(d + 'T00:00:00Z') - new Date(today + 'T00:00:00Z')) / 86400000);
+  if (diff === 0) return `<span class="task-cd today">आज करना है</span>`;
+  if (diff > 0) return `<span class="task-cd">${diff} दिन बाकी</span>`;
+  return `<span class="task-cd over">${Math.abs(diff)} दिन निकले</span>`;
+}
+
+function approvedPendingTasks() {
+  return APP.tasks.filter(t => taskStage(t) === 'Pakka').slice().sort(compareByDateAsc);
+}
+
+function overduePakkaTasks() {
+  const today = todayIsoIN();
+  return approvedPendingTasks().filter(t => t.tarikh && String(t.tarikh).slice(0, 10) < today);
+}
+
+function next7DaysPakkaCount() {
+  const today = todayIsoIN();
+  const limit = addDaysIso(today, 7);
+  return approvedPendingTasks().filter(t => {
+    const d = String(t.tarikh || '').slice(0, 10);
+    return d && d >= today && d <= limit;
+  }).length;
+}
+
+function resolvePersonName(id, customName) {
+  if (id) {
+    const pool = (APP.allUsers && APP.allUsers.length) ? APP.allUsers : APP.members;
+    const m = pool.find(x => x.id === id);
+    if (m) return firstName(m.name);
   }
-  return btn;
+  return String(customName || '').trim();
 }
 
-function updateProfileUi() {
-  const img = document.getElementById('profileImg');
-  const init = document.getElementById('profileInitial');
-  const loggedIn = Boolean(APP.session && APP.profile);
-  document.getElementById('pmLogoutBtn').classList.toggle('hidden', !loggedIn);
-  document.getElementById('pmSyncBtn').classList.toggle('hidden', !loggedIn);
-  const csvBtn = ensureCsvMenuItem();
-  if (csvBtn) csvBtn.classList.toggle('hidden', APP.authState !== 'ready');
-
-  if (loggedIn && APP.profile.dp) {
-    img.src = APP.profile.dp;
-    img.classList.remove('hidden');
-    init.classList.add('hidden');
-  } else {
-    img.classList.add('hidden');
-    init.classList.remove('hidden');
-    init.innerText = loggedIn ? (firstName(APP.profile.name)[0] || 'M').toUpperCase() : 'V';
-  }
-  document.getElementById('pmName').innerText = loggedIn ? APP.profile.name : 'Vivah 2027';
-  document.getElementById('pmEmail').innerText = loggedIn ? APP.profile.email : 'लॉगिन ज़रूरी है';
-  updateOnlineUi();
+function ownerAvatarHtml(ownerId, ownerName) {
+  const nm = resolvePersonName(ownerId, ownerName);
+  return nm ? `<span class="owner-badge">${esc(nm)}</span>` : '';
 }
 
-function updateOnlineUi() {
-  const badge = document.getElementById('onlineBadge');
-  const box = document.getElementById('pmOnline');
-  const me = myUid();
-  const others = (APP.onlineNames || []).filter(u => typeof u === 'string' || u.uid !== me);
-  if (APP.authState === 'ready' && others.length > 0) {
-    badge.innerText = String(others.length);
-    badge.classList.remove('hidden');
-    const items = others.map(u => {
-      const name = typeof u === 'string' ? u : u.name;
-      const dp = typeof u === 'string' ? '' : (u.dp || '');
-      const av = dp
-        ? `<img class="online-av" src="${esc(dp)}" alt="" />`
-        : `<span class="online-av">${esc((name[0] || 'M').toUpperCase())}</span>`;
-      return `<div class="online-row">${av}<span class="online-name">${esc(name)}</span><span class="live-dot"></span></div>`;
-    }).join('');
-    box.innerHTML = `<div style="margin-bottom:4px;">Online (${others.length})</div>${items}`;
-    box.classList.remove('hidden');
-  } else {
-    badge.classList.add('hidden');
-    box.classList.add('hidden');
-  }
+async function toggleTaskDoneCheck(taskId) {
+  const t = APP.tasks.find(x => x.task_id === taskId);
+  if (!t) return;
+  const nextStage = taskStage(t) === 'Ho gaya' ? 'Pakka' : 'Ho gaya';
+  t.stage = nextStage;
+  t.pakka = true;
+  saveCache();
+  if (APP.projectId) renderProjectView();
+  else renderHomeView();
+  const { error } = await sb.from('tasks').update({ stage: nextStage, pakka: true }).eq('task_id', taskId);
+  if (error) showToast('Update fail: ' + (error.message || 'error'));
 }
 
-function showToast(msg) {
-  let el = document.getElementById('syncToast');
-  if (!el) {
-    el = document.createElement('div');
-    el.id = 'syncToast';
-    el.className = 'sync-toast';
-    document.body.appendChild(el);
-  }
-  el.innerText = msg;
-  el.classList.remove('hidden');
-  clearTimeout(el._t);
-  el._t = setTimeout(() => el.classList.add('hidden'), 1800);
-}
+function renderHomeKaamHtml() {
+  const prjMap = {};
+  APP.projects.forEach(p => { prjMap[p.project_id] = p.naam; });
+  const allPakka = approvedPendingTasks();
+  const list = APP.taskScope === 'mine' ? allPakka.filter(t => t.owner_id === myUid()) : allPakka;
 
-async function manualRefresh() {
-  const btn = document.getElementById('pmSyncBtn');
-  if (btn) btn.innerHTML = '<span>रिफ्रेश हो रहा है...</span><span class="mini-spin"></span>';
-  try {
-    if (APP.session) await bootSession(APP.session, false);
-    closeProfileMenu();
-    showToast('अपडेट हो गया');
-  } catch (e) {
-    showToast('सिंक नहीं हो पाया');
-  } finally {
-    if (btn) btn.innerHTML = '<span>रिफ्रेश करें</span>';
-  }
-}
+  const rows = list.map(t => {
+    const dateShort = formatDayMon(t.tarikh);
+    const prjName = prjMap[t.project_id] || t.project_id;
+    const ownerNm = APP.taskScope === 'all' ? resolvePersonName(t.owner_id, t.owner_name) : '';
 
-function getActiveProject() { return APP.projects.find(p => p.project_id === APP.projectId) || null; }
+    return `
+      <div class="task-row pakka is-packed">
+        <div class="task-body-col">
+          <div class="task-head-line">
+            <button type="button" class="task-chk" style="margin-top:0;" onclick="toggleTaskDoneCheck('${t.task_id}')" title="हो गया"></button>
+            <div class="task-title task-clamp-2" style="flex:1; min-width:0; cursor:pointer;"
+              onclick="openProject('${t.project_id}', 'task', '${t.task_id}')">${esc(t.kaam)}</div>
+            ${taskCountdownHtml(t.tarikh)}
+          </div>
+          <div class="task-meta-line" style="padding-left:30px; cursor:pointer;"
+            onclick="openProject('${t.project_id}', 'task', '${t.task_id}')">
+            <span class="prj-soft">${esc(prjName)}</span>
+            ${dateShort ? `<span>·</span><span class="task-meta-date-short">${esc(dateShort)}</span>` : ''}
+            ${ownerNm ? `<span>·</span><span class="owner-subtle">${esc(ownerNm)}</span>` : ''}
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
 
-function goHome() {
-  if (APP.authState !== 'ready') return;
-  APP.projectId = null; APP.focusTaskId = null; APP.subTab = 'task';
-  prjNoteExpanded = false;
-  syncUrl(); syncTypingChannel(); renderAll(); armHomeGuard();
-}
+  const emptyMsg = APP.taskScope === 'mine'
+    ? 'आपके हिस्से अभी कोई पक्का काम नहीं है।'
+    : 'अभी कोई पक्का काम बाकी नहीं है।';
 
-function openProject(pid, tab, taskId) {
-  APP.projectId = pid; APP.focusTaskId = taskId || null; APP.subTab = tab || 'task';
-  prjNoteExpanded = false;
-  syncUrl(); syncTypingChannel(); renderAll();
-}
-
-function switchSubTab(tab) {
-  APP.subTab = tab; APP.focusTaskId = null;
-  syncUrl(); syncTypingChannel(); renderProjectView();
-}
-
-function switchHomeTab(tab) {
-  APP.homeTab = tab === 'kaam' ? 'kaam' : (tab === 'hisaab' ? 'hisaab' : 'projects');
-  renderHomeView();
-}
-
-function switchTaskScope(scope) { APP.taskScope = scope === 'all' ? 'all' : 'mine'; renderHomeView(); }
-function focusTask(taskId) { APP.focusTaskId = taskId; syncUrl(); }
-
-async function shareCurrent() {
-  const prj = getActiveProject();
-  const url = location.origin + currentRoutePath();
-  const title = prj ? prj.naam : APP.appName;
-  if (navigator.share) {
-    try { await navigator.share({ title, url }); return; } catch (e) {}
-  }
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    try { await navigator.clipboard.writeText(url); } catch (e) {}
-  }
-  window.open('https://wa.me/?text=' + encodeURIComponent(`${title} — ${url}`), '_blank', 'noopener');
-}
-
-function getCountdownParts() {
-  const target = new Date(APP.weddingDate || '2027-05-05T00:00:00+05:30').getTime();
-  const diff = Math.max(0, target - Date.now());
-  return {
-    days: Math.floor(diff / 86400000),
-    hours: Math.floor((diff / 3600000) % 24),
-    mins: Math.floor((diff / 60000) % 60),
-    secs: Math.floor((diff / 1000) % 60)
-  };
-}
-
-function startCountdownLoop() {
-  if (APP.timer) clearInterval(APP.timer);
-  const paint = () => {
-    const p = getCountdownParts();
-    const dEl = document.getElementById('heroDays');
-    const hEl = document.getElementById('heroHms');
-    if (dEl) dEl.innerText = `${p.days} Din Baaki`;
-    if (hEl) hEl.innerText = `${String(p.hours).padStart(2,'0')}h : ${String(p.mins).padStart(2,'0')}m : ${String(p.secs).padStart(2,'0')}s`;
-  };
-  paint();
-  APP.timer = setInterval(paint, 1000);
-}
-
-function formatINR(n) { return '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN'); }
-
-function syncHeaderMode(prj) {
-  const bar = document.getElementById('topBar');
-  const brand = document.getElementById('homeBrand');
-  const slot = document.getElementById('prjHeaderSlot');
-  const shareBtn = document.getElementById('hdrShareBtn');
-  if (prj && APP.authState === 'ready') {
-    bar.classList.add('in-project');
-    brand.classList.add('hidden');
-    slot.classList.remove('hidden');
-    shareBtn.classList.remove('hidden');
-    document.getElementById('hdrPrjTitle').innerText = prj.naam;
-    document.getElementById('hdrPrjSub').innerText = [
-      prj.project_id, formatDateIN(prj.tarikh), projectMoneyLabel(prj.project_id)
-    ].filter(Boolean).join(' • ');
-  } else {
-    bar.classList.remove('in-project');
-    brand.classList.remove('hidden');
-    slot.classList.add('hidden');
-    shareBtn.classList.add('hidden');
-  }
-}
-
-function weddingRingsHtml() {
   return `
-    <div class="mandala-spin">
-      <svg width="40" height="40" viewBox="0 0 40 40" fill="none" aria-hidden="true">
-        <circle cx="16" cy="21" r="9" stroke="#881337" stroke-width="2.6"></circle>
-        <circle cx="24" cy="21" r="9" stroke="#D97706" stroke-width="2.6"></circle>
-        <polygon points="16,8 19,12 13,12" fill="#D97706"></polygon>
-      </svg>
+    <div class="list-head">
+      <h2 class="list-title">पक्के काम</h2>
+      <div class="scope-pills">
+        <button class="tab-pill ${APP.taskScope === 'mine' ? 'active' : ''}" onclick="switchTaskScope('mine')">Mere</button>
+        <button class="tab-pill ${APP.taskScope === 'all' ? 'active' : ''}" onclick="switchTaskScope('all')">Sab</button>
+      </div>
     </div>
+    <div class="task-list">${rows || `<div class="empty-state">${emptyMsg}</div>`}</div>
   `;
 }
 
-function renderGateView() {
-  const gate = document.getElementById('gateView');
-  if (APP.authState === 'checking') {
-    gate.innerHTML = `<div class="gate-card">${weddingRingsHtml()}<h2 class="gate-title">तैयारी हो रही है...</h2><p class="gate-sub">खाता जांचा जा रहा है</p></div>`;
-    return;
-  }
-  if (APP.authState === 'pending') {
-    gate.innerHTML = `
-      <div class="gate-card">
-        <div class="clock-badge">
-          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-            <circle cx="12" cy="12" r="9"></circle>
-            <line class="clock-hand-hr" x1="12" y1="12" x2="12" y2="8"></line>
-            <line class="clock-hand-min" x1="12" y1="12" x2="16" y2="12"></line>
-          </svg>
-        </div>
-        <h2 class="gate-title">अप्रूवल पेंडिंग है</h2>
-        <p class="gate-sub">1–2 घंटे में पेज रिफ्रेश करें — मंजूरी मिलते ही खुल जाएगा।</p>
-        <div class="gate-actions">
-          <button class="btn-primary" onclick="bootSession(APP.session, true)">रिफ्रेश करें</button>
-          <button class="btn-ghost" onclick="logoutAccount()">Sign out</button>
+function renderTasksHtml(pid) {
+  const list = APP.tasks
+    .filter(t => t.project_id === pid)
+    .slice()
+    .sort((a, b) => {
+      const diff = stageOrder(taskStage(a)) - stageOrder(taskStage(b));
+      if (diff !== 0) return diff;
+      return compareByDateAsc(a, b);
+    });
+
+  const totalMem = Math.max(1, APP.members.length);
+  if (!list.length) return '<div class="empty-state">Abhi koi kaam nahi hai.</div>';
+
+  const rows = list.map(t => {
+    const st = taskStage(t);
+    const likes = Array.isArray(t.tick_by) ? t.tick_by : [];
+    const liked = likes.includes(myUid());
+    const pct = Math.min(100, Math.round((likes.length / totalMem) * 100));
+    const dateShort = formatDayMon(t.tarikh);
+    const moneyShort = taskMoneyShort(t);
+    const ownerNm = resolvePersonName(t.owner_id, t.owner_name);
+    const hasMoney = (t.budget != null && t.budget !== '' && Number(t.budget) > 0) || taskPaidSum(t.task_id) > 0;
+
+    const metaParts = [];
+    if (dateShort) metaParts.push(`<span class="task-meta-date-short">${esc(dateShort)}</span>`);
+    if (moneyShort) metaParts.push(`<span class="money-chip">${esc(moneyShort)}</span>`);
+    if (t.note) metaParts.push(`<span class="task-meta-note-inline">${esc(t.note)}</span>`);
+    const metaHtml = metaParts.length
+      ? `<div class="task-meta-line">${metaParts.join('<span>·</span>')}</div>`
+      : '';
+
+    const leadHtml = st === 'Raay'
+      ? `<span class="stage-pill stage-raay" style="margin-top:0;">Raay</span>`
+      : `<button type="button" class="task-chk ${st === 'Ho gaya' ? 'checked' : ''}" style="margin-top:0;"
+          onclick="toggleTaskDoneCheck('${t.task_id}')" title="हो गया">${st === 'Ho gaya' ? '✓' : ''}</button>`;
+
+    const rupeeBtn = `<button type="button" class="rupee-btn ${hasMoney ? 'active' : ''}"
+      onclick="focusTask('${t.task_id}'); openTaskMoneyModal('${t.task_id}', false)" title="पैसे">₹</button>`;
+
+    const rightSlot = st === 'Pakka'
+      ? `${rupeeBtn}${taskCountdownHtml(t.tarikh)}`
+      : (st === 'Ho gaya' ? `${rupeeBtn}<span class="task-cd muted">हो गया</span>` : `
+        ${rupeeBtn}
+        <div class="like-wrap">
+          <button class="thumb-btn ${liked ? 'liked' : ''}" onclick="toggleTaskLike('${t.task_id}')" aria-label="Like">
+            <span>👍</span>
+            ${likes.length ? `<span class="thumb-badge">${likes.length}</span>` : ''}
+          </button>
+          <button class="like-ring" style="--pct:${pct}%" onclick="showLikersModal('${t.task_id}')" title="किसने पसंद किया">
+            <span class="like-ring-in">${likes.length}/${totalMem}</span>
+          </button>
+        </div>`);
+
+    return `
+      <div class="task-row is-packed ${st === 'Pakka' ? 'pakka' : ''} ${st === 'Ho gaya' ? 'stage-done' : ''} ${APP.focusTaskId === t.task_id ? 'focused' : ''}">
+        <div class="task-body-col">
+          <div class="task-head-line">
+            ${leadHtml}
+            <div class="task-title task-clamp-2" style="flex:1; min-width:0; cursor:pointer;"
+              onclick="focusTask('${t.task_id}'); openEditTaskModal('${t.task_id}')">${esc(t.kaam)}</div>
+            ${ownerNm
+              ? `<span class="owner-badge">${esc(ownerNm)}</span>`
+              : (st === 'Pakka' ? `<span class="unassigned-badge">ज़िम्मेदार नहीं</span>` : '')}
+            ${rightSlot}
+          </div>
+          ${metaHtml ? `<div style="cursor:pointer;" onclick="focusTask('${t.task_id}'); openEditTaskModal('${t.task_id}')">${metaHtml}</div>` : ''}
         </div>
       </div>
     `;
-    return;
-  }
-  gate.innerHTML = `
-    <div class="gate-card">
-      ${weddingRingsHtml()}
-      <h2 class="gate-title">Vivah 2027</h2>
-      <p class="gate-sub">सिर्फ परिवार के लिए — आगे बढ़ने के लिए लॉगिन करें।</p>
-      <button class="btn-primary" onclick="loginWithGoogle()">Google से लॉगिन</button>
-    </div>
-  `;
+  }).join('');
+
+  return `<div class="ws-body"><div class="task-list">${rows}</div></div>`;
 }
 
-function syncBottomNav(show) {
-  let nav = document.getElementById('homeBottomNav');
-  if (!show) { if (nav) nav.classList.add('hidden'); return; }
-  if (!nav) {
-    nav = document.createElement('nav');
-    nav.id = 'homeBottomNav';
-    nav.className = 'bottom-nav';
-    document.body.appendChild(nav);
-  }
-  const due7 = next7DaysPakkaCount();
-  nav.classList.remove('hidden');
-  nav.innerHTML = `
-    <button class="bnav-btn ${APP.homeTab === 'projects' ? 'active' : ''}" onclick="switchHomeTab('projects')">
-      <span class="bnav-ic">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
-        </svg>
-      </span>
-      <span>Projects</span>
-    </button>
-    <button class="bnav-btn ${APP.homeTab === 'kaam' ? 'active' : ''}" onclick="switchHomeTab('kaam')">
-      <span class="bnav-ic">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <polyline points="9 11 12 14 22 4"></polyline>
-          <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
-        </svg>
-        ${due7 > 0 ? `<span class="due-badge">${due7}</span>` : ''}
-      </span>
-      <span>Kaam</span>
-    </button>
-    <button class="bnav-btn ${APP.homeTab === 'hisaab' ? 'active' : ''}" onclick="switchHomeTab('hisaab')">
-      <span class="bnav-ic">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M6 4h12"></path>
-          <path d="M6 9h12"></path>
-          <path d="M9 4c3 0 5 2 5 5s-2 5-5 5H6l9 7"></path>
-        </svg>
-      </span>
-      <span>Hisaab</span>
-    </button>
-  `;
+async function toggleTaskLike(taskId) {
+  const t = APP.tasks.find(x => x.task_id === taskId);
+  if (!t) return;
+  const uid = myUid();
+  const cur = Array.isArray(t.tick_by) ? t.tick_by : [];
+  const next = cur.includes(uid) ? cur.filter(x => x !== uid) : cur.concat(uid);
+  t.tick_by = next;
+  saveCache();
+  renderProjectView();
+  const { error } = await sb.from('tasks').update({ tick_by: next }).eq('task_id', taskId);
+  if (error) showToast('Like save nahi hua');
 }
 
-function renderAll() {
-  const gate = document.getElementById('gateView');
-  const home = document.getElementById('homeView');
-  const prjView = document.getElementById('projectView');
-  if (APP.authState !== 'ready') {
-    syncHeaderMode(null); syncBottomNav(false);
-    home.classList.add('hidden'); prjView.classList.add('hidden');
-    gate.classList.remove('hidden'); renderGateView();
-    return;
-  }
-  gate.classList.add('hidden');
-  const prj = getActiveProject();
-  syncHeaderMode(prj);
-  if (prj) {
-    syncBottomNav(false);
-    home.classList.add('hidden'); prjView.classList.remove('hidden');
-    renderProjectView();
-  } else {
-    prjView.classList.add('hidden'); home.classList.remove('hidden');
-    renderHomeView();
-  }
-}
+function showLikersModal(taskId) {
+  const t = APP.tasks.find(x => x.task_id === taskId);
+  if (!t) return;
+  const likes = Array.isArray(t.tick_by) ? t.tick_by : [];
+  const total = Math.max(1, APP.members.length);
+  const pool = (APP.allUsers && APP.allUsers.length) ? APP.allUsers : APP.members;
+  const items = likes.map(uid => {
+    const m = pool.find(x => x.id === uid);
+    const name = m ? firstName(m.name) : 'Member';
+    const dp = m && m.dp ? m.dp : '';
+    const av = dp
+      ? `<img class="online-av" src="${esc(dp)}" alt="" />`
+      : `<span class="online-av">${esc((name[0] || 'M').toUpperCase())}</span>`;
+    return `<div class="liker-row">${av}<span>${esc(name)}</span></div>`;
+  }).join('');
 
-function openOverdueView() { APP.homeTab = 'kaam'; APP.taskScope = 'all'; renderHomeView(); }
-
-function renderHomeView() {
-  const home = document.getElementById('homeView');
-  home.classList.add('has-bnav');
-  syncBottomNav(true);
-
-  const p = getCountdownParts();
-  const overdueN = overduePakkaTasks().length;
-  const overdueHtml = overdueN > 0
-    ? `<button class="overdue-bar" onclick="openOverdueView()"><span>${overdueN} काम की तारीख़ निकल गई</span><span>देखें ›</span></button>`
-    : '';
-
-  let bodyHtml = '';
-  if (APP.homeTab === 'kaam') {
-    bodyHtml = renderHomeKaamHtml();
-  } else if (APP.homeTab === 'hisaab') {
-    bodyHtml = renderHomeHisaabHtml();
-  } else {
-    const rows = APP.projects.map(pr => {
-      const count = APP.tasks.filter(t => t.project_id === pr.project_id).length;
-      const sub = [pr.project_id, formatDateIN(pr.tarikh)].filter(Boolean).join(' • ');
-      return `
-        <button class="rec-row" onclick="openProject('${pr.project_id}', 'task')">
-          <div>
-            <div class="rec-name">${esc(pr.naam)}</div>
-            <div class="rec-sub">${esc(sub)}</div>
-          </div>
-          <div class="rec-right">
-            <span class="rec-badge">${count} kaam</span>
-            <span class="rec-chev">›</span>
-          </div>
-        </button>
-      `;
-    }).join('');
-    bodyHtml = `
-      <div class="list-head">
-        <h2 class="list-title">Projects</h2>
-        <button class="btn-primary" onclick="openAddProjectModal()">+ Project</button>
-      </div>
-      <div class="recycler">${rows || '<div class="empty-state">Abhi koi project nahi hai.</div>'}</div>
-    `;
-  }
-
-  home.innerHTML = `
-    <div class="home-inner">
-      <div class="hero-cd">
-        <div class="hero-date">${esc(formatDateIN(APP.weddingDate) || '05-05-2027')}</div>
-        <div id="heroDays" class="hero-days">${p.days} Din Baaki</div>
-        <div id="heroHms" class="hero-hms">${String(p.hours).padStart(2,'0')}h : ${String(p.mins).padStart(2,'0')}m : ${String(p.secs).padStart(2,'0')}s</div>
-      </div>
-      ${overdueHtml}
-      ${bodyHtml}
-    </div>
-  `;
-}
-
-function renderProjectView() {
-  const view = document.getElementById('projectView');
-  const prj = getActiveProject();
-  if (!prj) return goHome();
-  syncHeaderMode(prj);
-
-  let actionBtn = '';
-  if (APP.subTab === 'task') actionBtn = `<button class="btn-primary" onclick="openAddTaskModal()">+ Kaam</button>`;
-  if (APP.subTab === 'notes') actionBtn = `<button class="btn-primary" onclick="openNoteEditor()">+ Note</button>`;
-
-  let body = '';
-  if (APP.subTab === 'task') body = renderProjectNoteStrip(prj) + renderTasksHtml(prj.project_id);
-  else if (APP.subTab === 'notes') body = renderNotesHtml(prj.project_id);
-  else body = renderChatHtml(prj.project_id);
-
-  view.innerHTML = `
-    <div class="sub-bar">
-      <div class="sub-inner">
-        <div class="tab-pills">
-          <button class="tab-pill ${APP.subTab === 'task' ? 'active' : ''}" onclick="switchSubTab('task')">Kaam</button>
-          <button class="tab-pill ${APP.subTab === 'chat' ? 'active' : ''}" onclick="switchSubTab('chat')">Charcha</button>
-          <button class="tab-pill ${APP.subTab === 'notes' ? 'active' : ''}" onclick="switchSubTab('notes')">Notes</button>
-        </div>
-        ${actionBtn}
-      </div>
-    </div>
-    ${body}
-  `;
-
-  if (APP.subTab === 'chat') {
-    const inp = document.getElementById('chatInp');
-    if (inp) { inp.value = readDraft('chat', prj.project_id, ''); autoGrowChatInput(inp); }
-    const box = document.getElementById('chatScroll');
-    if (box) box.scrollTop = box.scrollHeight;
-    renderTypingLine();
-  }
-}
-
-function openAddProjectModal() {
   openModal(`
-    <h3 class="modal-title">Naya Project</h3>
-    <input id="mPrjName" class="modal-inp" placeholder="Naam (jaise Baarat, Card)" />
-    <input id="mPrjDate" type="date" class="modal-inp" />
-    <textarea id="mPrjNote" class="modal-inp" rows="2" placeholder="नोट (ज़रूरी हो तो)"></textarea>
+    <h3 class="modal-title">${esc(t.kaam)}</h3>
+    <div class="task-sub" style="margin-bottom:8px;">👍 ${likes.length} / ${total} सहमत</div>
+    ${items || '<div class="empty-state" style="padding:12px 0;">अभी किसी ने लाइक नहीं किया।</div>'}
+    <div class="modal-actions"><button class="btn-primary" onclick="closeModal()">Band</button></div>
+  `);
+}
+
+function initPickers(t) {
+  PICK.ownerOpen = false;
+  PICK.ownerId = (t && t.owner_id) || '';
+  PICK.ownerName = PICK.ownerId ? '' : ((t && t.owner_name) || '');
+
+  PICK.paidOpen = false;
+  PICK.paidById = (t && t.paid_by) || '';
+  PICK.paidByName = '';
+}
+
+function renderCollapsiblePicker(kind) {
+  const isOwner = kind === 'owner';
+  const open = isOwner ? PICK.ownerOpen : PICK.paidOpen;
+  const selId = isOwner ? PICK.ownerId : PICK.paidById;
+  const selName = isOwner ? PICK.ownerName : PICK.paidByName;
+  const isCustom = !selId && Boolean(selName);
+  const currentLabel = resolvePersonName(selId, selName) || 'चुनें';
+
+  const memberRows = APP.members.map(m => {
+    const nm = firstName(m.name);
+    const active = selId === m.id;
+    return `<button type="button" class="dd-item ${active ? 'active' : ''}"
+      onclick="pickPerson('${kind}', '${m.id}')"><span>${esc(nm)}</span><span>${active ? '✓' : ''}</span></button>`;
+  }).join('');
+
+  return `
+    <button type="button" class="picker-btn" onclick="togglePersonPicker('${kind}')">
+      <span>${esc(currentLabel)}</span>
+      <span>${open ? '▾' : '▸'}</span>
+    </button>
+    ${open ? `
+      <div class="picker-panel">
+        <div class="dd-list">
+          ${memberRows}
+          <button type="button" class="dd-item ${isCustom ? 'active' : ''}"
+            onclick="pickCustomPerson('${kind}')"><span>नाम लिखें</span><span>${isCustom ? '▾' : '+'}</span></button>
+        </div>
+        ${isCustom ? `
+          <div class="dd-custom-row">
+            <input id="${kind}CustomInp" class="modal-inp" value="${esc(selName.trim())}"
+              oninput="updateCustomPerson('${kind}', this.value)"
+              onkeydown="if(event.key==='Enter'){event.preventDefault();confirmCustomPerson('${kind}');}"
+              placeholder="नाम लिखें" />
+            <button type="button" class="dd-ok-btn" onclick="confirmCustomPerson('${kind}')" title="पक्का करें">✓</button>
+          </div>` : ''}
+      </div>` : ''}
+  `;
+}
+
+function refreshPickerMount(kind) {
+  const mount = document.getElementById(kind + 'PickerMount');
+  if (mount) mount.innerHTML = renderCollapsiblePicker(kind);
+}
+
+function togglePersonPicker(kind) {
+  if (kind === 'owner') PICK.ownerOpen = !PICK.ownerOpen;
+  else PICK.paidOpen = !PICK.paidOpen;
+  refreshPickerMount(kind);
+}
+
+function pickPerson(kind, id) {
+  if (kind === 'owner') {
+    PICK.ownerId = id || '';
+    PICK.ownerName = '';
+    PICK.ownerOpen = false;
+  } else {
+    PICK.paidById = id || '';
+    PICK.paidByName = '';
+    PICK.paidOpen = false;
+  }
+  refreshPickerMount(kind);
+  clearErr(kind === 'owner' ? 'ownerErr' : 'paidByErr');
+}
+
+function pickCustomPerson(kind) {
+  if (kind === 'owner') {
+    PICK.ownerId = '';
+    PICK.ownerName = PICK.ownerName || ' ';
+    PICK.ownerOpen = true;
+  } else {
+    PICK.paidById = '';
+    PICK.paidByName = PICK.paidByName || ' ';
+    PICK.paidOpen = true;
+  }
+  refreshPickerMount(kind);
+  const inp = document.getElementById(kind + 'CustomInp');
+  if (inp) {
+    inp.focus();
+    updateCustomPerson(kind, inp.value);
+  }
+}
+
+function updateCustomPerson(kind, val) {
+  if (kind === 'owner') PICK.ownerName = val;
+  else PICK.paidByName = val;
+  clearErr(kind === 'owner' ? 'ownerErr' : 'paidByErr');
+}
+
+function confirmCustomPerson(kind) {
+  const inp = document.getElementById(kind + 'CustomInp');
+  const val = (inp ? inp.value : (kind === 'owner' ? PICK.ownerName : PICK.paidByName)).trim();
+  if (!val) return;
+  if (kind === 'owner') {
+    PICK.ownerId = '';
+    PICK.ownerName = val;
+    PICK.ownerOpen = false;
+  } else {
+    PICK.paidById = '';
+    PICK.paidByName = val;
+    PICK.paidOpen = false;
+  }
+  refreshPickerMount(kind);
+  clearErr(kind === 'owner' ? 'ownerErr' : 'paidByErr');
+}
+
+function clearErr(id) {
+  const el = document.getElementById(id);
+  if (el) el.classList.add('hidden');
+}
+
+function openAddTaskModal(prefillTitle, isEncoded) {
+  let title = prefillTitle || '';
+  if (isEncoded) { try { title = decodeURIComponent(title); } catch (e) {} }
+  initPickers(null);
+
+  openModal(`
+    <h3 class="modal-title">Naya Kaam</h3>
+    <input id="mTskTitle" class="modal-inp" value="${esc(title)}" placeholder="काम लिखें" />
+    <label class="modal-lbl">तारीख</label>
+    <input id="mTskDate" type="date" class="modal-inp" />
+    <label class="modal-lbl">ज़िम्मेदारी</label>
+    <div id="ownerPickerMount">${renderCollapsiblePicker('owner')}</div>
+    <div id="ownerErr" class="field-err hidden">ज़िम्मेदारी चुनें या नाम लिखें।</div>
+    <textarea id="mTskNote" class="modal-inp grow-inp" rows="1" oninput="autoGrowInput(this)" placeholder="नोट"></textarea>
     <div class="modal-actions">
       <button class="btn-ghost" onclick="closeModal()">Cancel</button>
-      <button class="btn-primary" onclick="saveNewProject()">Save</button>
+      <button class="btn-primary" onclick="saveNewTask()">Save</button>
     </div>
   `);
 }
 
-async function saveNewProject() {
-  const naam = document.getElementById('mPrjName').value.trim();
-  const tarikh = document.getElementById('mPrjDate').value || null;
-  const note = (document.getElementById('mPrjNote').value || '').trim();
-  if (!naam) return;
-  closeModal();
-  const project_id = nextCode(APP.projects, 'project_id', 'PRJ-', 2);
-  const row = { project_id, naam, tarikh, note, status: 'Active' };
-  const { error } = await sb.from('projects').insert(row);
-  if (error) return showToast('Project save nahi hua');
-  APP.projects.push(row);
-  saveCache();
-  openProject(project_id, 'task');
-}
-
-function openModal(html) {
-  document.getElementById('modalCard').innerHTML = html;
-  document.getElementById('modalBackdrop').classList.remove('hidden');
-}
-function closeModal() { document.getElementById('modalBackdrop').classList.add('hidden'); }
-
-function esc(s) {
-  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
-function autoGrowInput(el) {
-  if (!el) return;
-  el.style.height = 'auto';
-  const cs = getComputedStyle(el);
-  const maxH = parseFloat(cs.maxHeight) || 110;
-  const nextH = Math.min(el.scrollHeight, maxH);
-  el.style.height = nextH + 'px';
-  el.style.overflowY = el.scrollHeight > maxH ? 'auto' : 'hidden';
-}
-
-function syncVisualViewport() {
-  if (!window.visualViewport) return;
-  document.documentElement.style.setProperty('--vvh', window.visualViewport.height + 'px');
-  window.scrollTo(0, 0);
-  if (APP.subTab === 'chat') {
-    const box = document.getElementById('chatScroll');
-    if (box) box.scrollTop = box.scrollHeight;
-  }
-}
-
-let allowExitOnce = false;
-function armHomeGuard() {
-  if (APP.authState === 'ready' && !APP.projectId && !(history.state && history.state.vivahGuard)) {
-    history.pushState({ vivahGuard: true }, '', '/');
-  }
-}
-function openExitConfirm() {
-  openModal(`
-    <h3 class="modal-title">ऐप बंद करें?</h3>
-    <div class="task-sub">क्या आप सच में बंद करना चाहते हैं?</div>
-    <div class="modal-actions">
-      <button class="btn-ghost" onclick="closeModal()">नहीं</button>
-      <button class="btn-primary" onclick="confirmExitApp()">हाँ</button>
-    </div>
-  `);
-}
-function confirmExitApp() { closeModal(); allowExitOnce = true; history.back(); }
-
-document.addEventListener('click', ev => {
-  const wrap = document.querySelector('.profile-wrap');
-  if (wrap && !wrap.contains(ev.target)) closeProfileMenu();
-});
-document.addEventListener('pointerdown', armHomeGuard, { passive: true });
-window.addEventListener('popstate', () => {
-  if (allowExitOnce) { allowExitOnce = false; return; }
-  if (APP.authState !== 'ready') return;
-  const { pid } = parseRoute(location.pathname);
-  if (!pid && !APP.projectId) {
-    history.pushState({ vivahGuard: true }, '', '/');
-    openExitConfirm();
+async function saveNewTask() {
+  const kaam = document.getElementById('mTskTitle').value.trim();
+  const tarikh = document.getElementById('mTskDate').value || null;
+  const owner_id = PICK.ownerId || null;
+  const owner_name = owner_id ? '' : PICK.ownerName.trim();
+  const note = document.getElementById('mTskNote').value.trim();
+  if (!kaam || !APP.projectId) return;
+  if (!owner_id && !owner_name) {
+    PICK.ownerOpen = true;
+    refreshPickerMount('owner');
+    const err = document.getElementById('ownerErr');
+    if (err) err.classList.remove('hidden');
     return;
   }
-  applyRoute(location.pathname);
-  syncTypingChannel();
-  renderAll();
-  armHomeGuard();
-});
 
-if (window.visualViewport) {
-  window.visualViewport.addEventListener('resize', syncVisualViewport);
-  window.visualViewport.addEventListener('scroll', () => window.scrollTo(0, 0));
-  syncVisualViewport();
+  closeModal();
+  const task_id = nextCode(APP.tasks, 'task_id', 'TSK-', 2);
+  const row = {
+    task_id, project_id: APP.projectId, kaam, tarikh, owner_id, owner_name, note,
+    stage: 'Raay', pakka: false, tick_by: [], cross_by: [],
+    budget: null, paid: null, paid_by: null
+  };
+  const { error } = await sb.from('tasks').insert(row);
+  if (error) return showToast('Save fail: ' + (error.message || 'error'));
+  APP.tasks.push(row);
+  saveCache();
+  renderProjectView();
 }
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
+
+function openEditTaskModal(taskId) {
+  const t = APP.tasks.find(x => x.task_id === taskId);
+  if (!t) return;
+  const st = taskStage(t);
+  initPickers(t);
+
+  openModal(`
+    <h3 class="modal-title">काम अपडेट करें</h3>
+    <input id="eTskTitle" class="modal-inp" value="${esc(t.kaam)}" placeholder="काम" />
+    <div class="paise-grid">
+      <div>
+        <label class="modal-lbl">स्टेटस</label>
+        <select id="eTskStage" class="modal-sel">
+          <option value="Raay" ${st === 'Raay' ? 'selected' : ''}>Raay</option>
+          <option value="Pakka" ${st === 'Pakka' ? 'selected' : ''}>Pakka</option>
+          <option value="Ho gaya" ${st === 'Ho gaya' ? 'selected' : ''}>Ho gaya</option>
+        </select>
+      </div>
+      <div>
+        <label class="modal-lbl">तारीख</label>
+        <input id="eTskDate" type="date" class="modal-inp" value="${esc(t.tarikh || '')}" />
+      </div>
+    </div>
+    <label class="modal-lbl">ज़िम्मेदारी</label>
+    <div id="ownerPickerMount">${renderCollapsiblePicker('owner')}</div>
+    <div id="ownerErr" class="field-err hidden">ज़िम्मेदारी चुनें या नाम लिखें।</div>
+    <textarea id="eTskNote" class="modal-inp grow-inp" rows="1" oninput="autoGrowInput(this)" placeholder="नोट">${esc(t.note || '')}</textarea>
+    <div class="modal-actions">
+      <button class="btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn-primary" onclick="saveEditedTask('${t.task_id}')">Save</button>
+    </div>
+  `);
+  autoGrowInput(document.getElementById('eTskNote'));
 }
-setInterval(renderTypingLine, 1200);
-initApp();
+
+async function saveEditedTask(taskId) {
+  const t = APP.tasks.find(x => x.task_id === taskId);
+  if (!t) return;
+  const kaam = document.getElementById('eTskTitle').value.trim();
+  if (!kaam) return;
+  const stage = document.getElementById('eTskStage').value;
+  const tarikh = document.getElementById('eTskDate').value || null;
+  const owner_id = PICK.ownerId || null;
+  const owner_name = owner_id ? '' : PICK.ownerName.trim();
+  if (!owner_id && !owner_name) {
+    PICK.ownerOpen = true;
+    refreshPickerMount('owner');
+    const err = document.getElementById('ownerErr');
+    if (err) err.classList.remove('hidden');
+    return;
+  }
+
+  const note = document.getElementById('eTskNote').value.trim();
+  const pakka = stage !== 'Raay';
+
+  closeModal();
+  Object.assign(t, { kaam, stage, pakka, tarikh, owner_id, owner_name, note });
+  saveCache();
+  renderProjectView();
+
+  const { error } = await sb.from('tasks')
+    .update({ kaam, stage, pakka, tarikh, owner_id, owner_name, note })
+    .eq('task_id', taskId);
+  if (error) showToast('Update fail: ' + (error.message || 'error'));
+}
