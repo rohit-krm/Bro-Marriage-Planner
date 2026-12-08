@@ -1199,3 +1199,74 @@ button, input, textarea { font-family: inherit; }
   font-weight: 700;
   color: var(--muted);
 }
+.bottom-nav {
+  width: min(410px, calc(100% - 20px));
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.home-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.stat-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 11px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.stat-ic { color: var(--accent); display: inline-flex; }
+.stat-num { font-size: 1.15rem; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
+.stat-lbl { font-size: 0.74rem; font-weight: 700; color: var(--muted); }
+
+.quick-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.quick-btn {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 12px;
+  padding: 11px 12px;
+  font-size: 0.9rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.quick-btn:hover { border-color: #FBCFE8; color: var(--accent); }
+
+.hisaab-tbl-wrap {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+}
+.hisaab-tbl th { padding: 11px 12px 9px; }
+.hisaab-tbl td { padding: 12px; }
+
+.notion-meta {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 6px 0 8px;
+}
+.notion-note {
+  width: 100%;
+  min-height: 150px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  font-family: inherit;
+  font-size: 0.95rem;
+  line-height: 1.55;
+  color: var(--ink);
+  background: #FFFDF9;
+  resize: vertical;
+  margin-top: 6px;
+}
