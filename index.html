@@ -13,15 +13,50 @@
       overflow: hidden;
       background: #F6F4F0;
     }
+    .auth-sheet {
+      position: fixed; inset: 0; z-index: 99;
+      background: rgba(0, 0, 0, 0.45);
+      display: none; align-items: center; justify-content: center;
+      padding: 16px;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    .auth-sheet.open { display: flex; }
+    .auth-card {
+      background: #FFF; border-radius: 18px;
+      padding: 20px; width: 100%; max-width: 340px;
+      text-align: center;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.2);
+    }
+    .auth-title { margin: 0 0 6px; font-size: 17px; font-weight: 800; color: #18181B; }
+    .auth-sub { margin: 0 0 16px; font-size: 13px; color: #5B6270; }
+    #gisBtnWrap { display: flex; justify-content: center; min-height: 44px; }
+    .auth-err { margin-top: 10px; font-size: 12px; color: #DC2626; min-height: 16px; }
+    .auth-close {
+      margin-top: 12px; border: 1px solid #E4DFD7; background: #FFF;
+      border-radius: 999px; padding: 8px 18px;
+      font-size: 13px; font-weight: 700; cursor: pointer;
+    }
   </style>
 </head>
 <body>
-  <iframe id="appFrame" allow="clipboard-write"></iframe>
+  <iframe id="appFrame" allow="clipboard-write; web-share"></iframe>
+
+  <div id="authSheet" class="auth-sheet" onclick="if(event.target===this) closeAuth()">
+    <div class="auth-card">
+      <h3 class="auth-title">Google se login karein</h3>
+      <p class="auth-sub">Naam, email aur DP apne-aap save ho jayenge</p>
+      <div id="gisBtnWrap"></div>
+      <div id="authErr" class="auth-err"></div>
+      <button class="auth-close" onclick="closeAuth()">Band karein</button>
+    </div>
+  </div>
+
   <script>
     const EXEC_URL = 'https://script.google.com/macros/s/AKfycbz4jFG4pnYT3PlhFbGo50Du9p5CaFqUCyMAAJawDuvarLnNvbpQ8oiV13rgMWuZIQeZ/exec';
     const USER_KEY = 'vivah27_google_user';
     const frame = document.getElementById('appFrame');
     let gisClientId = '';
+    let gisInited = false;
 
     function routeFromLocation() {
       return location.pathname.replace(/^\/+|\/+$/g, '');
@@ -35,39 +70,87 @@
       return JSON.parse(json);
     }
 
+    function postToFrame(payload) {
+      if (frame.contentWindow) frame.contentWindow.postMessage(payload, '*');
+    }
+
     function sendUserToFrame() {
       try {
         const saved = JSON.parse(localStorage.getItem(USER_KEY) || 'null');
-        if (saved && frame.contentWindow) {
-          frame.contentWindow.postMessage({ type: 'VIVAH_USER', user: saved }, '*');
-        }
+        if (saved) postToFrame({ type: 'VIVAH_USER', user: saved });
       } catch (e) {}
     }
 
-    function triggerGoogleLogin() {
-      if (!gisClientId || !window.google || !google.accounts || !google.accounts.id) return;
-      google.accounts.id.initialize({
-        client_id: gisClientId,
-        callback: res => {
-          const p = decodeJwt(res.credential);
-          const user = {
-            name: p.name || 'Member',
-            email: p.email || '',
-            picture: p.picture || '',
-            sub: p.sub || ''
-          };
-          localStorage.setItem(USER_KEY, JSON.stringify(user));
-          sendUserToFrame();
-        }
+    function closeAuth() {
+      document.getElementById('authSheet').classList.remove('open');
+    }
+
+    function openGoogleLogin() {
+      const sheet = document.getElementById('authSheet');
+      const err = document.getElementById('authErr');
+      const wrap = document.getElementById('gisBtnWrap');
+      err.textContent = '';
+      sheet.classList.add('open');
+
+      if (!gisClientId) {
+        err.textContent = 'Config sheet mein GOOGLE_CLIENT_ID missing hai.';
+        return;
+      }
+      if (!window.google || !google.accounts || !google.accounts.id) {
+        err.textContent = 'Google login load ho raha hai, 2 second baad try karein.';
+        return;
+      }
+      if (!gisInited) {
+        google.accounts.id.initialize({
+          client_id: gisClientId,
+          callback: res => {
+            const p = decodeJwt(res.credential);
+            const user = {
+              name: p.name || 'Member',
+              email: p.email || '',
+              picture: p.picture || '',
+              sub: p.sub || ''
+            };
+            localStorage.setItem(USER_KEY, JSON.stringify(user));
+            sendUserToFrame();
+            closeAuth();
+          }
+        });
+        gisInited = true;
+      }
+      wrap.innerHTML = '';
+      google.accounts.id.renderButton(wrap, {
+        theme: 'outline',
+        size: 'large',
+        shape: 'pill',
+        text: 'continue_with',
+        width: 260
       });
-      google.accounts.id.prompt();
+    }
+
+    async function handleShare(route, title) {
+      const url = location.origin + (route || '/');
+      const text = (title || 'Vivah 2027') + ' — ' + url;
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: title || 'Vivah 2027', url });
+          return;
+        } catch (e) {}
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        try { await navigator.clipboard.writeText(url); } catch (e) {}
+      }
+      window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
     }
 
     frame.src = EXEC_URL + '?route=' + encodeURIComponent(routeFromLocation());
-    frame.addEventListener('load', sendUserToFrame);
+    frame.addEventListener('load', () => {
+      sendUserToFrame();
+      setTimeout(sendUserToFrame, 800);
+    });
 
     window.addEventListener('message', ev => {
-      if (!ev.data) return;
+      if (!ev.data || typeof ev.data !== 'object') return;
       if (ev.data.type === 'VIVAH_NAV') {
         const next = ev.data.route || '/';
         if (location.pathname !== next) history.pushState(null, '', next);
@@ -75,16 +158,16 @@
         gisClientId = ev.data.googleClientId || '';
         sendUserToFrame();
       } else if (ev.data.type === 'VIVAH_LOGIN') {
-        triggerGoogleLogin();
+        openGoogleLogin();
       } else if (ev.data.type === 'VIVAH_LOGOUT') {
         localStorage.removeItem(USER_KEY);
+      } else if (ev.data.type === 'VIVAH_SHARE') {
+        handleShare(ev.data.route, ev.data.title);
       }
     });
 
     window.addEventListener('popstate', () => {
-      if (frame.contentWindow) {
-        frame.contentWindow.postMessage({ type: 'VIVAH_ROUTE', route: routeFromLocation() }, '*');
-      }
+      postToFrame({ type: 'VIVAH_ROUTE', route: routeFromLocation() });
     });
   </script>
 </body>
