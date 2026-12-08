@@ -24,21 +24,6 @@ function renderTypingLine() {
   else el.innerText = `${names.length} log type kar rahe hain...`;
 }
 
-function updateOnlineUi() {
-  const badge = document.getElementById('onlineBadge');
-  const box = document.getElementById('pmOnline');
-  const count = APP.onlineNames.length;
-  if (APP.authState === 'ready' && count > 0) {
-    badge.innerText = String(count);
-    badge.classList.remove('hidden');
-    box.innerText = `Online (${count}): ${APP.onlineNames.join(', ')}`;
-    box.classList.remove('hidden');
-  } else {
-    badge.classList.add('hidden');
-    box.classList.add('hidden');
-  }
-}
-
 function updateProfileUi() {
   const img = document.getElementById('profileImg');
   const init = document.getElementById('profileInitial');
@@ -56,12 +41,32 @@ function updateProfileUi() {
     init.innerText = loggedIn ? (firstName(APP.profile.name)[0] || 'M').toUpperCase() : 'V';
   }
   document.getElementById('pmName').innerText = loggedIn ? APP.profile.name : 'Vivah 2027';
-  document.getElementById('pmEmail').innerText = loggedIn
-    ? `${APP.profile.email} · ${APP.profile.status}`
-    : 'लॉगिन ज़रूरी है';
+  document.getElementById('pmEmail').innerText = loggedIn ? APP.profile.email : 'लॉगिन ज़रूरी है';
   updateOnlineUi();
 }
 
+function updateOnlineUi() {
+  const badge = document.getElementById('onlineBadge');
+  const box = document.getElementById('pmOnline');
+  const list = APP.onlineNames || [];
+  if (APP.authState === 'ready' && list.length > 0) {
+    badge.innerText = String(list.length);
+    badge.classList.remove('hidden');
+    const items = list.map(u => {
+      const name = typeof u === 'string' ? u : u.name;
+      const dp = typeof u === 'string' ? '' : (u.dp || '');
+      const av = dp
+        ? `<img class="online-av" src="${esc(dp)}" alt="" />`
+        : `<span class="online-av">${esc((name[0] || 'M').toUpperCase())}</span>`;
+      return `<div class="online-row">${av}<span class="online-name">${esc(name)}</span><span class="live-dot"></span></div>`;
+    }).join('');
+    box.innerHTML = `<div style="margin-bottom:4px;">Online (${list.length})</div>${items}`;
+    box.classList.remove('hidden');
+  } else {
+    badge.classList.add('hidden');
+    box.classList.add('hidden');
+  }
+}
 function showToast(msg) {
   let el = document.getElementById('syncToast');
   if (!el) {
@@ -666,3 +671,18 @@ window.addEventListener('popstate', () => {
 });
 setInterval(renderTypingLine, 1200);
 initApp();
+
+function syncVisualViewport() {
+  if (!window.visualViewport) return;
+  document.documentElement.style.setProperty('--vvh', window.visualViewport.height + 'px');
+  window.scrollTo(0, 0);
+  if (APP.subTab === 'chat') {
+    const box = document.getElementById('chatScroll');
+    if (box) box.scrollTop = box.scrollHeight;
+  }
+}
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', syncVisualViewport);
+  window.visualViewport.addEventListener('scroll', () => window.scrollTo(0, 0));
+  syncVisualViewport();
+}
