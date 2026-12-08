@@ -314,10 +314,23 @@ function syncBottomNav(show) {
   const due7 = next7DaysPakkaCount();
   nav.classList.remove('hidden');
   nav.innerHTML = `
-    <button class="bnav-btn ${APP.homeTab === 'projects' ? 'active' : ''}" onclick="switchHomeTab('projects')">Projects</button>
+    <button class="bnav-btn ${APP.homeTab === 'projects' ? 'active' : ''}" onclick="switchHomeTab('projects')">
+      <span class="bnav-ic">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+        </svg>
+      </span>
+      <span>Projects</span>
+    </button>
     <button class="bnav-btn ${APP.homeTab === 'kaam' ? 'active' : ''}" onclick="switchHomeTab('kaam')">
+      <span class="bnav-ic">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="9 11 12 14 22 4"></polyline>
+          <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+        </svg>
+        ${due7 > 0 ? `<span class="due-badge">${due7}</span>` : ''}
+      </span>
       <span>Kaam</span>
-      ${due7 > 0 ? `<span class="due-badge">${due7}</span>` : ''}
     </button>
   `;
 }
@@ -617,19 +630,17 @@ function renderTasksHtml(pid) {
     const likes = Array.isArray(t.tick_by) ? t.tick_by : [];
     const liked = likes.includes(myUid());
     const pct = Math.min(100, Math.round((likes.length / totalMem) * 100));
-    const dateLabel = formatDateIN(t.tarikh);
+    const dateShort = formatShortDate(t.tarikh);
+    const metaLine = (dateShort || t.note) ? `
+      <div class="task-meta-line">
+        ${dateShort ? `<span class="task-meta-date-short">${esc(dateShort)}</span>` : ''}
+        ${dateShort && t.note ? '<span>·</span>' : ''}
+        ${t.note ? `<span class="task-meta-note-inline">${esc(t.note)}</span>` : ''}
+      </div>` : '';
 
-    return `
-      <div class="task-row ${st === 'Pakka' ? 'pakka' : ''} ${st === 'Ho gaya' ? 'stage-done' : ''} ${APP.focusTaskId === t.task_id ? 'focused' : ''}">
-        <div class="task-main" onclick="focusTask('${t.task_id}'); openEditTaskModal('${t.task_id}')">
-          <span class="stage-pill ${stageClass(st)}">${esc(st)}</span>
-          <div class="task-body-col">
-            <div class="task-title">${esc(t.kaam)}</div>
-            ${dateLabel ? `<div class="task-meta-date">${esc(dateLabel)}</div>` : ''}
-            ${t.note ? `<div class="task-meta-note">${esc(t.note)}</div>` : ''}
-          </div>
-          ${ownerAvatarHtml(t.owner_id, t.owner_name)}
-        </div>
+    const rightSlot = st === 'Pakka'
+      ? taskCountdownHtml(t.tarikh)
+      : (st === 'Ho gaya' ? `<span class="task-cd muted">हो गया</span>` : `
         <div class="like-wrap">
           <button class="thumb-btn ${liked ? 'liked' : ''}" onclick="toggleTaskLike('${t.task_id}')" aria-label="Like">
             <span>👍</span>
@@ -638,7 +649,19 @@ function renderTasksHtml(pid) {
           <button class="like-ring" style="--pct:${pct}%" onclick="showLikersModal('${t.task_id}')" title="किसने पसंद किया">
             <span class="like-ring-in">${likes.length}/${totalMem}</span>
           </button>
+        </div>`);
+
+    return `
+      <div class="task-row ${st === 'Pakka' ? 'pakka' : ''} ${st === 'Ho gaya' ? 'stage-done' : ''} ${APP.focusTaskId === t.task_id ? 'focused' : ''}">
+        <div class="task-main" onclick="focusTask('${t.task_id}'); openEditTaskModal('${t.task_id}')">
+          <span class="stage-pill ${stageClass(st)}">${esc(st)}</span>
+          <div class="task-body-col">
+            <div class="task-title">${esc(t.kaam)}</div>
+            ${metaLine}
+          </div>
+          ${ownerAvatarHtml(t.owner_id, t.owner_name)}
         </div>
+        ${rightSlot}
       </div>
     `;
   }).join('');
@@ -701,14 +724,20 @@ function openNoteReader(noteId) {
   const stamp = [formatDateIN(note.updated_at), timeLabelFromIso(note.updated_at)].filter(Boolean).join(' · ');
 
   openModal(`
-    <h3 class="modal-title">${note.pinned ? '📌 ' : ''}${esc(note.title)}</h3>
-    <div class="task-sub">Last updated · ${esc(who)}${stamp ? ' · ' + esc(stamp) : ''}</div>
-    <div class="note-full-body">${esc(note.body || '—')}</div>
-    <div class="modal-actions" style="justify-content:space-between;">
-      <button class="btn-ghost" onclick="togglePinNote('${note.note_id}')">${note.pinned ? 'Unpin' : 'Pin'}</button>
-      <div style="display:flex; gap:8px;">
-        <button class="btn-ghost" onclick="closeModal()">Band</button>
-        <button class="btn-primary" onclick="openNoteEditor('${note.note_id}')">बदलें</button>
+    <div class="note-dlg">
+      <div class="note-dlg-head">
+        <h3 class="modal-title" style="margin-bottom:4px;">${note.pinned ? '📌 ' : ''}${esc(note.title)}</h3>
+        <div class="task-sub">Last updated · ${esc(who)}${stamp ? ' · ' + esc(stamp) : ''}</div>
+      </div>
+      <div class="note-dlg-scroll">
+        <div class="note-full-body" style="margin:0;">${esc(note.body || '—')}</div>
+      </div>
+      <div class="modal-actions" style="justify-content:space-between; flex-shrink:0;">
+        <button class="btn-ghost" onclick="togglePinNote('${note.note_id}')">${note.pinned ? 'Unpin' : 'Pin'}</button>
+        <div style="display:flex; gap:8px;">
+          <button class="btn-ghost" onclick="closeModal()">Band</button>
+          <button class="btn-primary" onclick="openNoteEditor('${note.note_id}')">बदलें</button>
+        </div>
       </div>
     </div>
   `);
@@ -805,7 +834,7 @@ async function saveNoteItem(noteId) {
     saveCache();
     renderProjectView();
     const { error } = await sb.from('notes').update(payload).eq('note_id', noteId);
-    if (error) showToast('Note save nahi hua');
+    if (error) showToast('Note fail: ' + (error.message || 'error'));
     return;
   }
 
@@ -1027,7 +1056,7 @@ async function saveEditedTask(taskId) {
   const { error } = await sb.from('tasks')
     .update({ kaam, stage, pakka, tarikh, owner_id, owner_name, note, budget, paid, paid_by })
     .eq('task_id', taskId);
-  if (error) showToast('Update save nahi hua');
+  if (error) showToast('Update fail: ' + (error.message || 'error'));
 }
 
 function confirmDeleteTask(taskId) {
@@ -1227,6 +1256,25 @@ async function saveNewProject() {
   APP.projects.push(row);
   saveCache();
   openProject(project_id, 'task');
+}
+
+const MON_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function formatShortDate(val) {
+  const m = String(val || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return formatDateIN(val);
+  const mon = MON_SHORT[Number(m[2]) - 1] || m[2];
+  return `${Number(m[3])} ${mon}`;
+}
+
+function taskCountdownHtml(tarikh) {
+  const d = String(tarikh || '').slice(0, 10);
+  if (!d) return `<span class="task-cd muted">तारीख़ नहीं</span>`;
+  const today = todayIsoIN();
+  const diff = Math.round((new Date(d + 'T00:00:00Z') - new Date(today + 'T00:00:00Z')) / 86400000);
+  if (diff === 0) return `<span class="task-cd over">आज</span>`;
+  if (diff > 0) return `<span class="task-cd">${diff} दिन बाकी</span>`;
+  return `<span class="task-cd over">${Math.abs(diff)} दिन निकले</span>`;
 }
 
 function openAddTaskModal(prefillTitle, isEncoded) {
