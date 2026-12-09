@@ -1,7 +1,7 @@
 const ACTIVITY_STATE = {
-  open: false,
+  open: location.pathname.replace(/^\/+|\/+$/g, '') === 'activity',
   loading: false,
-  filterMode: 'all', // 'all' | 'user' | 'project'
+  filterMode: 'all', // 'all' | 'user' | 'project' | 'date'
   filterVal: '',
   logs: []
 };
@@ -25,8 +25,8 @@ async function logActivity({ projectId = null, projectName = '', actionType = ''
 }
 
 function ensureActivityMenuItem() {
-  const syncBtn = document.getElementById('pmSyncBtn');
-  if (!syncBtn) return null;
+  const logoutBtn = document.getElementById('pmLogoutBtn');
+  if (!logoutBtn) return null;
   let btn = document.getElementById('pmActivityBtn');
   if (!btn) {
     btn = document.createElement('button');
@@ -36,18 +36,24 @@ function ensureActivityMenuItem() {
     btn.onclick = ev => {
       ev.stopPropagation();
       closeProfileMenu();
-      openActivityLog();
+      openActivityLog(true);
     };
-    syncBtn.insertAdjacentElement('beforebegin', btn);
+    logoutBtn.insertAdjacentElement('beforebegin', btn);
   }
   return btn;
 }
 
-async function openActivityLog() {
+async function openActivityLog(pushUrl = true) {
   if (APP.authState !== 'ready') return;
-  if (typeof ADMIN_STATE !== 'undefined') ADMIN_STATE.open = false;
+  if (typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open) {
+    if (typeof stopAdminPreviewAudio === 'function') stopAdminPreviewAudio();
+    ADMIN_STATE.open = false;
+  }
   if (typeof AI_STATE !== 'undefined') AI_STATE.open = false;
   ACTIVITY_STATE.open = true;
+  if (pushUrl && location.pathname !== '/activity') {
+    history.pushState({ activity: true }, '', '/activity');
+  }
   ACTIVITY_STATE.loading = true;
   renderAll();
   await loadActivityLogs();
@@ -55,8 +61,11 @@ async function openActivityLog() {
   if (ACTIVITY_STATE.open) renderAll();
 }
 
-function closeActivityLog() {
+function closeActivityLog(pushUrl = true) {
   ACTIVITY_STATE.open = false;
+  if (pushUrl && location.pathname === '/activity') {
+    history.pushState({ vivahGuard: true }, '', '/' + (APP.homeTab || 'home'));
+  }
   renderAll();
 }
 
@@ -65,12 +74,17 @@ async function loadActivityLogs() {
     .from('activity_logs')
     .select('*')
     .order('created_at', { ascending: false })
-    .limit(150);
+    .limit(200);
 
   if (ACTIVITY_STATE.filterMode === 'user' && ACTIVITY_STATE.filterVal) {
     q = q.eq('user_id', ACTIVITY_STATE.filterVal);
   } else if (ACTIVITY_STATE.filterMode === 'project' && ACTIVITY_STATE.filterVal) {
     q = q.eq('project_id', ACTIVITY_STATE.filterVal);
+  } else if (ACTIVITY_STATE.filterMode === 'date' && ACTIVITY_STATE.filterVal) {
+    const day = ACTIVITY_STATE.filterVal; // YYYY-MM-DD in IST (+05:30)
+    q = q
+      .gte('created_at', `${day}T00:00:00+05:30`)
+      .lte('created_at', `${day}T23:59:59+05:30`);
   }
 
   const { data } = await q;
@@ -78,13 +92,8 @@ async function loadActivityLogs() {
 }
 
 async function setActivityUserFilter(uid) {
-  if (uid) {
-    ACTIVITY_STATE.filterMode = 'user';
-    ACTIVITY_STATE.filterVal = uid;
-  } else {
-    ACTIVITY_STATE.filterMode = 'all';
-    ACTIVITY_STATE.filterVal = '';
-  }
+  ACTIVITY_STATE.filterMode = uid ? 'user' : 'all';
+  ACTIVITY_STATE.filterVal = uid || '';
   ACTIVITY_STATE.loading = true;
   renderAll();
   await loadActivityLogs();
@@ -93,13 +102,18 @@ async function setActivityUserFilter(uid) {
 }
 
 async function setActivityProjectFilter(pid) {
-  if (pid) {
-    ACTIVITY_STATE.filterMode = 'project';
-    ACTIVITY_STATE.filterVal = pid;
-  } else {
-    ACTIVITY_STATE.filterMode = 'all';
-    ACTIVITY_STATE.filterVal = '';
-  }
+  ACTIVITY_STATE.filterMode = pid ? 'project' : 'all';
+  ACTIVITY_STATE.filterVal = pid || '';
+  ACTIVITY_STATE.loading = true;
+  renderAll();
+  await loadActivityLogs();
+  ACTIVITY_STATE.loading = false;
+  if (ACTIVITY_STATE.open) renderAll();
+}
+
+async function setActivityDateFilter(day) {
+  ACTIVITY_STATE.filterMode = day ? 'date' : 'all';
+  ACTIVITY_STATE.filterVal = day || '';
   ACTIVITY_STATE.loading = true;
   renderAll();
   await loadActivityLogs();
@@ -128,6 +142,7 @@ function renderActivityLogView() {
   const pool = (APP.allUsers && APP.allUsers.length) ? APP.allUsers : (APP.members || []);
   const selectedUser = ACTIVITY_STATE.filterMode === 'user' ? ACTIVITY_STATE.filterVal : '';
   const selectedPrj = ACTIVITY_STATE.filterMode === 'project' ? ACTIVITY_STATE.filterVal : '';
+  const selectedDate = ACTIVITY_STATE.filterMode === 'date' ? ACTIVITY_STATE.filterVal : '';
 
   const userOpts = pool.map(u =>
     `<option value="${esc(u.id)}" ${u.id === selectedUser ? 'selected' : ''}>${esc(u.name || u.email || u.id)}</option>`
@@ -151,15 +166,17 @@ function renderActivityLogView() {
   return `
     <div class="ws-body">
       <div class="adm-wrap">
-        <div class="act-filters">
-          <select class="adm-sel" style="flex:1; height:36px;" onchange="setActivityUserFilter(this.value)">
+        <div class="act-filters" style="flex-wrap:wrap;">
+          <select class="adm-sel" style="flex:1; min-width:110px; height:36px;" onchange="setActivityUserFilter(this.value)">
             <option value="">सभी मेंबर</option>
             ${userOpts}
           </select>
-          <select class="adm-sel" style="flex:1; height:36px;" onchange="setActivityProjectFilter(this.value)">
+          <select class="adm-sel" style="flex:1; min-width:110px; height:36px;" onchange="setActivityProjectFilter(this.value)">
             <option value="">सभी प्रोजेक्ट</option>
             ${prjOpts}
           </select>
+          <input type="date" class="adm-sel" style="height:36px;" value="${esc(selectedDate)}"
+            aria-label="तारीख़ चुनें" onchange="setActivityDateFilter(this.value)" />
         </div>
         ${ACTIVITY_STATE.loading
           ? '<div class="empty-state">लोड हो रहा है...</div>'
