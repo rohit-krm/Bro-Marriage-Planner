@@ -5,7 +5,9 @@ const ADMIN_STATE = {
   promptText: '',
   promptLoaded: false,
   inviteData: null,
-  inviteLoaded: false
+  inviteLoaded: false,
+  analyticsData: null,
+  analyticsLoaded: false
 };
 
 function isAdminUser() {
@@ -49,13 +51,14 @@ window.addEventListener('pagehide', stopAdminPreviewAudio);
 
 async function openAdminPortal(pushUrl = true) {
   if (APP.authState !== 'ready' || !isAdminUser()) return;
+  if (typeof ACTIVITY_STATE !== 'undefined') ACTIVITY_STATE.open = false;
   if (typeof AI_STATE !== 'undefined') AI_STATE.open = false;
   ADMIN_STATE.open = true;
   if (pushUrl && location.pathname !== '/admin') {
     history.pushState({ admin: true }, '', '/admin');
   }
   renderAll();
-  await Promise.all([loadAdminUsers(), loadAdminPrompt(), loadAdminInvite()]);
+  await Promise.all([loadAdminUsers(), loadAdminPrompt(), loadAdminInvite(), loadAdminAnalytics()]);
   if (ADMIN_STATE.open) renderAll();
 }
 
@@ -70,7 +73,7 @@ function closeAdminPortal(pushUrl = true) {
 
 function switchAdminTab(tab) {
   stopAdminPreviewAudio();
-  ADMIN_STATE.tab = ['projects', 'tasks', 'hisaab', 'users', 'invite', 'prompt'].includes(tab) ? tab : 'projects';
+  ADMIN_STATE.tab = ['projects', 'tasks', 'hisaab', 'users', 'invite', 'analytics', 'prompt'].includes(tab) ? tab : 'projects';
   ADMIN_STATE.query = '';
   renderAll();
   if (ADMIN_STATE.tab === 'users') loadAdminUsers().then(() => { if (ADMIN_STATE.open) renderAll(); });
@@ -79,6 +82,9 @@ function switchAdminTab(tab) {
   }
   if (ADMIN_STATE.tab === 'invite' && !ADMIN_STATE.inviteLoaded) {
     loadAdminInvite().then(() => { if (ADMIN_STATE.open) renderAll(); });
+  }
+  if (ADMIN_STATE.tab === 'analytics') {
+    loadAdminAnalytics().then(() => { if (ADMIN_STATE.open) renderAll(); });
   }
 }
 
@@ -140,6 +146,90 @@ async function loadAdminInvite() {
   ADMIN_STATE.inviteLoaded = true;
 }
 
+async function loadAdminAnalytics() {
+  const { data } = await sb
+    .from('invite_views')
+    .select('viewed_at, device_type')
+    .order('viewed_at', { ascending: false })
+    .limit(5000);
+  ADMIN_STATE.analyticsData = Array.isArray(data) ? data : [];
+  ADMIN_STATE.analyticsLoaded = true;
+}
+
+function renderAdminAnalyticsView() {
+  if (!ADMIN_STATE.analyticsLoaded) {
+    return '<div class="empty-state">एनालिटिक्स लोड हो रहा है...</div>';
+  }
+  const list = ADMIN_STATE.analyticsData || [];
+  const fmtDay = d => new Intl.DateTimeFormat('en-CA', { timeZone: IST }).format(d);
+  const now = new Date();
+  const todayStr = fmtDay(now);
+  const monthPrefix = todayStr.slice(0, 7);
+
+  let todayCount = 0;
+  let monthCount = 0;
+  let mobileCount = 0;
+  const dayCounts = {};
+
+  list.forEach(v => {
+    const dt = new Date(v.viewed_at);
+    const k = fmtDay(dt);
+    dayCounts[k] = (dayCounts[k] || 0) + 1;
+    if (k === todayStr) todayCount++;
+    if (k.startsWith(monthPrefix)) monthCount++;
+    if (String(v.device_type || '').toLowerCase() === 'mobile') mobileCount++;
+  });
+
+  const bars = [];
+  let maxVal = 1;
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(now.getTime() - i * 86400000);
+    const key = fmtDay(d);
+    const label = new Intl.DateTimeFormat('en-IN', { timeZone: IST, day: '2-digit', month: 'short' }).format(d);
+    const cnt = dayCounts[key] || 0;
+    if (cnt > maxVal) maxVal = cnt;
+    bars.push({ label, cnt });
+  }
+
+  const barsHtml = bars.map(b => {
+    const pct = Math.max(6, Math.round((b.cnt / maxVal) * 100));
+    return `
+      <div class="an-col">
+        <span class="an-val">${b.cnt}</span>
+        <div class="an-bar-wrap">
+          <div class="an-bar" style="height:${pct}%"></div>
+        </div>
+        <span class="an-lbl">${esc(b.label)}</span>
+      </div>
+    `;
+  }).join('');
+
+  return `
+    <div class="home-stats" style="margin-bottom:12px;">
+      <div class="stat-card">
+        <span class="stat-lbl">आज के व्यूज़</span>
+        <span class="stat-num">${todayCount}</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-lbl">इस महीने</span>
+        <span class="stat-num">${monthCount}</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-lbl">कुल (Lifetime)</span>
+        <span class="stat-num">${list.length}</span>
+      </div>
+    </div>
+
+    <div class="task-page-card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <div class="modal-title" style="margin:0;">पिछले 7 दिन के व्यूज़ (/invite)</div>
+        <span class="adm-meta">📱 ${mobileCount} · 💻 ${Math.max(0, list.length - mobileCount)}</span>
+      </div>
+      <div class="an-chart">${barsHtml}</div>
+    </div>
+  `;
+}
+
 function admRowHtml(kind, id, title, rightMeta) {
   return `
     <div class="adm-row" onclick="openAdminItemMenu('${kind}', '${esc(id)}')">
@@ -175,8 +265,7 @@ function checkAdminUserDirty(uid) {
   const origSt = stEl.dataset.orig || 'Member';
   const origCr = Number(crEl.dataset.orig ?? 10);
   const curCr = Math.max(0, Number(crEl.value === '' ? origCr : crEl.value));
-  const changed = stEl.value !== origSt || curCr !== origCr;
-  btn.disabled = !changed;
+  btn.disabled = stEl.value === origSt && curCr === origCr;
 }
 
 function renderAdminUsersList(matchAll) {
@@ -446,6 +535,10 @@ function renderAdminTabBody() {
     return renderAdminInviteEditor();
   }
 
+  if (ADMIN_STATE.tab === 'analytics') {
+    return renderAdminAnalyticsView();
+  }
+
   return `
     <div class="task-page-card">
       <label class="modal-lbl">AI Saathi प्रॉम्प्ट</label>
@@ -459,7 +552,7 @@ function renderAdminTabBody() {
 }
 
 function renderAdminPortalView() {
-  const showSearch = !['prompt', 'invite'].includes(ADMIN_STATE.tab);
+  const showSearch = !['prompt', 'invite', 'analytics'].includes(ADMIN_STATE.tab);
   return `
     <div class="sub-bar">
       <div class="sub-inner" style="overflow-x:auto;">
@@ -469,6 +562,7 @@ function renderAdminPortalView() {
           <button class="tab-pill ${ADMIN_STATE.tab === 'hisaab' ? 'active' : ''}" onclick="switchAdminTab('hisaab')">Hisaab</button>
           <button class="tab-pill ${ADMIN_STATE.tab === 'users' ? 'active' : ''}" onclick="switchAdminTab('users')">Users</button>
           <button class="tab-pill ${ADMIN_STATE.tab === 'invite' ? 'active' : ''}" onclick="switchAdminTab('invite')">Invite</button>
+          <button class="tab-pill ${ADMIN_STATE.tab === 'analytics' ? 'active' : ''}" onclick="switchAdminTab('analytics')">Analytics</button>
           <button class="tab-pill ${ADMIN_STATE.tab === 'prompt' ? 'active' : ''}" onclick="switchAdminTab('prompt')">Prompt</button>
         </div>
       </div>
@@ -724,91 +818,4 @@ async function saveAdminPrompt() {
   ADMIN_STATE.promptText = value;
   ADMIN_STATE.promptLoaded = true;
   showToast('Saved');
-}
-// ADMIN_STATE में जोड़ें:
-// analyticsData: null, analyticsLoaded: false
-
-async function loadAdminAnalytics() {
-  const { data } = await sb
-    .from('invite_views')
-    .select('viewed_at, device_type')
-    .order('viewed_at', { ascending: false })
-    .limit(5000);
-  ADMIN_STATE.analyticsData = Array.isArray(data) ? data : [];
-  ADMIN_STATE.analyticsLoaded = true;
-}
-
-function renderAdminAnalyticsView() {
-  if (!ADMIN_STATE.analyticsLoaded) {
-    return '<div class="empty-state">एनालिटिक्स लोड हो रहा है...</div>';
-  }
-  const list = ADMIN_STATE.analyticsData || [];
-  const fmtDay = d => new Intl.DateTimeFormat('en-CA', { timeZone: IST }).format(d);
-  const now = new Date();
-  const todayStr = fmtDay(now);
-  const monthPrefix = todayStr.slice(0, 7); // YYYY-MM
-
-  let todayCount = 0;
-  let monthCount = 0;
-  let mobileCount = 0;
-  const dayCounts = {};
-
-  list.forEach(v => {
-    const dt = new Date(v.viewed_at);
-    const k = fmtDay(dt);
-    dayCounts[k] = (dayCounts[k] || 0) + 1;
-    if (k === todayStr) todayCount++;
-    if (k.startsWith(monthPrefix)) monthCount++;
-    if (String(v.device_type || '').toLowerCase() === 'mobile') mobileCount++;
-  });
-
-  // Last 7 days bar chart data
-  const bars = [];
-  let maxVal = 1;
-  for (let i = 6; i >= 0; i--) {
-    const d = new Date(now.getTime() - i * 86400000);
-    const key = fmtDay(d);
-    const label = new Intl.DateTimeFormat('en-IN', { timeZone: IST, day: '2-digit', month: 'short' }).format(d);
-    const cnt = dayCounts[key] || 0;
-    if (cnt > maxVal) maxVal = cnt;
-    bars.push({ label, cnt });
-  }
-
-  const barsHtml = bars.map(b => {
-    const pct = Math.max(6, Math.round((b.cnt / maxVal) * 100));
-    return `
-      <div class="an-col">
-        <span class="an-val">${b.cnt}</span>
-        <div class="an-bar-wrap">
-          <div class="an-bar" style="height:${pct}%"></div>
-        </div>
-        <span class="an-lbl">${esc(b.label)}</span>
-      </div>
-    `;
-  }).join('');
-
-  return `
-    <div class="home-stats" style="margin-bottom:12px;">
-      <div class="stat-card">
-        <span class="stat-lbl">आज के व्यूज़</span>
-        <span class="stat-num">${todayCount}</span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-lbl">इस महीने</span>
-        <span class="stat-num">${monthCount}</span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-lbl">कुल (Lifetime)</span>
-        <span class="stat-num">${list.length}</span>
-      </div>
-    </div>
-
-    <div class="task-page-card">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-        <div class="modal-title" style="margin:0;">पिछले 7 दिन के व्यूज़</div>
-        <span class="adm-meta">📱 ${mobileCount} · 💻 ${Math.max(0, list.length - mobileCount)}</span>
-      </div>
-      <div class="an-chart">${barsHtml}</div>
-    </div>
-  `;
 }
