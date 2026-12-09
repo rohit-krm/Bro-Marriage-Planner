@@ -1,7 +1,4 @@
 const ADMIN_STATE = {
-  analyticsRange: '7d', // 'today' | '7d' | '30d' | 'all' | 'custom'
-  analyticsFrom: '',
-  analyticsTo: '',
   open: false,
   tab: 'projects',
   query: '',
@@ -10,7 +7,12 @@ const ADMIN_STATE = {
   inviteData: null,
   inviteLoaded: false,
   analyticsData: null,
-  analyticsLoaded: false
+  analyticsLoaded: false,
+  analyticsRange: '7d',
+  analyticsFrom: '',
+  analyticsTo: '',
+  liveCheckActive: false,
+  liveChecking: false
 };
 
 function isAdminUser() {
@@ -54,6 +56,7 @@ window.addEventListener('pagehide', stopAdminPreviewAudio);
 
 async function openAdminPortal(pushUrl = true) {
   if (APP.authState !== 'ready' || !isAdminUser()) return;
+  try { localStorage.setItem('vivah27_is_admin', '1'); } catch (e) {}
   if (typeof ACTIVITY_STATE !== 'undefined') ACTIVITY_STATE.open = false;
   if (typeof AI_STATE !== 'undefined') AI_STATE.open = false;
   ADMIN_STATE.open = true;
@@ -159,6 +162,25 @@ async function loadAdminAnalytics() {
   ADMIN_STATE.analyticsLoaded = true;
 }
 
+async function checkLiveViewersNow() {
+  ADMIN_STATE.liveCheckActive = true;
+  ADMIN_STATE.liveChecking = true;
+  const mount = document.getElementById('admListMount');
+  if (mount) mount.innerHTML = renderAdminAnalyticsView();
+
+  await loadAdminAnalytics();
+  ADMIN_STATE.liveChecking = false;
+  const mountAfter = document.getElementById('admListMount');
+  if (mountAfter) mountAfter.innerHTML = renderAdminAnalyticsView();
+}
+
+function closeLiveViewersCheck() {
+  ADMIN_STATE.liveCheckActive = false;
+  ADMIN_STATE.liveChecking = false;
+  const mount = document.getElementById('admListMount');
+  if (mount) mount.innerHTML = renderAdminAnalyticsView();
+}
+
 function setAnalyticsRange(range) {
   ADMIN_STATE.analyticsRange = range;
   const mount = document.getElementById('admListMount');
@@ -220,8 +242,8 @@ function renderAdminAnalyticsView() {
   const now = new Date();
   const todayStr = fmtDay(now);
 
-  // Live viewers active in the last 90 seconds
-  const liveCutoff = Date.now() - 90 * 1000;
+  // Live viewers active in the last 45 seconds (calculated on-demand)
+  const liveCutoff = Date.now() - 45 * 1000;
   const liveVids = new Set();
   let liveAnon = 0;
   allList.forEach(v => {
@@ -234,7 +256,7 @@ function renderAdminAnalyticsView() {
   });
   const liveNow = liveVids.size + liveAnon;
 
-  // Compute active date window [startStr, endStr]
+  // Date filter window [startStr, endStr]
   let startStr = '';
   let endStr = todayStr;
   const rng = ADMIN_STATE.analyticsRange || '7d';
@@ -290,7 +312,6 @@ function renderAdminAnalyticsView() {
   const uniqueViews = uniqueSet.size + anonFallback;
   const repeatViews = Math.max(0, totalViews - uniqueViews);
 
-  // Build daily bars for selected range (up to 14 bars for clean fit)
   const chartDays = rng === 'today' ? 1 : (rng === '30d' ? 14 : 7);
   const bars = [];
   let maxVal = 0;
@@ -318,15 +339,33 @@ function renderAdminAnalyticsView() {
     `;
   }).join('');
 
-  return `
-    <div class="an-live-bar">
-      <div class="an-live-left">
-        <span class="live-dot"></span>
-        <span>अभी लाइव देख रहे हैं: <b>${liveNow}</b></span>
+  const liveBarHtml = !ADMIN_STATE.liveCheckActive
+    ? `
+      <div class="an-live-bar">
+        <div class="an-live-left">
+          <span>लाइव विज़िटर स्टेटस</span>
+        </div>
+        <button type="button" class="adm-save-btn" onclick="checkLiveViewersNow()">● लाइव देखें</button>
       </div>
-      <button type="button" class="adm-act-btn" title="रिफ्रेश करें"
-        onclick="loadAdminAnalytics().then(() => renderAll())">↻</button>
-    </div>
+    `
+    : `
+      <div class="an-live-bar">
+        <div class="an-live-left">
+          <span class="live-dot"></span>
+          <span>अभी लाइव देख रहे हैं: <b>${liveNow}</b></span>
+          ${ADMIN_STATE.liveChecking ? '<span class="mini-spin"></span>' : ''}
+        </div>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <button type="button" class="adm-save-btn" ${ADMIN_STATE.liveChecking ? 'disabled' : ''}
+            onclick="checkLiveViewersNow()">↻ अपडेट</button>
+          <button type="button" class="adm-act-btn" title="बंद करें"
+            onclick="closeLiveViewersCheck()">✕</button>
+        </div>
+      </div>
+    `;
+
+  return `
+    ${liveBarHtml}
 
     <div class="an-filter-bar">
       <button type="button" class="tab-pill ${rng === 'today' ? 'active' : ''}" onclick="setAnalyticsRange('today')">आज</button>
@@ -381,6 +420,7 @@ function renderAdminAnalyticsView() {
     </div>
   `;
 }
+
 function admRowHtml(kind, id, title, rightMeta) {
   return `
     <div class="adm-row" onclick="openAdminItemMenu('${kind}', '${esc(id)}')">
