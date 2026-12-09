@@ -2,80 +2,360 @@
 <html lang="hi">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>विवाह निमंत्रण · 05 मई 2027</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <style>
-    * { box-sizing: border-box; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
       margin: 0;
       min-height: 100dvh;
-      display: grid;
-      place-items: center;
-      padding: 18px;
-      background: #F6F4F0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 16px;
+      background-color: #F6F4F0;
+      background-image: radial-gradient(circle at 50% 0%, rgba(212, 175, 55, 0.14) 0%, transparent 65%);
       color: #18181B;
-      font-family: system-ui, -apple-system, sans-serif;
+      font-family: 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
+      user-select: none;
     }
+
+    /* Flower Canvas */
+    #petalCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 60;
+    }
+
+    /* Golden Center Glow */
+    .center-glow {
+      position: fixed;
+      inset: 0;
+      z-index: 45;
+      background: radial-gradient(circle at center, rgba(255, 223, 128, 0.85) 0%, rgba(218, 165, 32, 0.25) 45%, transparent 75%);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 1.4s ease-out;
+    }
+    .center-glow.active { opacity: 1; }
+
+    /* Royal Velvet Curtains */
+    .curtain-container {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: flex;
+      overflow: hidden;
+      pointer-events: auto;
+    }
+    .curtain-container.opened { pointer-events: none; }
+
+    .toran-header {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 20;
+      height: 44px;
+      pointer-events: none;
+      opacity: 0.95;
+    }
+
+    .curtain-panel {
+      width: 50%;
+      height: 100%;
+      position: relative;
+      background:
+        repeating-linear-gradient(
+          90deg,
+          rgba(0, 0, 0, 0.35) 0px,
+          rgba(255, 255, 255, 0.05) 18px,
+          rgba(0, 0, 0, 0.4) 36px,
+          rgba(130, 20, 49, 0.2) 54px
+        ),
+        linear-gradient(180deg, #4a0618 0%, #750d28 50%, #3d0412 100%);
+      box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.75);
+      transition: transform 2.1s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform;
+    }
+    .curtain-left {
+      transform-origin: left center;
+      border-right: 4px solid #d4af37;
+      box-shadow: 8px 0 30px rgba(0, 0, 0, 0.6);
+    }
+    .curtain-right {
+      transform-origin: right center;
+      border-left: 4px solid #d4af37;
+      box-shadow: -8px 0 30px rgba(0, 0, 0, 0.6);
+    }
+    .curtain-left::after,
+    .curtain-right::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 16px;
+      background-image:
+        radial-gradient(circle, #f7d97e 2px, transparent 2.5px),
+        linear-gradient(180deg, #b8860b, #f3cf65, #b8860b);
+      background-size: 12px 24px, 100% 100%;
+      opacity: 0.9;
+    }
+    .curtain-left::after { right: 0; border-left: 1px solid rgba(255, 230, 150, 0.6); }
+    .curtain-right::after { left: 0; border-right: 1px solid rgba(255, 230, 150, 0.6); }
+
+    .curtain-container.opened .curtain-left { transform: translateX(-102%) skewY(-1deg); }
+    .curtain-container.opened .curtain-right { transform: translateX(102%) skewY(1deg); }
+
+    /* Center Royal Seal Button */
+    .royal-seal-wrapper {
+      position: fixed;
+      inset: 0;
+      z-index: 55;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      text-align: center;
+      pointer-events: none;
+      transition: opacity 0.6s ease, transform 0.6s ease;
+    }
+    .royal-seal-wrapper.hidden-seal {
+      opacity: 0;
+      transform: scale(1.18);
+      pointer-events: none;
+    }
+    .ganesh-text {
+      margin-bottom: 18px;
+      color: rgba(254, 243, 199, 0.95);
+      letter-spacing: 0.12em;
+      font-size: 0.9rem;
+      font-weight: 600;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+    }
+    .royal-seal-btn {
+      pointer-events: auto;
+      width: 148px;
+      height: 148px;
+      border-radius: 50%;
+      border: 2px solid #FEF3C7;
+      color: #4a0618;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      background: radial-gradient(circle at 30% 30%, #fce38a 0%, #d4af37 45%, #996515 100%);
+      box-shadow:
+        0 0 0 6px rgba(212, 175, 55, 0.28),
+        0 0 35px rgba(255, 215, 0, 0.65),
+        inset 0 2px 6px rgba(255, 255, 255, 0.8);
+      animation: pulseSeal 2.2s infinite ease-in-out;
+    }
+    @keyframes pulseSeal {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 0 6px rgba(212, 175, 55, 0.28), 0 0 30px rgba(255, 215, 0, 0.55); }
+      50% { transform: scale(1.05); box-shadow: 0 0 0 12px rgba(212, 175, 55, 0.15), 0 0 48px rgba(255, 215, 0, 0.85); }
+    }
+    .seal-hint {
+      margin-top: 22px;
+      color: rgba(254, 243, 199, 0.88);
+      font-size: 0.78rem;
+      background: rgba(0, 0, 0, 0.35);
+      padding: 6px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(251, 191, 36, 0.25);
+    }
+
+    /* Top Right Utility Pills */
+    .top-controls {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.6s ease;
+    }
+    .top-controls.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .ctrl-btn {
+      border: 1px solid #FDE68A;
+      background: rgba(255, 255, 255, 0.94);
+      color: #821431;
+      border-radius: 999px;
+      height: 36px;
+      padding: 0 12px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+      cursor: pointer;
+    }
+    .ctrl-btn.icon-only { width: 36px; padding: 0; }
+    .ctrl-btn:active { transform: scale(0.95); }
+
+    /* Invitation Card */
     .card {
       width: 100%;
       max-width: 440px;
       background: #FFF;
       border: 1px solid #E4DFD7;
-      border-radius: 22px;
+      border-radius: 24px;
       overflow: hidden;
-      box-shadow: 0 12px 30px rgba(24, 24, 27, 0.08);
+      box-shadow: 0 18px 45px -12px rgba(94, 11, 34, 0.18);
+      opacity: 0;
+      transform: scale(0.93) translateY(16px);
+      transition: opacity 1.1s ease-out 0.35s, transform 1.1s cubic-bezier(0.22, 1, 0.36, 1) 0.35s;
+      z-index: 10;
+    }
+    .card.visible {
+      opacity: 1;
+      transform: scale(1) translateY(0);
     }
     .top {
-      background: linear-gradient(135deg, #680D28 0%, #9E1F3B 55%, #C97A16 100%);
+      background: linear-gradient(125deg, #5e0b22 0%, #83142c 48%, #b35a1f 85%, #c57221 100%);
       color: #FFF;
-      padding: 24px 20px;
+      padding: 26px 20px;
       text-align: center;
     }
-    .tag { font-size: 0.78rem; font-weight: 700; opacity: 0.92; }
-    h1 { margin: 8px 0 4px; font-size: 1.55rem; line-height: 1.25; }
-    .sub { font-size: 0.9rem; opacity: 0.9; margin-bottom: 4px; }
-    .date { font-size: 0.95rem; font-weight: 700; opacity: 0.96; margin-top: 4px; }
-    .body { padding: 18px 20px 22px; }
+    .tag { font-size: 0.82rem; font-weight: 600; color: #FEF3C7; opacity: 0.95; }
+    h1 { margin: 8px 0 4px; font-size: 1.62rem; line-height: 1.28; font-weight: 800; }
+    .sub { font-size: 0.9rem; opacity: 0.92; margin-bottom: 4px; }
+    .date { font-size: 0.98rem; font-weight: 700; color: #FFFBEB; margin-top: 6px; }
+    .body { padding: 18px 22px 24px; }
     .row {
       display: flex;
       justify-content: space-between;
+      align-items: center;
       gap: 12px;
-      padding: 10px 0;
+      padding: 12px 0;
       border-bottom: 1px solid #EFEAE2;
-      font-size: 0.94rem;
+      font-size: 0.95rem;
     }
     .row:last-of-type { border-bottom: none; }
     .lbl { color: #5B6270; font-weight: 600; }
-    .val { font-weight: 800; text-align: right; }
+    .val { font-weight: 800; text-align: right; color: #18181B; }
     .addr { font-size: 0.82rem; color: #5B6270; font-weight: 500; margin-top: 2px; }
     .note {
-      margin-top: 12px;
-      padding: 11px 13px;
-      border-radius: 12px;
-      background: #FFF8EC;
-      border: 1px solid #F3DFC1;
-      font-size: 0.88rem;
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: #FAF5E8;
+      border: 1px solid #EBDCB9;
+      font-size: 0.9rem;
       line-height: 1.5;
+      text-align: center;
+      color: #292524;
       white-space: pre-wrap;
     }
-    .actions { display: flex; gap: 8px; margin-top: 14px; }
+    .actions { display: flex; gap: 8px; margin-top: 16px; }
     .btn {
       flex: 1;
       text-align: center;
       text-decoration: none;
-      padding: 10px 14px;
+      padding: 12px 16px;
       border-radius: 999px;
-      font-size: 0.9rem;
+      font-size: 0.95rem;
       font-weight: 800;
-      background: #881337;
+      background: #821431;
       color: #FFF;
+      box-shadow: 0 6px 18px -4px rgba(130, 20, 49, 0.45);
+      transition: transform 0.2s, background 0.2s;
     }
-    .btn.alt { background: #FFF; color: #18181B; border: 1px solid #E4DFD7; }
+    .btn:active { transform: scale(0.98); }
+    .btn.alt {
+      background: #FFF;
+      color: #18181B;
+      border: 1px solid #E4DFD7;
+      box-shadow: none;
+    }
+    .tap-hint {
+      margin-top: 14px;
+      font-size: 0.76rem;
+      color: #78716C;
+      text-align: center;
+      opacity: 0;
+      transition: opacity 1s ease 1s;
+    }
+    .tap-hint.visible { opacity: 1; }
     .hidden { display: none !important; }
   </style>
 </head>
 <body>
-  <main class="card">
+
+  <!-- Flower Petal Canvas -->
+  <canvas id="petalCanvas"></canvas>
+
+  <!-- Golden Center Glow -->
+  <div id="centerGlow" class="center-glow"></div>
+
+  <!-- Background Loop Audio Element -->
+  <audio id="bgMusicAudio" loop preload="auto" playsinline></audio>
+
+  <!-- Royal Velvet Curtains Overlay -->
+  <div id="curtainContainer" class="curtain-container" aria-hidden="true">
+    <svg class="toran-header" viewBox="0 0 1200 60" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="toranGold" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#d97706" />
+          <stop offset="50%" stop-color="#fbbf24" />
+          <stop offset="100%" stop-color="#d97706" />
+        </linearGradient>
+      </defs>
+      <path d="M0,0 Q100,55 200,0 Q300,55 400,0 Q500,55 600,0 Q700,55 800,0 Q900,55 1000,0 Q1100,55 1200,0" fill="none" stroke="url(#toranGold)" stroke-width="6" />
+      <path d="M0,0 Q100,45 200,0 Q300,45 400,0 Q500,45 600,0 Q700,45 800,0 Q900,45 1000,0 Q1100,45 1200,0" fill="none" stroke="#991b1b" stroke-width="2" stroke-dasharray="6,6" />
+    </svg>
+    <div class="curtain-panel curtain-left"></div>
+    <div class="curtain-panel curtain-right"></div>
+  </div>
+
+  <!-- Center Royal Seal Trigger -->
+  <div id="sealWrapper" class="royal-seal-wrapper">
+    <div class="ganesh-text">॥ श्री गणेशाय नमः ॥</div>
+    <button id="openInviteBtn" type="button" class="royal-seal-btn">
+      <svg width="42" height="42" viewBox="0 0 64 64" fill="none" stroke="#750d28" stroke-width="3.5" stroke-linecap="round" style="margin-bottom:4px;">
+        <path d="M32 12 V52 M12 32 H52" />
+        <path d="M32 12 H46 M52 32 V46 M32 52 H18 M12 32 V18" />
+        <circle cx="22" cy="22" r="2" fill="#750d28" stroke="none" />
+        <circle cx="42" cy="22" r="2" fill="#750d28" stroke="none" />
+        <circle cx="22" cy="42" r="2" fill="#750d28" stroke="none" />
+        <circle cx="42" cy="42" r="2" fill="#750d28" stroke="none" />
+      </svg>
+      <span style="font-weight:800; font-size:1.05rem;">निमंत्रण खोलें</span>
+      <span style="font-size:0.7rem; font-weight:700; opacity:0.85; margin-top:2px;">स्पर्श करें</span>
+    </button>
+    <div class="seal-hint">पर्दा खुल रहा है या ऊपर टैप करें...</div>
+  </div>
+
+  <!-- Floating Controls (Flower Shower & Audio Toggle) -->
+  <div id="topControls" class="top-controls">
+    <button id="showerBtn" type="button" class="ctrl-btn" title="पुष्प वर्षा करें">
+      <span>🌸</span><span>पुष्प वर्षा</span>
+    </button>
+    <button id="soundToggleBtn" type="button" class="ctrl-btn icon-only" title="संगीत चालू/बंद करें">
+      <span id="soundIcon">🔊</span>
+    </button>
+  </div>
+
+  <!-- Main Invitation Card -->
+  <main id="invitationCard" class="card">
     <div class="top">
       <div id="invTag" class="tag">सस्नेह निमंत्रण</div>
       <h1 id="invTitle">रोशन भैया का शुभ विवाह</h1>
@@ -102,11 +382,293 @@
     </div>
   </main>
 
+  <div id="tapHint" class="tap-hint">पुष्प वर्षा के लिए स्क्रीन पर कहीं भी स्पर्श करें ✨</div>
+
   <script>
     function esc(s) {
       return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     }
-    (async function loadInvite() {
+
+    // ==========================================
+    // 1. AUDIO / LOOP MUSIC ENGINE
+    // ==========================================
+    let isMuted = false;
+    let musicStarted = false;
+    let customMusicUrl = '';
+    let audioCtx = null;
+    let fallbackLoopTimer = null;
+
+    const bgAudio = document.getElementById('bgMusicAudio');
+    bgAudio.volume = 0.35; // Soft pleasant background level
+
+    function ensureAudioCtx() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+    }
+
+    function stopFallbackLoop() {
+      if (fallbackLoopTimer) {
+        clearInterval(fallbackLoopTimer);
+        fallbackLoopTimer = null;
+      }
+    }
+
+    // Gentle soft Raag Bhupali chime loop if no custom MP3 URL is configured
+    function startSoftAmbientFallback() {
+      stopFallbackLoop();
+      if (isMuted) return;
+      ensureAudioCtx();
+      if (!audioCtx) return;
+
+      const notes = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 440.00, 392.00, 329.63, 293.66];
+      let idx = 0;
+
+      const tick = () => {
+        if (isMuted || customMusicUrl) return;
+        try {
+          ensureAudioCtx();
+          const now = audioCtx.currentTime;
+          const freq = notes[idx % notes.length];
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.exponentialRampToValueAtTime(0.032, now + 0.08);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.15);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 1.2);
+          idx++;
+        } catch (e) {}
+      };
+
+      tick();
+      fallbackLoopTimer = setInterval(tick, 950);
+    }
+
+    function startBackgroundMusic() {
+      if (isMuted) return;
+      if (customMusicUrl) {
+        stopFallbackLoop();
+        if (bgAudio.src !== customMusicUrl) {
+          bgAudio.src = customMusicUrl;
+        }
+        bgAudio.play().then(() => {
+          musicStarted = true;
+        }).catch(() => {
+          // Browser blocked autoplay before user gesture; will retry on first touch
+        });
+      } else {
+        startSoftAmbientFallback();
+        musicStarted = true;
+      }
+    }
+
+    function toggleSound() {
+      isMuted = !isMuted;
+      document.getElementById('soundIcon').textContent = isMuted ? '🔇' : '🔊';
+      if (isMuted) {
+        bgAudio.pause();
+        stopFallbackLoop();
+      } else {
+        startBackgroundMusic();
+      }
+    }
+
+    document.getElementById('soundToggleBtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleSound();
+    });
+
+    // Unlock audio on first user interaction anywhere if browser blocked initial autoplay
+    ['pointerdown', 'touchstart', 'click'].forEach(evt => {
+      document.addEventListener(evt, () => {
+        if (!isMuted && !musicStarted) {
+          startBackgroundMusic();
+        } else if (!isMuted && customMusicUrl && bgAudio.paused) {
+          bgAudio.play().catch(() => {});
+        }
+      }, { passive: true });
+    });
+
+    // ==========================================
+    // 2. FLOWER PETAL SHOWER (MARIGOLD & ROSE)
+    // ==========================================
+    const canvas = document.getElementById('petalCanvas');
+    const ctx = canvas.getContext('2d');
+    let petals = [];
+    let isOpened = false;
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    const FLOWER_PALETTES = [
+      { main: '#ff7b00', highlight: '#ffaa00', type: 'marigold' },
+      { main: '#ffb703', highlight: '#ffe169', type: 'marigold' },
+      { main: '#c9184a', highlight: '#ff4d6d', type: 'rose' },
+      { main: '#a4133c', highlight: '#e01e37', type: 'rose' },
+      { main: '#ff8fa3', highlight: '#ffb3c1', type: 'rose' }
+    ];
+
+    class Petal {
+      constructor(x, y, isBurst = false) {
+        this.x = x !== undefined ? x : Math.random() * canvas.width;
+        this.y = y !== undefined ? y : -20 - Math.random() * 120;
+        this.palette = FLOWER_PALETTES[Math.floor(Math.random() * FLOWER_PALETTES.length)];
+        this.size = 7 + Math.random() * 8;
+        if (isBurst) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 2 + Math.random() * 6;
+          this.vx = Math.cos(angle) * speed;
+          this.vy = Math.sin(angle) * speed - 1.5;
+        } else {
+          this.vx = (Math.random() - 0.5) * 1.4;
+          this.vy = 1.4 + Math.random() * 2.2;
+        }
+        this.gravity = 0.03;
+        this.rotation = Math.random() * Math.PI * 2;
+        this.rotationSpeed = (Math.random() - 0.5) * 0.08;
+        this.swayOffset = Math.random() * Math.PI * 2;
+        this.swaySpeed = 0.02 + Math.random() * 0.03;
+        this.flip = Math.random() * Math.PI;
+        this.flipSpeed = 0.04 + Math.random() * 0.05;
+        this.opacity = 0.92;
+        this.isBurst = isBurst;
+      }
+
+      update() {
+        this.swayOffset += this.swaySpeed;
+        this.x += this.vx + Math.sin(this.swayOffset) * 0.8;
+        if (this.isBurst) {
+          this.vy += this.gravity;
+          this.vx *= 0.98;
+        }
+        this.y += this.vy;
+        this.rotation += this.rotationSpeed;
+        this.flip += this.flipSpeed;
+        if (this.y > canvas.height - 60) this.opacity -= 0.015;
+      }
+
+      draw() {
+        if (this.opacity <= 0) return;
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.rotate(this.rotation);
+        const scaleY = Math.max(0.25, Math.abs(Math.cos(this.flip)));
+        ctx.scale(1, scaleY);
+        ctx.globalAlpha = Math.max(0, this.opacity);
+
+        const grad = ctx.createRadialGradient(0, 0, 1, 0, 0, this.size);
+        grad.addColorStop(0, this.palette.highlight);
+        grad.addColorStop(1, this.palette.main);
+        ctx.fillStyle = grad;
+
+        ctx.beginPath();
+        if (this.palette.type === 'rose') {
+          ctx.moveTo(0, -this.size * 0.6);
+          ctx.bezierCurveTo(this.size, -this.size, this.size * 1.1, this.size * 0.5, 0, this.size);
+          ctx.bezierCurveTo(-this.size * 1.1, this.size * 0.5, -this.size, -this.size, 0, -this.size * 0.6);
+        } else {
+          ctx.ellipse(0, 0, this.size * 0.55, this.size, 0, 0, Math.PI * 2);
+        }
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function spawnShower(count = 45, originX = null, originY = null, isBurst = false) {
+      for (let i = 0; i < count; i++) {
+        const px = originX !== null ? originX : Math.random() * canvas.width;
+        const py = originY !== null ? originY : -10 - Math.random() * (canvas.height * 0.35);
+        petals.push(new Petal(px, py, isBurst));
+      }
+    }
+
+    function animatePetals() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (isOpened && petals.length < 26 && Math.random() < 0.14) {
+        petals.push(new Petal());
+      }
+      for (let i = petals.length - 1; i >= 0; i--) {
+        petals[i].update();
+        petals[i].draw();
+        if (petals[i].y > canvas.height + 30 || petals[i].opacity <= 0) {
+          petals.splice(i, 1);
+        }
+      }
+      requestAnimationFrame(animatePetals);
+    }
+
+    // ==========================================
+    // 3. CURTAIN REVEAL CONTROLLER
+    // ==========================================
+    const curtainContainer = document.getElementById('curtainContainer');
+    const sealWrapper = document.getElementById('sealWrapper');
+    const centerGlow = document.getElementById('centerGlow');
+    const invitationCard = document.getElementById('invitationCard');
+    const topControls = document.getElementById('topControls');
+    const tapHint = document.getElementById('tapHint');
+
+    let autoOpenTimer = null;
+
+    function openCurtains() {
+      if (isOpened) return;
+      isOpened = true;
+      clearTimeout(autoOpenTimer);
+
+      startBackgroundMusic();
+      sealWrapper.classList.add('hidden-seal');
+      centerGlow.classList.add('active');
+      curtainContainer.classList.add('opened');
+      invitationCard.classList.add('visible');
+
+      spawnShower(85);
+      setTimeout(() => spawnShower(50), 650);
+
+      setTimeout(() => {
+        centerGlow.classList.remove('active');
+        topControls.classList.add('visible');
+        tapHint.classList.add('visible');
+      }, 1050);
+    }
+
+    document.getElementById('openInviteBtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      openCurtains();
+    });
+
+    curtainContainer.addEventListener('click', () => {
+      if (!isOpened) openCurtains();
+    });
+
+    document.getElementById('showerBtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      spawnShower(65);
+    });
+
+    document.body.addEventListener('click', (e) => {
+      if (!isOpened || e.target.closest('button') || e.target.closest('a')) return;
+      spawnShower(24, e.clientX, e.clientY, true);
+    });
+
+    // ==========================================
+    // 4. LOAD LIVE DATA FROM SUPABASE (/api/invite)
+    // ==========================================
+    (async function initInvite() {
+      animatePetals();
+      autoOpenTimer = setTimeout(openCurtains, 1200);
+
       try {
         const res = await fetch('/api/invite');
         if (!res.ok) return;
@@ -147,6 +709,11 @@
           callBtn.href = 'tel:' + phone;
           callBtn.innerText = d.contact_name ? `संपर्क: ${d.contact_name}` : 'संपर्क करें';
           callBtn.classList.remove('hidden');
+        }
+
+        if (d.music_url && String(d.music_url).trim()) {
+          customMusicUrl = String(d.music_url).trim();
+          if (isOpened && !isMuted) startBackgroundMusic();
         }
       } catch (e) {}
     })();
