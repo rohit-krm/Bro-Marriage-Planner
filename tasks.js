@@ -202,9 +202,46 @@ function buildTaskRowHtml(t, prjName) {
   const ownerNm = resolvePersonName(t.owner_id, t.owner_name);
   const hasMoney = (t.budget != null && t.budget !== '' && Number(t.budget) > 0) || taskPaidSum(t.task_id) > 0;
   const fileCount = typeof projectFilesFor === 'function' ? projectFilesFor(t.project_id, t.task_id).length : 0;
+  const isHomeKaamList = Boolean(prjName);
 
+  // Home Kaam tab: clean compact card (no ₹ / edit icon; owner top-right + clipped project name below)
+  if (isHomeKaamList) {
+    const leadHtml = `<button type="button" class="task-chk ${st === 'Ho gaya' ? 'checked' : ''}" style="margin-top:0;"
+      onclick="toggleTaskDoneCheck('${t.task_id}')" title="हो गया">${st === 'Ho gaya' ? '✓' : ''}</button>`;
+
+    const subParts = [];
+    if (dateShort) subParts.push(`<span class="task-meta-date-short">${esc(dateShort)}</span>`);
+    if (moneyShort) subParts.push(`<span class="money-chip">${esc(moneyShort)}</span>`);
+    if (fileCount > 0) subParts.push(`<span class="money-chip">📎 ${fileCount}</span>`);
+    const subHtml = subParts.length ? `<div class="task-meta-line">${subParts.join('<span>·</span>')}</div>` : '';
+
+    const ownerBadgeHtml = isMe
+      ? `<span class="me-chip">${esc(ownerNm || 'Me')}</span>`
+      : (ownerNm
+        ? `<span class="owner-badge">${esc(ownerNm)}</span>`
+        : `<button type="button" class="unassigned-badge" onclick="event.stopPropagation(); openQuickAssignModal('${t.task_id}')">ज़िम्मेदार नहीं</button>`);
+
+    const clippedPrj = clipText(prjName, 14);
+
+    return `
+      <div class="task-row ${st === 'Ho gaya' ? 'stage-done' : 'pakka'}">
+        <div class="task-grid-row">
+          <div class="task-lead-slot">${leadHtml}</div>
+          <div class="task-main-col" style="cursor:pointer;" onclick="openTaskPage('${t.project_id}', '${t.task_id}', false)">
+            <div class="task-title task-clamp-2">${esc(t.kaam)}</div>
+            ${subHtml}
+          </div>
+          <div class="kaam-home-right" onclick="openTaskPage('${t.project_id}', '${t.task_id}', false)">
+            ${ownerBadgeHtml}
+            <span class="kaam-prj-tag">${esc(clippedPrj)}</span>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // Inside Project -> Kaam tab
   const metaParts = [];
-  if (prjName) metaParts.push(`<span class="prj-soft">${esc(prjName)}</span>`);
   if (dateShort) metaParts.push(`<span class="task-meta-date-short">${esc(dateShort)}</span>`);
   if (moneyShort) metaParts.push(`<span class="money-chip">${esc(moneyShort)}</span>`);
   if (fileCount > 0) metaParts.push(`<span class="money-chip">📎 ${fileCount}</span>`);
@@ -226,7 +263,7 @@ function buildTaskRowHtml(t, prjName) {
   let ownerHtml = '';
   if (st !== 'Raay') {
     ownerHtml = isMe
-      ? `<span class="me-chip">Me</span>`
+      ? `<span class="me-chip">${esc(ownerNm || 'Me')}</span>`
       : (ownerNm
         ? `<span class="owner-badge">${esc(ownerNm)}</span>`
         : (st === 'Pakka'
