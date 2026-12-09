@@ -149,11 +149,36 @@ async function loadAdminInvite() {
 async function loadAdminAnalytics() {
   const { data } = await sb
     .from('invite_views')
-    .select('viewed_at, device_type, visitor_id')
+    .select('viewed_at, device_type, visitor_id, city, region, country')
     .order('viewed_at', { ascending: false })
     .limit(5000);
   ADMIN_STATE.analyticsData = Array.isArray(data) ? data : [];
   ADMIN_STATE.analyticsLoaded = true;
+}
+
+function renderGeoBreakdownHtml(mapObj, emptyMsg) {
+  const entries = Object.entries(mapObj)
+    .filter(([k]) => k)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8);
+  if (!entries.length) {
+    return `<div class="empty-state" style="padding:14px;">${esc(emptyMsg)}</div>`;
+  }
+  const topVal = entries[0][1] || 1;
+  return entries.map(([name, cnt]) => {
+    const pct = Math.max(4, Math.round((cnt / topVal) * 100));
+    return `
+      <div class="geo-row">
+        <div class="geo-top">
+          <span class="geo-name">${esc(name)}</span>
+          <span class="geo-cnt">${cnt}</span>
+        </div>
+        <div class="geo-track">
+          <div class="geo-fill" style="width:${pct}%"></div>
+        </div>
+      </div>
+    `;
+  }).join('');
 }
 
 function renderAdminAnalyticsView() {
@@ -170,6 +195,8 @@ function renderAdminAnalyticsView() {
   let monthCount = 0;
   let mobileCount = 0;
   const dayCounts = {};
+  const stateCounts = {};
+  const cityCounts = {};
   const uniqueSet = new Set();
   let anonFallback = 0;
 
@@ -180,6 +207,14 @@ function renderAdminAnalyticsView() {
     if (k === todayStr) todayCount++;
     if (k.startsWith(monthPrefix)) monthCount++;
     if (String(v.device_type || '').toLowerCase() === 'mobile') mobileCount++;
+
+    const st = String(v.region || '').trim();
+    const ct = String(v.city || '').trim();
+    if (st) stateCounts[st] = (stateCounts[st] || 0) + 1;
+    if (ct) {
+      const label = st ? `${ct} (${st})` : ct;
+      cityCounts[label] = (cityCounts[label] || 0) + 1;
+    }
 
     const vid = String(v.visitor_id || '').trim();
     if (vid) uniqueSet.add(vid);
@@ -245,11 +280,20 @@ function renderAdminAnalyticsView() {
       </div>
     </div>
 
-    <div class="task-page-card">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-        <div class="modal-title" style="margin:0;">पिछले 7 दिन के व्यूज़ (/invite)</div>
-      </div>
+    <div class="task-page-card" style="margin-bottom:12px;">
+      <div class="modal-title" style="margin-bottom:10px;">पिछले 7 दिन के व्यूज़ (/invite)</div>
       <div class="an-chart">${barsHtml}</div>
+    </div>
+
+    <div class="geo-grid">
+      <div class="task-page-card">
+        <div class="modal-title" style="margin-bottom:8px;">राज्य (States)</div>
+        ${renderGeoBreakdownHtml(stateCounts, 'अभी राज्य डेटा नहीं है।')}
+      </div>
+      <div class="task-page-card">
+        <div class="modal-title" style="margin-bottom:8px;">शहर (Cities)</div>
+        ${renderGeoBreakdownHtml(cityCounts, 'अभी शहर डेटा नहीं है।')}
+      </div>
     </div>
   `;
 }
