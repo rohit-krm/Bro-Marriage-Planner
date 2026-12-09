@@ -1875,3 +1875,101 @@ button, input, textarea, select { font-family: inherit; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Compact 5-tab bar so all tabs fit cleanly */
+.sub-bar .tab-pills {
+  gap: 5px;
+  flex-wrap: nowrap;
+}
+.sub-bar .tab-pill {
+  padding: 6px 10px;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+/* Files List View Row (Title left + small square preview right) */
+.file-list-row {
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  padding: 11px 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.file-list-row:last-child { border-bottom: none; }
+.file-list-row:hover { background: #FAF8F5; }
+.file-list-main {
+  flex: 1;
+  min-width: 0;
+}
+.file-list-title {
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.file-list-sub {
+  font-size: 0.75rem;
+  color: var(--muted);
+  margin-top: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.file-list-thumb {
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  background: #F4F1EA;
+  flex-shrink: 0;
+  display: block;
+}
+
+/* Linked Task / Hisaab Summary Card inside Lightbox */
+.flb-link-card {
+  width: 100%;
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid #FBCFE8;
+  background: var(--accent-soft);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  display: block;
+}
+.flb-link-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.86rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.flb-link-tag {
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: var(--accent);
+  background: #FFF;
+  border: 1px solid #FBCFE8;
+  padding: 1px 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.flb-link-sub {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.74rem;
+  color: var(--muted);
+  margin-top: 3px;
+}
