@@ -725,3 +725,90 @@ async function saveAdminPrompt() {
   ADMIN_STATE.promptLoaded = true;
   showToast('Saved');
 }
+// ADMIN_STATE में जोड़ें:
+// analyticsData: null, analyticsLoaded: false
+
+async function loadAdminAnalytics() {
+  const { data } = await sb
+    .from('invite_views')
+    .select('viewed_at, device_type')
+    .order('viewed_at', { ascending: false })
+    .limit(5000);
+  ADMIN_STATE.analyticsData = Array.isArray(data) ? data : [];
+  ADMIN_STATE.analyticsLoaded = true;
+}
+
+function renderAdminAnalyticsView() {
+  if (!ADMIN_STATE.analyticsLoaded) {
+    return '<div class="empty-state">एनालिटिक्स लोड हो रहा है...</div>';
+  }
+  const list = ADMIN_STATE.analyticsData || [];
+  const fmtDay = d => new Intl.DateTimeFormat('en-CA', { timeZone: IST }).format(d);
+  const now = new Date();
+  const todayStr = fmtDay(now);
+  const monthPrefix = todayStr.slice(0, 7); // YYYY-MM
+
+  let todayCount = 0;
+  let monthCount = 0;
+  let mobileCount = 0;
+  const dayCounts = {};
+
+  list.forEach(v => {
+    const dt = new Date(v.viewed_at);
+    const k = fmtDay(dt);
+    dayCounts[k] = (dayCounts[k] || 0) + 1;
+    if (k === todayStr) todayCount++;
+    if (k.startsWith(monthPrefix)) monthCount++;
+    if (String(v.device_type || '').toLowerCase() === 'mobile') mobileCount++;
+  });
+
+  // Last 7 days bar chart data
+  const bars = [];
+  let maxVal = 1;
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(now.getTime() - i * 86400000);
+    const key = fmtDay(d);
+    const label = new Intl.DateTimeFormat('en-IN', { timeZone: IST, day: '2-digit', month: 'short' }).format(d);
+    const cnt = dayCounts[key] || 0;
+    if (cnt > maxVal) maxVal = cnt;
+    bars.push({ label, cnt });
+  }
+
+  const barsHtml = bars.map(b => {
+    const pct = Math.max(6, Math.round((b.cnt / maxVal) * 100));
+    return `
+      <div class="an-col">
+        <span class="an-val">${b.cnt}</span>
+        <div class="an-bar-wrap">
+          <div class="an-bar" style="height:${pct}%"></div>
+        </div>
+        <span class="an-lbl">${esc(b.label)}</span>
+      </div>
+    `;
+  }).join('');
+
+  return `
+    <div class="home-stats" style="margin-bottom:12px;">
+      <div class="stat-card">
+        <span class="stat-lbl">आज के व्यूज़</span>
+        <span class="stat-num">${todayCount}</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-lbl">इस महीने</span>
+        <span class="stat-num">${monthCount}</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-lbl">कुल (Lifetime)</span>
+        <span class="stat-num">${list.length}</span>
+      </div>
+    </div>
+
+    <div class="task-page-card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <div class="modal-title" style="margin:0;">पिछले 7 दिन के व्यूज़</div>
+        <span class="adm-meta">📱 ${mobileCount} · 💻 ${Math.max(0, list.length - mobileCount)}</span>
+      </div>
+      <div class="an-chart">${barsHtml}</div>
+    </div>
+  `;
+}
