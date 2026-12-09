@@ -14,11 +14,12 @@ export default async function handler(req, res) {
     const device_type = /mobile|android|iphone|ipad/i.test(ua) ? 'Mobile' : 'Desktop';
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
     const referrer = String(body.ref || req.headers.referer || '').slice(0, 180);
+    const visitor_id = String(body.vid || '').slice(0, 80);
 
     await fetch(`${sbUrl}/rest/v1/invite_views`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ device_type, referrer })
+      body: JSON.stringify({ device_type, referrer, visitor_id })
     }).catch(() => {});
 
     return res.status(200).json({ ok: true });
