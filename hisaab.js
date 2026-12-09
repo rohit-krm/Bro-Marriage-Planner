@@ -129,11 +129,12 @@ function renderPaymentsTableHtml(list) {
       ? (taskMap[p.task_id] || p.task_id)
       : (p.paid_to || (p.project_id ? (prjMap[p.project_id] || p.project_id) : 'खर्च'));
     const dt = formatDayMon(p.paid_on) || formatDateIN(p.paid_on);
+    const hasReceipt = typeof projectFilesFor === 'function' && projectFilesFor(p.project_id, null, p.pay_id).length > 0;
 
     return `
       <tr onclick="openPaymentDetailModal('${p.pay_id}')">
         <td class="ht-date">${esc(dt)}</td>
-        <td class="ht-desc">${esc(desc)}</td>
+        <td class="ht-desc">${esc(desc)}${hasReceipt ? ' 📎' : ''}</td>
         <td class="ht-by">${esc(by)}</td>
         <td class="ht-amt">${formatINR(p.amount)}</td>
       </tr>
@@ -290,14 +291,17 @@ function openAddPaymentModal(projectId, taskId) {
     <label class="modal-lbl">किसको दिया</label>
     <input id="mPayTo" class="modal-inp" placeholder="नाम लिखें" />
     <textarea id="mPayNote" class="modal-inp grow-inp" rows="1" oninput="autoGrowInput(this)" placeholder="नोट"></textarea>
-    <div class="modal-actions">
+    <div class="modal-actions" style="justify-content:space-between;">
       <button class="btn-ghost" onclick="closeModal()">बंद करें</button>
-      <button id="saveNewPayBtn" class="btn-primary" onclick="saveNewPayment('${esc(pid)}', '${esc(taskId || '')}')">Save</button>
+      <div style="display:flex; gap:8px;">
+        <button id="savePayWithReceiptBtn" class="btn-ghost" onclick="saveNewPayment('${esc(pid)}', '${esc(taskId || '')}', true)">Save + रसीद</button>
+        <button id="saveNewPayBtn" class="btn-primary" onclick="saveNewPayment('${esc(pid)}', '${esc(taskId || '')}', false)">Save</button>
+      </div>
     </div>
   `);
 }
 
-async function saveNewPayment(presetPid, presetTaskId) {
+async function saveNewPayment(presetPid, presetTaskId, openReceiptAfter) {
   const project_id = (document.getElementById('mPayPrj')?.value ?? presetPid) || null;
   const task_id = (document.getElementById('mPayTask')?.value ?? presetTaskId) || null;
   const amount = Number(document.getElementById('mPayAmt')?.value || 0);
@@ -316,7 +320,7 @@ async function saveNewPayment(presetPid, presetTaskId) {
     return;
   }
 
-  const btn = document.getElementById('saveNewPayBtn');
+  const btn = document.getElementById(openReceiptAfter ? 'savePayWithReceiptBtn' : 'saveNewPayBtn');
   setBtnBusy(btn, true, 'सेव...');
   const pay_id = nextCode(APP.payments || [], 'pay_id', 'PAY-', 3);
   const row = {
@@ -342,11 +346,32 @@ async function saveNewPayment(presetPid, presetTaskId) {
     if (t) t.paid = sum;
     await sb.from('tasks').update({ paid: sum }).eq('task_id', task_id);
   }
+  if (typeof logActivity === 'function') {
+    logActivity({
+      projectId: project_id,
+      actionType: 'payment_add',
+      summary: `नया खर्च जोड़ा: ${formatINR(amount)}${paid_to ? ' → ' + paid_to : ''}`
+    });
+  }
   saveCache();
   closeModal();
   showToast('Saved');
   if (APP.projectId) renderProjectView();
   else renderHomeView();
+
+  if (openReceiptAfter && typeof openFileUploadPicker === 'function') {
+    const targetPid = project_id || (task_id ? (APP.tasks.find(x => x.task_id === task_id) || {}).project_id : '');
+    if (targetPid) {
+      openFileUploadPicker({
+        projectId: targetPid,
+        taskId: task_id || null,
+        paymentId: pay_id,
+        defaultTitle: paid_to ? `${paid_to} (${formatINR(amount)})` : `रसीद ${formatINR(amount)}`
+      });
+    } else {
+      showToast('रसीद जोड़ने के लिए प्रोजेक्ट चुनें');
+    }
+  }
 }
 
 function openPaymentDetailModal(payId) {
@@ -355,6 +380,17 @@ function openPaymentDetailModal(payId) {
   const by = resolvePersonName(p.paid_by, p.paid_by_name) || '—';
   const prj = p.project_id ? APP.projects.find(x => x.project_id === p.project_id) : null;
   const tsk = p.task_id ? APP.tasks.find(x => x.task_id === p.task_id) : null;
+  const linkedPid = p.project_id || (tsk && tsk.project_id) || '';
+
+  const receiptStrip = (typeof renderAttachedFilesStrip === 'function' && linkedPid)
+    ? renderAttachedFilesStrip({
+        projectId: linkedPid,
+        taskId: p.task_id || null,
+        paymentId: p.pay_id,
+        defaultTitle: p.paid_to ? `${p.paid_to} (${formatINR(p.amount)})` : `रसीद ${formatINR(p.amount)}`,
+        label: 'पेमेंट रसीद'
+      })
+    : '';
 
   openModal(`
     <h3 class="modal-title">${formatINR(p.amount)}</h3>
@@ -364,6 +400,7 @@ function openPaymentDetailModal(payId) {
     ${prj ? `<div class="task-sub">प्रोजेक्ट: <b>${esc(prj.naam)}</b></div>` : ''}
     ${tsk ? `<div class="task-sub">काम: <b>${esc(tsk.kaam)}</b></div>` : ''}
     ${p.note ? `<div class="task-sub" style="margin-top:6px;">${esc(p.note)}</div>` : ''}
+    ${receiptStrip}
     <div class="modal-actions" style="justify-content:space-between;">
       <button class="btn-ghost btn-ic" onclick="openEditPaymentModal('${p.pay_id}')">${editBtnHtml('लिखें')}</button>
       <div style="display:flex; gap:8px;">
@@ -380,6 +417,18 @@ function openEditPaymentModal(payId) {
   PICK.paidOpen = false;
   PICK.paidById = p.paid_by || '';
   PICK.paidByName = PICK.paidById ? '' : (p.paid_by_name || '');
+  const tsk = p.task_id ? APP.tasks.find(x => x.task_id === p.task_id) : null;
+  const linkedPid = p.project_id || (tsk && tsk.project_id) || '';
+
+  const receiptStrip = (typeof renderAttachedFilesStrip === 'function' && linkedPid)
+    ? renderAttachedFilesStrip({
+        projectId: linkedPid,
+        taskId: p.task_id || null,
+        paymentId: p.pay_id,
+        defaultTitle: p.paid_to ? `${p.paid_to} (${formatINR(p.amount)})` : `रसीद ${formatINR(p.amount)}`,
+        label: 'पेमेंट रसीद'
+      })
+    : '';
 
   openModal(`
     <h3 class="modal-title">हिसाब में लिखें</h3>
@@ -399,6 +448,7 @@ function openEditPaymentModal(payId) {
     <label class="modal-lbl">किसको दिया</label>
     <input id="ePayTo" class="modal-inp" value="${esc(p.paid_to || '')}" placeholder="नाम लिखें" />
     <textarea id="ePayNote" class="modal-inp grow-inp" rows="1" oninput="autoGrowInput(this)" placeholder="नोट">${esc(p.note || '')}</textarea>
+    ${receiptStrip}
     <div class="modal-actions">
       <button class="btn-ghost" onclick="openPaymentDetailModal('${p.pay_id}')">बंद करें</button>
       <button class="btn-primary" onclick="confirmUpdatePayment('${p.pay_id}')">Save</button>
@@ -463,6 +513,13 @@ async function applyUpdatePayment() {
     const t = APP.tasks.find(x => x.task_id === p.task_id);
     if (t) t.paid = nextSum;
     await sb.from('tasks').update({ paid: nextSum }).eq('task_id', p.task_id);
+  }
+  if (typeof logActivity === 'function') {
+    logActivity({
+      projectId: p.project_id,
+      actionType: 'payment_edit',
+      summary: `खर्च अपडेट किया: ${formatINR(patch.amount)}${patch.paid_to ? ' → ' + patch.paid_to : ''}`
+    });
   }
   saveCache();
   closeModal();
