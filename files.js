@@ -28,6 +28,19 @@ function setFilesFilter(f) {
   renderProjectView();
 }
 
+function formatFileShortDate(iso) {
+  if (!iso) return '';
+  try {
+    return new Intl.DateTimeFormat('en-IN', {
+      timeZone: IST,
+      day: '2-digit',
+      month: 'short'
+    }).format(new Date(iso));
+  } catch (e) {
+    return '';
+  }
+}
+
 // ==========================================
 // 1. TRIGGER FILE / CAMERA PICKER
 // ==========================================
@@ -72,15 +85,14 @@ function openImageCropRotateEditor({ file, projectId, taskId, paymentId, default
     img.onload = () => {
       FILES_STATE.editor = {
         img,
-        rotation: 0, // 0, 90, 180, 270
-        crop: { x: 0.04, y: 0.04, w: 0.92, h: 0.92 }, // normalized 0..1 on rotated canvas
+        rotation: 0,
+        crop: { x: 0.04, y: 0.04, w: 0.92, h: 0.92 },
         drag: null,
         projectId,
         taskId: taskId || null,
         paymentId: paymentId || null,
         defaultTitle: defaultTitle || '',
-        onDone: typeof onDone === 'function' ? onDone : null,
-        dispRect: { x: 0, y: 0, w: 1, h: 1 }
+        onDone: typeof onDone === 'function' ? onDone : null
       };
       renderCropRotateModal();
     };
@@ -111,11 +123,14 @@ function renderCropRotateModal() {
     </div>
 
     <input id="feditTitleInp" class="modal-inp" style="margin-top:8px;"
-      value="${esc(ed.defaultTitle)}" placeholder="पर्ची का नाम / विवरण (जैसे: हलवाई राशन लिस्ट)" />
+      value="${esc(ed.defaultTitle)}" placeholder="पर्ची का नाम (जैसे: हलवाई राशन लिस्ट)" />
 
-    <div class="modal-actions">
+    <div class="modal-actions" style="justify-content:space-between;">
       <button type="button" class="btn-ghost" onclick="closeFileEditor()">रद्द करें</button>
-      <button id="feditSaveBtn" type="button" class="btn-primary" onclick="compressAndUploadEditedFile()">सेव करें</button>
+      <div style="display:flex; gap:8px;">
+        <button id="feditSaveMoreBtn" type="button" class="btn-ghost" onclick="compressAndUploadEditedFile(true)">Save + 1 और</button>
+        <button id="feditSaveBtn" type="button" class="btn-primary" onclick="compressAndUploadEditedFile(false)">Save</button>
+      </div>
     </div>
   `);
 
@@ -160,7 +175,7 @@ function drawCropEditorCanvas() {
   const ctx = cvs.getContext('2d');
 
   const maxW = Math.min(340, window.innerWidth - 68);
-  const maxH = 290;
+  const maxH = 280;
   const dims = getRotatedDimensions(ed.img, ed.rotation);
   const scale = Math.min(maxW / dims.w, maxH / dims.h);
   const cw = Math.max(120, Math.round(dims.w * scale));
@@ -168,7 +183,6 @@ function drawCropEditorCanvas() {
 
   cvs.width = cw;
   cvs.height = ch;
-  ed.dispRect = { x: 0, y: 0, w: cw, h: ch };
 
   ctx.save();
   ctx.clearRect(0, 0, cw, ch);
@@ -179,7 +193,6 @@ function drawCropEditorCanvas() {
   ctx.drawImage(ed.img, -drawW / 2, -drawH / 2, drawW, drawH);
   ctx.restore();
 
-  // Darken outside crop box
   const cx = ed.crop.x * cw;
   const cy = ed.crop.y * ch;
   const cboxW = ed.crop.w * cw;
@@ -191,7 +204,6 @@ function drawCropEditorCanvas() {
   ctx.fillRect(0, cy, cx, cboxH);
   ctx.fillRect(cx + cboxW, cy, cw - (cx + cboxW), cboxH);
 
-  // Crop border & corner handles
   ctx.strokeStyle = '#FBBF24';
   ctx.lineWidth = 2;
   ctx.strokeRect(cx, cy, cboxW, cboxH);
@@ -259,10 +271,8 @@ function bindCropCanvasEvents() {
     const minSize = 0.12;
 
     if (d.mode === 'move') {
-      const dx = nx - d.startX;
-      const dy = ny - d.startY;
-      ed.crop.x = Math.min(1 - o.w, Math.max(0, o.x + dx));
-      ed.crop.y = Math.min(1 - o.h, Math.max(0, o.y + dy));
+      ed.crop.x = Math.min(1 - o.w, Math.max(0, o.x + (nx - d.startX)));
+      ed.crop.y = Math.min(1 - o.h, Math.max(0, o.y + (ny - d.startY)));
     } else if (d.mode === 'br') {
       ed.crop.w = Math.min(1 - o.x, Math.max(minSize, nx - o.x));
       ed.crop.h = Math.min(1 - o.y, Math.max(minSize, ny - o.y));
@@ -299,7 +309,6 @@ function bindCropCanvasEvents() {
 async function renderCompressedBlob(ed) {
   const dims = getRotatedDimensions(ed.img, ed.rotation);
 
-  // 1. Render full rotated image onto offscreen canvas
   const rotCvs = document.createElement('canvas');
   rotCvs.width = dims.w;
   rotCvs.height = dims.h;
@@ -308,7 +317,6 @@ async function renderCompressedBlob(ed) {
   rCtx.rotate((ed.rotation * Math.PI) / 180);
   rCtx.drawImage(ed.img, -ed.img.naturalWidth / 2, -ed.img.naturalHeight / 2);
 
-  // 2. Extract cropped region and scale down to max 1350px
   const sx = Math.round(ed.crop.x * dims.w);
   const sy = Math.round(ed.crop.y * dims.h);
   const sw = Math.max(40, Math.round(ed.crop.w * dims.w));
@@ -327,7 +335,6 @@ async function renderCompressedBlob(ed) {
   oCtx.fillRect(0, 0, outW, outH);
   oCtx.drawImage(rotCvs, sx, sy, sw, sh, 0, 0, outW, outH);
 
-  // 3. Auto-compress under 350 KB (guaranteed < 1 MB with crisp text)
   const toBlob = (type, q) => new Promise(res => outCvs.toBlob(b => res(b), type, q));
   let quality = 0.82;
   let blob = await toBlob('image/webp', quality);
@@ -343,10 +350,10 @@ async function renderCompressedBlob(ed) {
   return { blob, ext };
 }
 
-async function compressAndUploadEditedFile() {
+async function compressAndUploadEditedFile(addAnother = false) {
   const ed = FILES_STATE.editor;
   if (!ed) return;
-  const btn = document.getElementById('feditSaveBtn');
+  const btn = document.getElementById(addAnother ? 'feditSaveMoreBtn' : 'feditSaveBtn');
   setBtnBusy(btn, true, 'अपलोड...');
 
   try {
@@ -375,7 +382,7 @@ async function compressAndUploadEditedFile() {
     const typedTitle = (document.getElementById('feditTitleInp')?.value || '').trim();
     const tsk = ed.taskId ? APP.tasks.find(t => t.task_id === ed.taskId) : null;
     const pay = ed.paymentId ? (APP.payments || []).find(p => p.pay_id === ed.paymentId) : null;
-    const fallbackTitle = (tsk && tsk.kaam) || (pay && (pay.paid_to || 'रसीद')) || 'पर्ची / फोटो';
+    const fallbackTitle = (tsk && tsk.kaam) || (pay && (pay.paid_to || `रसीद ${formatINR(pay.amount)}`)) || 'पर्ची / फोटो';
     const title = typedTitle || fallbackTitle;
 
     const row = {
@@ -409,11 +416,24 @@ async function compressAndUploadEditedFile() {
         summary: `नई पर्ची/रसीद जोड़ी: ${title}`
       });
     }
-    const cb = ed.onDone;
+
+    const nextContext = {
+      projectId: ed.projectId,
+      taskId: ed.taskId,
+      paymentId: ed.paymentId,
+      defaultTitle: ed.defaultTitle,
+      onDone: ed.onDone
+    };
+
     closeFileEditor();
     showToast(`सेव हो गया (${Math.round(blob.size / 1024)} KB)`);
-    if (cb) cb(saved || row);
+
+    if (nextContext.onDone) nextContext.onDone(saved || row);
     else renderAll();
+
+    if (addAnother) {
+      openFileUploadPicker(nextContext);
+    }
   } catch (e) {
     setBtnBusy(btn, false);
     showToast('अपलोड में समस्या आई');
@@ -421,30 +441,120 @@ async function compressAndUploadEditedFile() {
 }
 
 // ==========================================
-// 3. FULLSCREEN LIGHTBOX & ADMIN-ONLY DELETE
+// 3. VIEWER + TITLE EDIT + LINKED SUMMARY + ADMIN DELETE
 // ==========================================
+function toggleFileTitleEdit(editing) {
+  const viewBox = document.getElementById('flbTitleView');
+  const editBox = document.getElementById('flbTitleEdit');
+  if (!viewBox || !editBox) return;
+  viewBox.classList.toggle('hidden', editing);
+  editBox.classList.toggle('hidden', !editing);
+  if (editing) {
+    const inp = document.getElementById('flbTitleInp');
+    if (inp) { inp.focus(); inp.select(); }
+  }
+}
+
+async function saveFileTitle(fileId) {
+  const f = (APP.files || []).find(x => x.file_id === fileId);
+  if (!f) return;
+  const nextTitle = (document.getElementById('flbTitleInp')?.value || '').trim();
+  if (!nextTitle) return showToast('नाम लिखें');
+
+  const btn = document.getElementById('flbTitleSaveBtn');
+  setBtnBusy(btn, true, '');
+  const { error } = await sb
+    .from('project_files')
+    .update({ title: nextTitle })
+    .eq('file_id', fileId);
+  setBtnBusy(btn, false);
+  if (error) return showToast('Update fail: ' + (error.message || 'error'));
+
+  f.title = nextTitle;
+  if (typeof logActivity === 'function') {
+    logActivity({
+      projectId: f.project_id,
+      actionType: 'file_edit',
+      summary: `पर्ची का नाम बदला: ${nextTitle}`
+    });
+  }
+  saveCache();
+  showToast('नाम अपडेट हो गया');
+  openFileLightbox(fileId);
+  renderAll();
+}
+
 function openFileLightbox(fileId) {
   const f = (APP.files || []).find(x => x.file_id === fileId);
   if (!f) return;
 
   const tsk = f.task_id ? APP.tasks.find(t => t.task_id === f.task_id) : null;
   const pay = f.payment_id ? (APP.payments || []).find(p => p.pay_id === f.payment_id) : null;
-  const tagParts = [];
-  if (tsk) tagParts.push('काम: ' + tsk.kaam);
-  if (pay) tagParts.push('खर्च: ' + formatINR(pay.amount));
-  if (f.uploader_name) tagParts.push('द्वारा: ' + f.uploader_name);
+
+  let linkedSummaryHtml = '';
+  if (pay) {
+    const by = typeof resolvePersonName === 'function' ? (resolvePersonName(pay.paid_by, pay.paid_by_name) || '—') : '';
+    const dt = typeof formatDayMon === 'function' ? formatDayMon(pay.paid_on) : '';
+    linkedSummaryHtml = `
+      <button type="button" class="flb-link-card"
+        onclick="closeModal(); openPaymentDetailModal('${esc(pay.pay_id)}')">
+        <div class="flb-link-main">
+          <span class="flb-link-tag">हिसाब</span>
+          <b>${formatINR(pay.amount)}</b>
+          ${pay.paid_to ? `<span>→ ${esc(pay.paid_to)}</span>` : ''}
+        </div>
+        <div class="flb-link-sub">
+          <span>${esc([dt, by ? 'द्वारा: ' + by : ''].filter(Boolean).join(' · '))}</span>
+          <span>खोलें ›</span>
+        </div>
+      </button>
+    `;
+  } else if (tsk) {
+    const dt = typeof formatDayMon === 'function' ? formatDayMon(tsk.tarikh) : '';
+    const st = typeof taskStage === 'function' ? taskStage(tsk) : '';
+    linkedSummaryHtml = `
+      <button type="button" class="flb-link-card"
+        onclick="closeModal(); openTaskPage('${esc(tsk.project_id)}', '${esc(tsk.task_id)}', false)">
+        <div class="flb-link-main">
+          <span class="flb-link-tag">काम</span>
+          <b>${esc(tsk.kaam)}</b>
+        </div>
+        <div class="flb-link-sub">
+          <span>${esc([st, dt].filter(Boolean).join(' · '))}</span>
+          <span>खोलें ›</span>
+        </div>
+      </button>
+    `;
+  }
 
   const canDel = typeof isAdminUser === 'function' && isAdminUser();
+  const editSvg = typeof editIconSvg === 'function' ? editIconSvg() : '✎';
 
   openModal(`
-    <div class="inv-modal-head">
-      <h3 class="modal-title" style="margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(f.title || 'फ़ाइल')}</h3>
+    <div id="flbTitleView" class="inv-modal-head">
+      <div style="display:flex; align-items:center; gap:6px; min-width:0; flex:1;">
+        <h3 class="modal-title" style="margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(f.title || 'फ़ाइल')}</h3>
+        <button type="button" class="adm-act-btn" title="नाम बदलें" onclick="toggleFileTitleEdit(true)">${editSvg}</button>
+      </div>
       <button type="button" class="inv-modal-close" onclick="closeModal()" aria-label="बंद करें">✕</button>
     </div>
-    ${tagParts.length ? `<div class="task-sub" style="margin-bottom:8px;">${esc(tagParts.join(' · '))}</div>` : ''}
+
+    <div id="flbTitleEdit" class="dd-custom-row hidden" style="margin-top:0; margin-bottom:10px;">
+      <input id="flbTitleInp" class="modal-inp" value="${esc(f.title || '')}"
+        onkeydown="if(event.key==='Enter'){event.preventDefault();saveFileTitle('${esc(f.file_id)}');}"
+        placeholder="पर्ची का नाम लिखें" />
+      <button id="flbTitleSaveBtn" type="button" class="dd-ok-btn" onclick="saveFileTitle('${esc(f.file_id)}')" title="सेव करें">✓</button>
+      <button type="button" class="inv-modal-close" onclick="toggleFileTitleEdit(false)" aria-label="रद्द करें">✕</button>
+    </div>
+
+    ${f.uploader_name ? `<div class="task-sub" style="margin-bottom:8px;">द्वारा: ${esc(f.uploader_name)} · ${esc(formatFileShortDate(f.created_at))}</div>` : ''}
+
     <div class="flb-box">
       <img src="${esc(f.file_url)}" alt="${esc(f.title)}" class="flb-img" />
     </div>
+
+    ${linkedSummaryHtml}
+
     <div class="modal-actions" style="justify-content:space-between;">
       ${canDel
         ? `<button id="flbDelBtn" type="button" class="btn-ghost" style="color:var(--no);"
@@ -481,13 +591,14 @@ async function deleteProjectFile(fileId) {
       summary: `एडमिन ने फ़ाइल हटाई: ${f.title}`
     });
   }
+  saveCache();
   closeModal();
   showToast('फ़ाइल डिलीट हो गई');
   renderAll();
 }
 
 // ==========================================
-// 4. PROJECT FILES TAB + INLINE STRIPS
+// 4. CLEAN LIST VIEW FOR PROJECT FILES TAB
 // ==========================================
 function renderProjectFilesHtml(pid) {
   const all = projectFilesFor(pid);
@@ -499,24 +610,45 @@ function renderProjectFilesHtml(pid) {
   });
 
   const taskMap = {};
-  APP.tasks.forEach(t => { taskMap[t.task_id] = t.kaam; });
+  APP.tasks.forEach(t => { taskMap[t.task_id] = t; });
   const payMap = {};
   (APP.payments || []).forEach(p => { payMap[p.pay_id] = p; });
 
-  const cards = list.map(f => {
-    let badge = 'प्रोजेक्ट';
-    if (f.task_id && taskMap[f.task_id]) badge = 'काम: ' + taskMap[f.task_id];
-    else if (f.payment_id && payMap[f.payment_id]) badge = 'रसीद: ' + formatINR(payMap[f.payment_id].amount);
+  const rows = list.map(f => {
+    const tsk = f.task_id ? taskMap[f.task_id] : null;
+    const pay = f.payment_id ? payMap[f.payment_id] : null;
+
+    // Show linked Task or Payment title prominently, with file caption/meta underneath
+    let primaryTitle = f.title || 'पर्ची / फोटो';
+    let subParts = [];
+
+    if (pay) {
+      const payLabel = `${formatINR(pay.amount)}${pay.paid_to ? ' · ' + pay.paid_to : ''}`;
+      if (!f.title || f.title === 'रसीद' || f.title.startsWith('रसीद ₹')) {
+        primaryTitle = payLabel;
+      } else {
+        subParts.push(`हिसाब: ${payLabel}`);
+      }
+    } else if (tsk) {
+      if (!f.title || f.title === tsk.kaam) {
+        primaryTitle = tsk.kaam;
+        subParts.push('काम की पर्ची');
+      } else {
+        subParts.push(`काम: ${tsk.kaam}`);
+      }
+    }
+
+    const dt = formatFileShortDate(f.created_at);
+    if (dt) subParts.push(dt);
+    if (f.uploader_name) subParts.push(firstName(f.uploader_name));
 
     return `
-      <button type="button" class="file-card" onclick="openFileLightbox('${esc(f.file_id)}')">
-        <div class="file-thumb-wrap">
-          <img src="${esc(f.file_url)}" alt="${esc(f.title)}" loading="lazy" class="file-thumb" />
+      <button type="button" class="file-list-row" onclick="openFileLightbox('${esc(f.file_id)}')">
+        <div class="file-list-main">
+          <div class="file-list-title">${esc(primaryTitle)}</div>
+          <div class="file-list-sub">${esc(subParts.join(' · '))}</div>
         </div>
-        <div class="file-meta">
-          <div class="file-title">${esc(f.title || 'पर्ची')}</div>
-          <div class="file-sub">${esc(badge)}</div>
-        </div>
+        <img src="${esc(f.file_url)}" alt="${esc(primaryTitle)}" loading="lazy" class="file-list-thumb" />
       </button>
     `;
   }).join('');
@@ -533,7 +665,7 @@ function renderProjectFilesHtml(pid) {
             onclick="setFilesFilter('payment')">खर्च रसीदें</button>
         </div>
         ${list.length
-          ? `<div class="file-grid">${cards}</div>`
+          ? `<div class="adm-list">${rows}</div>`
           : '<div class="empty-state">अभी कोई पर्ची या रसीद अपलोड नहीं है — ऊपर "+ File" दबाएं।</div>'
         }
       </div>
