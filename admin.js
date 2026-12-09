@@ -149,7 +149,7 @@ async function loadAdminInvite() {
 async function loadAdminAnalytics() {
   const { data } = await sb
     .from('invite_views')
-    .select('viewed_at, device_type')
+    .select('viewed_at, device_type, visitor_id')
     .order('viewed_at', { ascending: false })
     .limit(5000);
   ADMIN_STATE.analyticsData = Array.isArray(data) ? data : [];
@@ -170,6 +170,8 @@ function renderAdminAnalyticsView() {
   let monthCount = 0;
   let mobileCount = 0;
   const dayCounts = {};
+  const uniqueSet = new Set();
+  let anonFallback = 0;
 
   list.forEach(v => {
     const dt = new Date(v.viewed_at);
@@ -178,10 +180,18 @@ function renderAdminAnalyticsView() {
     if (k === todayStr) todayCount++;
     if (k.startsWith(monthPrefix)) monthCount++;
     if (String(v.device_type || '').toLowerCase() === 'mobile') mobileCount++;
+
+    const vid = String(v.visitor_id || '').trim();
+    if (vid) uniqueSet.add(vid);
+    else anonFallback++;
   });
 
+  const totalViews = list.length;
+  const uniqueViews = uniqueSet.size + anonFallback;
+  const repeatViews = Math.max(0, totalViews - uniqueViews);
+
   const bars = [];
-  let maxVal = 1;
+  let maxVal = 0;
   for (let i = 6; i >= 0; i--) {
     const d = new Date(now.getTime() - i * 86400000);
     const key = fmtDay(d);
@@ -192,12 +202,12 @@ function renderAdminAnalyticsView() {
   }
 
   const barsHtml = bars.map(b => {
-    const pct = Math.max(6, Math.round((b.cnt / maxVal) * 100));
+    const pct = b.cnt <= 0 || maxVal <= 0 ? 0 : Math.round((b.cnt / maxVal) * 100);
     return `
       <div class="an-col">
         <span class="an-val">${b.cnt}</span>
         <div class="an-bar-wrap">
-          <div class="an-bar" style="height:${pct}%"></div>
+          ${pct > 0 ? `<div class="an-bar" style="height:${pct}%"></div>` : ''}
         </div>
         <span class="an-lbl">${esc(b.label)}</span>
       </div>
@@ -205,7 +215,7 @@ function renderAdminAnalyticsView() {
   }).join('');
 
   return `
-    <div class="home-stats" style="margin-bottom:12px;">
+    <div class="home-stats" style="margin-bottom:10px;">
       <div class="stat-card">
         <span class="stat-lbl">आज के व्यूज़</span>
         <span class="stat-num">${todayCount}</span>
@@ -216,14 +226,28 @@ function renderAdminAnalyticsView() {
       </div>
       <div class="stat-card">
         <span class="stat-lbl">कुल (Lifetime)</span>
-        <span class="stat-num">${list.length}</span>
+        <span class="stat-num">${totalViews}</span>
+      </div>
+    </div>
+
+    <div class="home-stats" style="margin-bottom:12px;">
+      <div class="stat-card">
+        <span class="stat-lbl">यूनिक व्यूज़</span>
+        <span class="stat-num" style="color:#065F46;">${uniqueViews}</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-lbl">रिपीट व्यूज़</span>
+        <span class="stat-num" style="color:#92400E;">${repeatViews}</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-lbl">डिवाइस</span>
+        <span class="stat-num" style="font-size:0.92rem;">📱 ${mobileCount} · 💻 ${Math.max(0, totalViews - mobileCount)}</span>
       </div>
     </div>
 
     <div class="task-page-card">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
         <div class="modal-title" style="margin:0;">पिछले 7 दिन के व्यूज़ (/invite)</div>
-        <span class="adm-meta">📱 ${mobileCount} · 💻 ${Math.max(0, list.length - mobileCount)}</span>
       </div>
       <div class="an-chart">${barsHtml}</div>
     </div>
