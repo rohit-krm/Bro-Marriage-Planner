@@ -1599,3 +1599,46 @@ button, input, textarea, select { font-family: inherit; }
   color: var(--muted);
   white-space: nowrap;
 }
+.geo-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+@media (max-width: 600px) {
+  .geo-grid { grid-template-columns: 1fr; }
+}
+.geo-row {
+  margin-bottom: 9px;
+}
+.geo-row:last-child { margin-bottom: 0; }
+.geo-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.geo-name {
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.geo-cnt {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.geo-track {
+  height: 7px;
+  background: #F4F1EA;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.geo-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #881337 0%, #D97706 100%);
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
