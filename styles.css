@@ -1973,3 +1973,23 @@ button, input, textarea, select { font-family: inherit; }
   color: var(--muted);
   margin-top: 3px;
 }
+/* Home Kaam tab: Owner chip top-right + clipped project name below */
+.kaam-home-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3px;
+  flex-shrink: 0;
+  max-width: 112px;
+  cursor: pointer;
+}
+.kaam-prj-tag {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
