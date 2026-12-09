@@ -1,19 +1,32 @@
 export default async function handler(req, res) {
-  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
-
   const sbUrl = process.env.SUPABASE_URL;
   const sbKey = process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!sbUrl || !sbKey) return res.status(500).json({ error: 'Config missing' });
 
-  const r = await fetch(
-    `${sbUrl}/rest/v1/invite_card?id=eq.main&select=*`,
-    {
-      headers: {
-        apikey: sbKey,
-        Authorization: `Bearer ${sbKey}`
-      }
-    }
-  );
+  const headers = {
+    apikey: sbKey,
+    Authorization: `Bearer ${sbKey}`,
+    'Content-Type': 'application/json'
+  };
+
+  if (req.method === 'POST') {
+    const ua = String(req.headers['user-agent'] || '');
+    const device_type = /mobile|android|iphone|ipad/i.test(ua) ? 'Mobile' : 'Desktop';
+    const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+    const referrer = String(body.ref || req.headers.referer || '').slice(0, 180);
+
+    await fetch(`${sbUrl}/rest/v1/invite_views`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ device_type, referrer })
+    }).catch(() => {});
+
+    return res.status(200).json({ ok: true });
+  }
+
+  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
+
+  const r = await fetch(`${sbUrl}/rest/v1/invite_card?id=eq.main&select=*`, { headers });
   if (!r.ok) return res.status(502).json({ error: 'Fetch failed' });
   const rows = await r.json();
   res.setHeader('Cache-Control', 's-maxage=30, stale-while-revalidate=120');
