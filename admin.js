@@ -26,34 +26,50 @@ function ensureAdminMenuItem() {
     btn.onclick = ev => {
       ev.stopPropagation();
       closeProfileMenu();
-      openAdminPortal();
+      openAdminPortal(true);
     };
     syncBtn.insertAdjacentElement('beforebegin', btn);
   }
   return btn;
 }
 
-async function openAdminPortal() {
+function stopAdminPreviewAudio() {
+  if (window._admPreviewAudio) {
+    window._admPreviewAudio.pause();
+    window._admPreviewAudio.currentTime = 0;
+  }
+  const btn = document.getElementById('admInvPlayBtn');
+  if (btn) btn.innerText = '▶ सुनें';
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopAdminPreviewAudio();
+});
+window.addEventListener('pagehide', stopAdminPreviewAudio);
+
+async function openAdminPortal(pushUrl = true) {
   if (APP.authState !== 'ready' || !isAdminUser()) return;
   if (typeof AI_STATE !== 'undefined') AI_STATE.open = false;
   ADMIN_STATE.open = true;
+  if (pushUrl && location.pathname !== '/admin') {
+    history.pushState({ admin: true }, '', '/admin');
+  }
   renderAll();
   await Promise.all([loadAdminUsers(), loadAdminPrompt(), loadAdminInvite()]);
   if (ADMIN_STATE.open) renderAll();
 }
 
-function closeAdminPortal() {
-  if (window._admPreviewAudio && !window._admPreviewAudio.paused) {
-    window._admPreviewAudio.pause();
-  }
+function closeAdminPortal(pushUrl = true) {
+  stopAdminPreviewAudio();
   ADMIN_STATE.open = false;
+  if (pushUrl && location.pathname === '/admin') {
+    history.pushState({ vivahGuard: true }, '', '/' + (APP.homeTab || 'home'));
+  }
   renderAll();
 }
 
 function switchAdminTab(tab) {
-  if (window._admPreviewAudio && !window._admPreviewAudio.paused) {
-    window._admPreviewAudio.pause();
-  }
+  stopAdminPreviewAudio();
   ADMIN_STATE.tab = ['projects', 'tasks', 'hisaab', 'users', 'invite', 'prompt'].includes(tab) ? tab : 'projects';
   ADMIN_STATE.query = '';
   renderAll();
@@ -137,13 +153,30 @@ function admRowHtml(kind, id, title, rightMeta) {
   `;
 }
 
+function normalizeUserRole(raw) {
+  const v = String(raw || '').trim().toLowerCase();
+  if (v === 'pending') return 'Pending';
+  if (v === 'admin') return 'Admin';
+  return 'Member';
+}
+
 function adminUserStatusOptions(current) {
-  const base = ['Pending', 'Member', 'Approved', 'Admin'];
-  const cur = String(current || 'Member').trim();
-  const list = base.some(x => x.toLowerCase() === cur.toLowerCase()) ? base : [cur].concat(base);
-  return list.map(opt =>
-    `<option value="${esc(opt)}" ${opt.toLowerCase() === cur.toLowerCase() ? 'selected' : ''}>${esc(opt)}</option>`
+  const cur = normalizeUserRole(current);
+  return ['Pending', 'Member', 'Admin'].map(opt =>
+    `<option value="${opt}" ${opt === cur ? 'selected' : ''}>${opt}</option>`
   ).join('');
+}
+
+function checkAdminUserDirty(uid) {
+  const stEl = document.getElementById('admSt_' + uid);
+  const crEl = document.getElementById('admCr_' + uid);
+  const btn = document.getElementById('admBtn_' + uid);
+  if (!stEl || !crEl || !btn) return;
+  const origSt = stEl.dataset.orig || 'Member';
+  const origCr = Number(crEl.dataset.orig ?? 10);
+  const curCr = Math.max(0, Number(crEl.value === '' ? origCr : crEl.value));
+  const changed = stEl.value !== origSt || curCr !== origCr;
+  btn.disabled = !changed;
 }
 
 function renderAdminUsersList(matchAll) {
@@ -152,7 +185,7 @@ function renderAdminUsersList(matchAll) {
     .filter(u => matchAll([u.name, u.email, u.status]))
     .map(u => {
       const uid = String(u.id || '');
-      const st = u.status || 'Member';
+      const st = normalizeUserRole(u.status);
       const cr = u.ai_credits != null ? Number(u.ai_credits) : 10;
       return `
         <div class="adm-user-row">
@@ -161,12 +194,14 @@ function renderAdminUsersList(matchAll) {
             ${u.email ? `<div class="adm-user-email">${esc(u.email)}</div>` : ''}
           </div>
           <div class="adm-user-ctrls">
-            <select id="admSt_${esc(uid)}" class="adm-sel" aria-label="एक्सेस">
+            <select id="admSt_${esc(uid)}" data-orig="${esc(st)}" class="adm-sel" aria-label="एक्सेस"
+              onchange="checkAdminUserDirty('${esc(uid)}')">
               ${adminUserStatusOptions(st)}
             </select>
-            <input id="admCr_${esc(uid)}" type="number" min="0" class="adm-cr-inp"
-              value="${cr}" aria-label="AI क्रेडिट्स" />
-            <button type="button" class="adm-save-btn"
+            <input id="admCr_${esc(uid)}" data-orig="${cr}" type="number" min="0" class="adm-cr-inp"
+              value="${cr}" aria-label="AI क्रेडिट्स"
+              oninput="checkAdminUserDirty('${esc(uid)}')" />
+            <button id="admBtn_${esc(uid)}" type="button" class="adm-save-btn" disabled
               onclick="saveAdminUserInline('${esc(uid)}', this)">सेव</button>
           </div>
         </div>
@@ -203,16 +238,23 @@ function addInviteScheduleRow() {
 function previewAdminMusic(btn) {
   const url = (document.getElementById('admInvMusic')?.value || '').trim();
   if (!url) return showToast('पहले ऑडियो URL डालें');
-  if (!window._admPreviewAudio) window._admPreviewAudio = new Audio();
+  if (!window._admPreviewAudio) {
+    window._admPreviewAudio = new Audio();
+    window._admPreviewAudio.addEventListener('ended', () => {
+      const b = document.getElementById('admInvPlayBtn');
+      if (b) b.innerText = '▶ सुनें';
+    });
+  }
   const a = window._admPreviewAudio;
   if (!a.paused && a.src === url) {
     a.pause();
+    a.currentTime = 0;
     btn.innerText = '▶ सुनें';
     return;
   }
   a.src = url;
-  a.loop = true;
-  a.volume = 0.4;
+  a.loop = false;
+  a.volume = 0.45;
   a.play().then(() => {
     btn.innerText = '⏸ रोकें';
   }).catch(() => {
@@ -228,37 +270,39 @@ async function uploadAdminInviteMusic(inputEl) {
     return showToast('8 MB से छोटी ऑडियो फ़ाइल चुनें');
   }
 
+  stopAdminPreviewAudio();
   const ext = (file.name.split('.').pop() || 'mp3').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp3';
   const path = `wedding-bg-${Date.now()}.${ext}`;
   const upBtn = document.getElementById('admInvUploadBtn');
   setBtnBusy(upBtn, true, 'अपलोड...');
 
-  const { error: upErr } = await sb.storage
-    .from('invite-media')
-    .upload(path, file, { contentType: file.type || 'audio/mpeg', upsert: true });
+  try {
+    const { error: upErr } = await sb.storage
+      .from('invite-media')
+      .upload(path, file, { contentType: file.type || 'audio/mpeg', upsert: true });
 
-  setBtnBusy(upBtn, false);
-  inputEl.value = '';
+    if (upErr) {
+      showToast('Upload fail: ' + (upErr.message || 'bucket check'));
+      return;
+    }
 
-  if (upErr) {
-    return showToast('Upload fail: ' + (upErr.message || 'bucket check'));
+    const { data: pub } = sb.storage.from('invite-media').getPublicUrl(path);
+    const publicUrl = (pub && pub.publicUrl) || '';
+    const urlInp = document.getElementById('admInvMusic');
+    if (urlInp) urlInp.value = publicUrl;
+
+    await saveAdminInvite('म्यूजिक अपलोड हो गया');
+  } finally {
+    setBtnBusy(upBtn, false);
+    inputEl.value = '';
   }
-
-  const { data: pub } = sb.storage.from('invite-media').getPublicUrl(path);
-  const publicUrl = (pub && pub.publicUrl) || '';
-  const urlInp = document.getElementById('admInvMusic');
-  if (urlInp) urlInp.value = publicUrl;
-
-  await saveAdminInvite();
 }
 
 function clearAdminMusic() {
-  if (window._admPreviewAudio && !window._admPreviewAudio.paused) {
-    window._admPreviewAudio.pause();
-  }
+  stopAdminPreviewAudio();
   const urlInp = document.getElementById('admInvMusic');
   if (urlInp) urlInp.value = '';
-  saveAdminInvite();
+  saveAdminInvite('म्यूजिक हट गया');
 }
 
 function renderAdminInviteEditor() {
@@ -306,7 +350,7 @@ function renderAdminInviteEditor() {
           value="${esc(d.music_url || '')}" placeholder="अपलोड करें या MP3 URL पेस्ट करें..." />
         <button id="admInvUploadBtn" type="button" class="adm-save-btn"
           onclick="document.getElementById('admInvMusicFile').click()">📤 अपलोड</button>
-        <button type="button" class="adm-save-btn" style="background:#374151;"
+        <button id="admInvPlayBtn" type="button" class="adm-save-btn" style="background:#374151;"
           onclick="previewAdminMusic(this)">▶ सुनें</button>
         <button type="button" class="adm-act-btn" title="म्यूजिक हटाएं"
           onclick="clearAdminMusic()">✕</button>
@@ -602,17 +646,21 @@ async function saveAdminUserInline(uid, btn) {
   const stEl = document.getElementById('admSt_' + uid);
   const crEl = document.getElementById('admCr_' + uid);
   if (!stEl || !crEl) return;
-  const status = stEl.value;
+  const status = normalizeUserRole(stEl.value);
   const ai_credits = Math.max(0, Number(crEl.value || 0));
   const ai_credits_date = todayIstKey();
 
-  setBtnBusy(btn, true, '...');
+  setBtnBusy(btn, true, '');
   const { error } = await sb
     .from('users')
     .update({ status, ai_credits, ai_credits_date })
     .eq('id', uid);
   setBtnBusy(btn, false);
   if (error) return showToast('Update fail: ' + (error.message || 'error'));
+
+  stEl.dataset.orig = status;
+  crEl.dataset.orig = String(ai_credits);
+  btn.disabled = true;
 
   const pool = (APP.allUsers && APP.allUsers.length) ? APP.allUsers : APP.members;
   const u = pool.find(x => x.id === uid);
@@ -621,10 +669,10 @@ async function saveAdminUserInline(uid, btn) {
     AI_STATE.credits = ai_credits;
   }
   saveCache();
-  showToast('Saved');
+  showToast('सेव हो गया');
 }
 
-async function saveAdminInvite() {
+async function saveAdminInvite(successMsg) {
   const schedule_rows = Array.from(document.querySelectorAll('#admInvSchedBox .adm-sched-row'))
     .map(row => ({
       label: (row.querySelector('.adm-sch-lbl')?.value || '').trim(),
@@ -659,7 +707,7 @@ async function saveAdminInvite() {
 
   ADMIN_STATE.inviteData = payload;
   ADMIN_STATE.inviteLoaded = true;
-  showToast('Saved');
+  showToast(successMsg || 'Saved');
 }
 
 async function saveAdminPrompt() {
