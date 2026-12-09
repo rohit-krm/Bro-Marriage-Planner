@@ -7,6 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
@@ -396,7 +397,7 @@
         }
         return vid;
       } catch (e) {
-        return '';
+        return 'v_' + Math.random().toString(36).slice(2, 10);
       }
     }
 
@@ -693,8 +694,42 @@
     });
 
     // ==========================================
-    // 4. RECORD VIEW (SKIP ADMIN) & LOAD DATA
+    // 4. REAL-TIME PRESENCE + VIEW ANALYTICS
     // ==========================================
+    const SB_URL = 'https://syzbnovvjjhwqstmpjcq.supabase.co';
+    const SB_ANON = 'sb_publishable_b8s8T4_fK4f8-q6qF8V-7g_1Q2w3E4r';
+
+    function startLivePresence(vid) {
+      try {
+        if (!window.supabase || !window.supabase.createClient) return;
+        const client = window.supabase.createClient(SB_URL, SB_ANON, {
+          auth: { persistSession: false, autoRefreshToken: false }
+        });
+        const sessionKey = vid + '_' + Math.random().toString(36).slice(2, 7);
+        const ch = client.channel('invite-live-room', {
+          config: { presence: { key: sessionKey } }
+        });
+
+        ch.subscribe(status => {
+          if (status === 'SUBSCRIBED' && !document.hidden) {
+            ch.track({ vid, joined_at: Date.now() }).catch(() => {});
+          }
+        });
+
+        document.addEventListener('visibilitychange', () => {
+          if (document.hidden) {
+            ch.untrack().catch(() => {});
+          } else {
+            ch.track({ vid, joined_at: Date.now() }).catch(() => {});
+          }
+        });
+
+        window.addEventListener('beforeunload', () => {
+          ch.untrack().catch(() => {});
+        });
+      } catch (e) {}
+    }
+
     (async function initInvite() {
       animatePetals();
 
@@ -703,16 +738,8 @@
       })();
 
       if (!isAdminDevice) {
-        let currentViewId = null;
-
-        function sendLiveHeartbeat() {
-          if (!currentViewId || document.hidden) return;
-          fetch('/api/invite', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ pingId: currentViewId })
-          }).catch(() => {});
-        }
+        const vid = getVisitorId();
+        startLivePresence(vid);
 
         try {
           fetch('/api/invite', {
@@ -720,22 +747,10 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               ref: document.referrer || '',
-              vid: getVisitorId()
+              vid
             })
-          })
-            .then(r => (r.ok ? r.json() : null))
-            .then(info => {
-              if (info && info.id) {
-                currentViewId = info.id;
-                setInterval(sendLiveHeartbeat, 15000);
-              }
-            })
-            .catch(() => {});
+          }).catch(() => {});
         } catch (e) {}
-
-        document.addEventListener('visibilitychange', () => {
-          if (!document.hidden) sendLiveHeartbeat();
-        });
       }
 
       try {
