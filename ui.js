@@ -655,9 +655,8 @@ function qrIconSvg() {
 
 function externalLinkIconSvg() {
   return `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
-    <polyline points="15 3 21 3 21 9"></polyline>
-    <line x1="10" y1="14" x2="21" y2="3"></line>
+    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
   </svg>`;
 }
 
@@ -680,8 +679,8 @@ function renderInviteStripHtml() {
         <span>Open QR</span>
       </button>
       <a class="invite-strip-open" href="${esc(url)}" target="_blank" rel="noopener">
-        <span>Open Invite Link</span>
         ${externalLinkIconSvg()}
+        <span>Open Invite Link</span>
       </a>
       <button type="button" class="invite-strip-share" onclick="shareInviteLink()" title="लिंक शेयर करें" aria-label="लिंक शेयर करें">
         ${shareIconSvg()}
