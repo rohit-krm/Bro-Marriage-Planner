@@ -25,7 +25,6 @@
       user-select: none;
     }
 
-    /* Flower Canvas */
     #petalCanvas {
       position: fixed;
       inset: 0;
@@ -35,7 +34,6 @@
       z-index: 60;
     }
 
-    /* Golden Center Glow */
     .center-glow {
       position: fixed;
       inset: 0;
@@ -47,7 +45,6 @@
     }
     .center-glow.active { opacity: 1; }
 
-    /* Royal Velvet Curtains */
     .curtain-container {
       position: fixed;
       inset: 0;
@@ -55,8 +52,9 @@
       display: flex;
       overflow: hidden;
       pointer-events: auto;
+      cursor: pointer;
     }
-    .curtain-container.opened { pointer-events: none; }
+    .curtain-container.opened { pointer-events: none; cursor: default; }
 
     .toran-header {
       position: absolute;
@@ -116,7 +114,6 @@
     .curtain-container.opened .curtain-left { transform: translateX(-102%) skewY(-1deg); }
     .curtain-container.opened .curtain-right { transform: translateX(102%) skewY(1deg); }
 
-    /* Center Royal Seal Button */
     .royal-seal-wrapper {
       position: fixed;
       inset: 0;
@@ -145,8 +142,8 @@
     }
     .royal-seal-btn {
       pointer-events: auto;
-      width: 148px;
-      height: 148px;
+      width: 152px;
+      height: 152px;
       border-radius: 50%;
       border: 2px solid #FEF3C7;
       color: #4a0618;
@@ -168,15 +165,15 @@
     }
     .seal-hint {
       margin-top: 22px;
-      color: rgba(254, 243, 199, 0.88);
-      font-size: 0.78rem;
-      background: rgba(0, 0, 0, 0.35);
-      padding: 6px 14px;
+      color: rgba(254, 243, 199, 0.92);
+      font-size: 0.8rem;
+      font-weight: 600;
+      background: rgba(0, 0, 0, 0.38);
+      padding: 7px 16px;
       border-radius: 999px;
-      border: 1px solid rgba(251, 191, 36, 0.25);
+      border: 1px solid rgba(251, 191, 36, 0.3);
     }
 
-    /* Top Right Utility Pills */
     .top-controls {
       position: fixed;
       top: 12px;
@@ -213,7 +210,6 @@
     .ctrl-btn.muted { color: #9CA3AF; border-color: #E5E7EB; }
     .ctrl-btn:active { transform: scale(0.95); }
 
-    /* Invitation Card */
     .card {
       width: 100%;
       max-width: 440px;
@@ -302,16 +298,10 @@
 </head>
 <body>
 
-  <!-- Flower Petal Canvas -->
   <canvas id="petalCanvas"></canvas>
-
-  <!-- Golden Center Glow -->
   <div id="centerGlow" class="center-glow"></div>
-
-  <!-- Background Loop Audio Element -->
   <audio id="bgMusicAudio" loop preload="auto" playsinline></audio>
 
-  <!-- Royal Velvet Curtains Overlay -->
   <div id="curtainContainer" class="curtain-container" aria-hidden="true">
     <svg class="toran-header" width="100%" height="46" viewBox="0 0 1200 60" preserveAspectRatio="none">
       <defs>
@@ -328,7 +318,6 @@
     <div class="curtain-panel curtain-right"></div>
   </div>
 
-  <!-- Center Royal Seal Trigger -->
   <div id="sealWrapper" class="royal-seal-wrapper">
     <div class="ganesh-text">॥ श्री गणेशाय नमः ॥</div>
     <button id="openInviteBtn" type="button" class="royal-seal-btn">
@@ -341,12 +330,11 @@
         <circle cx="42" cy="42" r="2" fill="#750d28" stroke="none" />
       </svg>
       <span style="font-weight:800; font-size:1.05rem;">निमंत्रण खोलें</span>
-      <span style="font-size:0.7rem; font-weight:700; opacity:0.85; margin-top:2px;">स्पर्श करें</span>
+      <span style="font-size:0.72rem; font-weight:700; opacity:0.85; margin-top:2px;">यहाँ स्पर्श करें</span>
     </button>
-    <div class="seal-hint">पर्दा खुल रहा है या ऊपर टैप करें...</div>
+    <div class="seal-hint">निमंत्रण खोलने के लिए मुहर पर स्पर्श करें ✨</div>
   </div>
 
-  <!-- Floating Controls (Flower Shower & Clean SVG Volume Icon) -->
   <div id="topControls" class="top-controls">
     <button id="showerBtn" type="button" class="ctrl-btn" title="पुष्प वर्षा करें">
       <span>🌸</span><span>पुष्प वर्षा</span>
@@ -365,7 +353,6 @@
     </button>
   </div>
 
-  <!-- Main Invitation Card -->
   <main id="invitationCard" class="card">
     <div class="top">
       <div id="invTag" class="tag">सस्नेह निमंत्रण</div>
@@ -398,6 +385,19 @@
   <script>
     function esc(s) {
       return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function getVisitorId() {
+      try {
+        let vid = localStorage.getItem('vivah27_vid');
+        if (!vid) {
+          vid = 'v_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 9);
+          localStorage.setItem('vivah27_vid', vid);
+        }
+        return vid;
+      } catch (e) {
+        return '';
+      }
     }
 
     // ==========================================
@@ -529,17 +529,6 @@
     window.addEventListener('blur', pauseMusicOnHide);
     window.addEventListener('focus', resumeMusicOnVisible);
 
-    ['pointerdown', 'touchstart', 'click'].forEach(evt => {
-      document.addEventListener(evt, () => {
-        if (document.hidden || isMuted) return;
-        if (!musicStarted) {
-          startBackgroundMusic();
-        } else if (customMusicUrl && bgAudio.paused) {
-          bgAudio.play().catch(() => {});
-        }
-      }, { passive: true });
-    });
-
     // ==========================================
     // 2. CONTINUOUS FLOWER PETAL SHOWER
     // ==========================================
@@ -655,7 +644,7 @@
     }
 
     // ==========================================
-    // 3. CURTAIN REVEAL CONTROLLER
+    // 3. TOUCH-ONLY CURTAIN REVEAL CONTROLLER
     // ==========================================
     const curtainContainer = document.getElementById('curtainContainer');
     const sealWrapper = document.getElementById('sealWrapper');
@@ -664,12 +653,9 @@
     const topControls = document.getElementById('topControls');
     const tapHint = document.getElementById('tapHint');
 
-    let autoOpenTimer = null;
-
     function openCurtains() {
       if (isOpened) return;
       isOpened = true;
-      clearTimeout(autoOpenTimer);
 
       startBackgroundMusic();
       sealWrapper.classList.add('hidden-seal');
@@ -707,22 +693,20 @@
     });
 
     // ==========================================
-    // 4. RECORD VIEW + LOAD LIVE DATA (/api/invite)
+    // 4. RECORD VIEW (UNIQUE + REPEAT) & LOAD DATA
     // ==========================================
     (async function initInvite() {
       animatePetals();
-      autoOpenTimer = setTimeout(openCurtains, 1200);
 
-      // Track 1 view per browser tab session
       try {
-        if (!sessionStorage.getItem('vivah_inv_pinged')) {
-          sessionStorage.setItem('vivah_inv_pinged', '1');
-          fetch('/api/invite', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ref: document.referrer || '' })
-          }).catch(() => {});
-        }
+        fetch('/api/invite', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ref: document.referrer || '',
+            vid: getVisitorId()
+          })
+        }).catch(() => {});
       } catch (e) {}
 
       try {
@@ -769,7 +753,7 @@
 
         if (d.music_url && String(d.music_url).trim()) {
           customMusicUrl = String(d.music_url).trim();
-          if (isOpened && !isMuted) startBackgroundMusic();
+          bgAudio.src = customMusicUrl;
         }
       } catch (e) {}
     })();
