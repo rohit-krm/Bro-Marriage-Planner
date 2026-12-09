@@ -1658,3 +1658,70 @@ button, input, textarea, select { font-family: inherit; }
   background: var(--accent-soft);
   color: var(--accent);
 }
+.invite-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  align-items: center;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 6px 8px;
+  margin-bottom: 12px;
+}
+.invite-strip-qr {
+  justify-self: start;
+  border: 1px solid #FBCFE8;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: 999px;
+  padding: 6px 11px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.invite-strip-open {
+  justify-self: center;
+  text-decoration: none;
+  border: 1px solid var(--line);
+  background: #FAF8F5;
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.invite-strip-open:hover {
+  border-color: #FBCFE8;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.invite-strip-share {
+  justify-self: end;
+  height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  background: #FFF;
+  color: var(--ink);
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.invite-strip-share:hover {
+  background: #FAF8F5;
+  color: var(--accent);
+}
