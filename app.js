@@ -17,6 +17,7 @@ const APP = {
   chatByProject: {},
   notesByProject: {},
   payments: [],
+  files: [],
   homeTab: 'home',
   taskScope: 'mine',
   projectId: null,
@@ -64,7 +65,8 @@ function saveCache() {
     tasks: APP.tasks,
     chatByProject: APP.chatByProject,
     notesByProject: APP.notesByProject,
-    payments: APP.payments
+    payments: APP.payments,
+    files: APP.files
   }));
 }
 
@@ -84,6 +86,7 @@ function loadCache() {
     APP.chatByProject = raw.chatByProject || {};
     APP.notesByProject = raw.notesByProject || {};
     APP.payments = raw.payments || [];
+    APP.files = raw.files || [];
     return true;
   } catch (e) { return false; }
 }
@@ -134,7 +137,7 @@ function parseRoute(path) {
   if (ROOT_TABS.includes(first)) return { rootTab: first, pid: '', tab: 'task', taskId: null };
   const pid = first.toUpperCase();
   const rawTab = (parts[1] || '').toLowerCase();
-  const tab = ['chat', 'notes', 'hisaab'].includes(rawTab) ? rawTab : 'task';
+  const tab = ['chat', 'notes', 'hisaab', 'files'].includes(rawTab) ? rawTab : 'task';
   const taskId = tab === 'task' && parts[2] ? parts[2].toUpperCase() : null;
   return { rootTab: null, pid, tab, taskId };
 }
@@ -270,7 +273,7 @@ function upsertNoteLocal(note) {
 }
 
 async function loadAllData() {
-  const [cfgRes, memRes, prjRes, tskRes, chtRes, nteRes, payRes] = await Promise.all([
+  const [cfgRes, memRes, prjRes, tskRes, chtRes, nteRes, payRes, filRes] = await Promise.all([
     sb.from('app_config').select('*'),
     sb.from('users').select('id, user_id, name, email, dp, status'),
     sb.from('projects').select('*').neq('status', 'Archived').order('project_id'),
@@ -283,7 +286,11 @@ async function loadAllData() {
     sb.from('payments')
       .select('*')
       .order('paid_on', { ascending: false })
+      .order('created_at', { ascending: false }),
+    sb.from('project_files')
+      .select('*')
       .order('created_at', { ascending: false })
+      .limit(500)
   ]);
 
   const cfg = {};
@@ -300,6 +307,7 @@ async function loadAllData() {
   mergeChatRows(chtRes.data || []);
   groupNotes(nteRes.data || []);
   APP.payments = payRes.data || [];
+  APP.files = Array.isArray(filRes.data) ? filRes.data : [];
 
   document.getElementById('appTitle').innerText = APP.appName;
   saveCache();
@@ -448,6 +456,19 @@ function setupRealtime() {
         saveCache();
         if (APP.projectId) syncHeaderMode(getActiveProject());
         else renderHomeView();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'project_files' }, payload => {
+        if (payload.eventType === 'DELETE' && payload.old) {
+          APP.files = (APP.files || []).filter(f => f.file_id !== payload.old.file_id);
+        } else if (payload.new) {
+          const list = Array.isArray(APP.files) ? APP.files : [];
+          const idx = list.findIndex(f => f.file_id === payload.new.file_id);
+          if (idx > -1) list[idx] = payload.new;
+          else list.unshift(payload.new);
+          APP.files = list;
+        }
+        saveCache();
+        if (APP.projectId) renderProjectView();
       })
       .subscribe();
   }
