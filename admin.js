@@ -43,11 +43,17 @@ async function openAdminPortal() {
 }
 
 function closeAdminPortal() {
+  if (window._admPreviewAudio && !window._admPreviewAudio.paused) {
+    window._admPreviewAudio.pause();
+  }
   ADMIN_STATE.open = false;
   renderAll();
 }
 
 function switchAdminTab(tab) {
+  if (window._admPreviewAudio && !window._admPreviewAudio.paused) {
+    window._admPreviewAudio.pause();
+  }
   ADMIN_STATE.tab = ['projects', 'tasks', 'hisaab', 'users', 'invite', 'prompt'].includes(tab) ? tab : 'projects';
   ADMIN_STATE.query = '';
   renderAll();
@@ -110,6 +116,7 @@ async function loadAdminInvite() {
     venue_name: 'जौनपुर, उत्तर प्रदेश',
     venue_address: '',
     map_url: 'https://maps.app.goo.gl/H4YGTB6bXomSAVdh6',
+    music_url: '',
     note_text: 'सपरिवार पधारकर वर-वधू को आशीर्वाद दें।',
     contact_name: '',
     contact_phone: ''
@@ -193,6 +200,26 @@ function addInviteScheduleRow() {
   box.appendChild(div);
 }
 
+function previewAdminMusic(btn) {
+  const url = (document.getElementById('admInvMusic')?.value || '').trim();
+  if (!url) return showToast('पहले ऑडियो URL डालें');
+  if (!window._admPreviewAudio) window._admPreviewAudio = new Audio();
+  const a = window._admPreviewAudio;
+  if (!a.paused && a.src === url) {
+    a.pause();
+    btn.innerText = '▶ सुनें';
+    return;
+  }
+  a.src = url;
+  a.loop = true;
+  a.volume = 0.4;
+  a.play().then(() => {
+    btn.innerText = '⏸ रोकें';
+  }).catch(() => {
+    showToast('ऑडियो प्ले नहीं हो पाया');
+  });
+}
+
 function renderAdminInviteEditor() {
   const d = ADMIN_STATE.inviteData || {};
   return `
@@ -229,6 +256,13 @@ function renderAdminInviteEditor() {
 
       <label class="modal-lbl">Google Maps लोकेशन URL</label>
       <input id="admInvMap" class="modal-inp" value="${esc(d.map_url || '')}" placeholder="https://maps.app.goo.gl/..." />
+
+      <label class="modal-lbl">बैकग्राउंड म्यूजिक ऑडियो URL (MP3 / Loop)</label>
+      <div style="display:flex; gap:6px; align-items:center; margin-bottom:9px;">
+        <input id="admInvMusic" class="modal-inp" style="margin-bottom:0; flex:1;"
+          value="${esc(d.music_url || '')}" placeholder="https://.../wedding-shehnai.mp3" />
+        <button type="button" class="adm-save-btn" onclick="previewAdminMusic(this)">▶ सुनें</button>
+      </div>
 
       <label class="modal-lbl">विशेष संदेश / नोट</label>
       <textarea id="admInvNote" class="modal-inp" rows="3" placeholder="सपरिवार पधारकर...">${esc(d.note_text || '')}</textarea>
@@ -560,6 +594,7 @@ async function saveAdminInvite() {
     venue_name: (document.getElementById('admInvVenue')?.value || '').trim(),
     venue_address: (document.getElementById('admInvAddr')?.value || '').trim(),
     map_url: (document.getElementById('admInvMap')?.value || '').trim(),
+    music_url: (document.getElementById('admInvMusic')?.value || '').trim(),
     note_text: (document.getElementById('admInvNote')?.value || '').trim(),
     contact_name: (document.getElementById('admInvCName')?.value || '').trim(),
     contact_phone: (document.getElementById('admInvCPhone')?.value || '').trim(),
