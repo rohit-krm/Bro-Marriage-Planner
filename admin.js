@@ -11,9 +11,128 @@ const ADMIN_STATE = {
   analyticsRange: '7d',
   analyticsFrom: '',
   analyticsTo: '',
-  liveCheckActive: false,
-  liveChecking: false
+  liveCount: 0,
+  liveTrend: 'flat' // 'up' | 'down' | 'flat'
 };
+
+let _admLiveChannel = null;
+let _admLiveTick = null;
+
+function stopAdminLiveMonitor() {
+  if (_admLiveTick) {
+    clearInterval(_admLiveTick);
+    _admLiveTick = null;
+  }
+  if (_admLiveChannel) {
+    try { sb.removeChannel(_admLiveChannel); } catch (e) {}
+    _admLiveChannel = null;
+  }
+}
+
+function paintLiveDialogCounter(nextCount) {
+  const prev = ADMIN_STATE.liveCount;
+  if (nextCount > prev) ADMIN_STATE.liveTrend = 'up';
+  else if (nextCount < prev) ADMIN_STATE.liveTrend = 'down';
+  ADMIN_STATE.liveCount = nextCount;
+
+  const numEl = document.getElementById('liveModalNum');
+  const badgeEl = document.getElementById('liveModalTrend');
+  const timeEl = document.getElementById('liveModalTime');
+  if (!numEl) {
+    stopAdminLiveMonitor();
+    return;
+  }
+  numEl.innerText = String(nextCount);
+  numEl.classList.remove('bump-up', 'bump-down');
+  void numEl.offsetWidth;
+  if (nextCount > prev) numEl.classList.add('bump-up');
+  if (nextCount < prev) numEl.classList.add('bump-down');
+
+  if (badgeEl) {
+    if (nextCount > prev) {
+      badgeEl.innerText = `▲ +${nextCount - prev} नया विज़िटर जुड़ा`;
+      badgeEl.style.color = '#15803D';
+    } else if (nextCount < prev) {
+      badgeEl.innerText = `▼ -${prev - nextCount} विज़िटर बाहर गया`;
+      badgeEl.style.color = '#DC2626';
+    } else {
+      badgeEl.innerText = '● रियल-टाइम कनेक्टेड (Live)';
+      badgeEl.style.color = '#166534';
+    }
+  }
+  if (timeEl) {
+    timeEl.innerText = new Intl.DateTimeFormat('en-IN', {
+      timeZone: IST,
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: true
+    }).format(new Date());
+  }
+}
+
+function openLiveViewersModal() {
+  stopAdminLiveMonitor();
+  ADMIN_STATE.liveCount = 0;
+  ADMIN_STATE.liveTrend = 'flat';
+
+  openModal(`
+    <div class="inv-modal-head">
+      <div style="display:flex; align-items:center; gap:8px;">
+        <span class="live-dot"></span>
+        <h3 class="modal-title" style="margin:0;">लाइव इनवाइट व्यूअर्स</h3>
+      </div>
+      <button type="button" class="inv-modal-close" onclick="closeLiveViewersModal()" aria-label="बंद करें">✕</button>
+    </div>
+
+    <div style="text-align:center; padding:22px 12px; background:#FAF8F5; border:1px solid var(--line); border-radius:16px; margin-bottom:10px;">
+      <div id="liveModalNum" style="font-size:3.2rem; font-weight:800; line-height:1.1; color:var(--accent); font-variant-numeric:tabular-nums; transition:transform 0.25s, color 0.25s;">0</div>
+      <div id="liveModalTrend" style="font-size:0.84rem; font-weight:700; color:#166534; margin-top:8px;">● कनेक्ट हो रहा है...</div>
+      <div style="font-size:0.74rem; color:var(--muted); margin-top:4px;">अंतिम अपडेट: <span id="liveModalTime">--:--:--</span></div>
+    </div>
+
+    <div class="task-sub" style="text-align:center; font-size:0.78rem;">
+      जितनी देर यह बॉक्स खुला रहेगा, संख्या हर सेकंड लाइव अपडेट होगी।
+    </div>
+  `);
+
+  const ch = sb.channel('invite-live-room');
+  _admLiveChannel = ch;
+
+  const syncFromPresence = () => {
+    const state = ch.presenceState() || {};
+    const uniqueVisitors = new Set();
+    Object.values(state).forEach(metas => {
+      if (Array.isArray(metas)) {
+        metas.forEach(m => uniqueVisitors.add((m && m.vid) || Math.random()));
+      }
+    });
+    paintLiveDialogCounter(uniqueVisitors.size);
+  };
+
+  ch.on('presence', { event: 'sync' }, syncFromPresence)
+    .on('presence', { event: 'join' }, syncFromPresence)
+    .on('presence', { event: 'leave' }, syncFromPresence)
+    .subscribe(status => {
+      if (status === 'SUBSCRIBED') syncFromPresence();
+    });
+
+  // Update clock every second & auto-stop if modal is closed via backdrop
+  _admLiveTick = setInterval(() => {
+    const numEl = document.getElementById('liveModalNum');
+    const bg = document.getElementById('modalBackdrop');
+    if (!numEl || !bg || bg.classList.contains('hidden')) {
+      stopAdminLiveMonitor();
+      return;
+    }
+    syncFromPresence();
+  }, 1000);
+}
+
+function closeLiveViewersModal() {
+  stopAdminLiveMonitor();
+  closeModal();
+}
 
 function isAdminUser() {
   const p = APP.profile || {};
@@ -52,7 +171,10 @@ function stopAdminPreviewAudio() {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) stopAdminPreviewAudio();
 });
-window.addEventListener('pagehide', stopAdminPreviewAudio);
+window.addEventListener('pagehide', () => {
+  stopAdminPreviewAudio();
+  stopAdminLiveMonitor();
+});
 
 async function openAdminPortal(pushUrl = true) {
   if (APP.authState !== 'ready' || !isAdminUser()) return;
@@ -70,6 +192,7 @@ async function openAdminPortal(pushUrl = true) {
 
 function closeAdminPortal(pushUrl = true) {
   stopAdminPreviewAudio();
+  stopAdminLiveMonitor();
   ADMIN_STATE.open = false;
   if (pushUrl && location.pathname === '/admin') {
     history.pushState({ vivahGuard: true }, '', '/' + (APP.homeTab || 'home'));
@@ -79,6 +202,7 @@ function closeAdminPortal(pushUrl = true) {
 
 function switchAdminTab(tab) {
   stopAdminPreviewAudio();
+  stopAdminLiveMonitor();
   ADMIN_STATE.tab = ['projects', 'tasks', 'hisaab', 'users', 'invite', 'analytics', 'prompt'].includes(tab) ? tab : 'projects';
   ADMIN_STATE.query = '';
   renderAll();
@@ -155,30 +279,11 @@ async function loadAdminInvite() {
 async function loadAdminAnalytics() {
   const { data } = await sb
     .from('invite_views')
-    .select('viewed_at, last_seen_at, device_type, visitor_id, city, region, country')
+    .select('viewed_at, device_type, visitor_id, city, region, country')
     .order('viewed_at', { ascending: false })
     .limit(5000);
   ADMIN_STATE.analyticsData = Array.isArray(data) ? data : [];
   ADMIN_STATE.analyticsLoaded = true;
-}
-
-async function checkLiveViewersNow() {
-  ADMIN_STATE.liveCheckActive = true;
-  ADMIN_STATE.liveChecking = true;
-  const mount = document.getElementById('admListMount');
-  if (mount) mount.innerHTML = renderAdminAnalyticsView();
-
-  await loadAdminAnalytics();
-  ADMIN_STATE.liveChecking = false;
-  const mountAfter = document.getElementById('admListMount');
-  if (mountAfter) mountAfter.innerHTML = renderAdminAnalyticsView();
-}
-
-function closeLiveViewersCheck() {
-  ADMIN_STATE.liveCheckActive = false;
-  ADMIN_STATE.liveChecking = false;
-  const mount = document.getElementById('admListMount');
-  if (mount) mount.innerHTML = renderAdminAnalyticsView();
 }
 
 function setAnalyticsRange(range) {
@@ -242,21 +347,6 @@ function renderAdminAnalyticsView() {
   const now = new Date();
   const todayStr = fmtDay(now);
 
-  // Live viewers active in the last 45 seconds (calculated on-demand)
-  const liveCutoff = Date.now() - 45 * 1000;
-  const liveVids = new Set();
-  let liveAnon = 0;
-  allList.forEach(v => {
-    const seen = new Date(v.last_seen_at || v.viewed_at).getTime();
-    if (seen >= liveCutoff) {
-      const vid = String(v.visitor_id || '').trim();
-      if (vid) liveVids.add(vid);
-      else liveAnon++;
-    }
-  });
-  const liveNow = liveVids.size + liveAnon;
-
-  // Date filter window [startStr, endStr]
   let startStr = '';
   let endStr = todayStr;
   const rng = ADMIN_STATE.analyticsRange || '7d';
@@ -339,33 +429,18 @@ function renderAdminAnalyticsView() {
     `;
   }).join('');
 
-  const liveBarHtml = !ADMIN_STATE.liveCheckActive
-    ? `
-      <div class="an-live-bar">
-        <div class="an-live-left">
-          <span>लाइव विज़िटर स्टेटस</span>
-        </div>
-        <button type="button" class="adm-save-btn" onclick="checkLiveViewersNow()">● लाइव देखें</button>
-      </div>
-    `
-    : `
-      <div class="an-live-bar">
-        <div class="an-live-left">
-          <span class="live-dot"></span>
-          <span>अभी लाइव देख रहे हैं: <b>${liveNow}</b></span>
-          ${ADMIN_STATE.liveChecking ? '<span class="mini-spin"></span>' : ''}
-        </div>
-        <div style="display:flex; align-items:center; gap:6px;">
-          <button type="button" class="adm-save-btn" ${ADMIN_STATE.liveChecking ? 'disabled' : ''}
-            onclick="checkLiveViewersNow()">↻ अपडेट</button>
-          <button type="button" class="adm-act-btn" title="बंद करें"
-            onclick="closeLiveViewersCheck()">✕</button>
-        </div>
-      </div>
-    `;
-
   return `
-    ${liveBarHtml}
+    <div class="an-live-bar">
+      <div class="an-live-left">
+        <span class="live-dot"></span>
+        <span>लाइव विज़िटर स्टेटस</span>
+      </div>
+      <div style="display:flex; align-items:center; gap:6px;">
+        <button type="button" class="adm-save-btn" onclick="openLiveViewersModal()">● लाइव देखें</button>
+        <button type="button" class="adm-act-btn" title="रिफ्रेश करें"
+          onclick="loadAdminAnalytics().then(() => renderAll())">↻</button>
+      </div>
+    </div>
 
     <div class="an-filter-bar">
       <button type="button" class="tab-pill ${rng === 'today' ? 'active' : ''}" onclick="setAnalyticsRange('today')">आज</button>
