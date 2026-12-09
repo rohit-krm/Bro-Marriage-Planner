@@ -220,6 +220,47 @@ function previewAdminMusic(btn) {
   });
 }
 
+async function uploadAdminInviteMusic(inputEl) {
+  const file = inputEl && inputEl.files && inputEl.files[0];
+  if (!file) return;
+  if (file.size > 8 * 1024 * 1024) {
+    inputEl.value = '';
+    return showToast('8 MB से छोटी ऑडियो फ़ाइल चुनें');
+  }
+
+  const ext = (file.name.split('.').pop() || 'mp3').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp3';
+  const path = `wedding-bg-${Date.now()}.${ext}`;
+  const upBtn = document.getElementById('admInvUploadBtn');
+  setBtnBusy(upBtn, true, 'अपलोड...');
+
+  const { error: upErr } = await sb.storage
+    .from('invite-media')
+    .upload(path, file, { contentType: file.type || 'audio/mpeg', upsert: true });
+
+  setBtnBusy(upBtn, false);
+  inputEl.value = '';
+
+  if (upErr) {
+    return showToast('Upload fail: ' + (upErr.message || 'bucket check'));
+  }
+
+  const { data: pub } = sb.storage.from('invite-media').getPublicUrl(path);
+  const publicUrl = (pub && pub.publicUrl) || '';
+  const urlInp = document.getElementById('admInvMusic');
+  if (urlInp) urlInp.value = publicUrl;
+
+  await saveAdminInvite();
+}
+
+function clearAdminMusic() {
+  if (window._admPreviewAudio && !window._admPreviewAudio.paused) {
+    window._admPreviewAudio.pause();
+  }
+  const urlInp = document.getElementById('admInvMusic');
+  if (urlInp) urlInp.value = '';
+  saveAdminInvite();
+}
+
 function renderAdminInviteEditor() {
   const d = ADMIN_STATE.inviteData || {};
   return `
@@ -257,11 +298,18 @@ function renderAdminInviteEditor() {
       <label class="modal-lbl">Google Maps लोकेशन URL</label>
       <input id="admInvMap" class="modal-inp" value="${esc(d.map_url || '')}" placeholder="https://maps.app.goo.gl/..." />
 
-      <label class="modal-lbl">बैकग्राउंड म्यूजिक ऑडियो URL (MP3 / Loop)</label>
-      <div style="display:flex; gap:6px; align-items:center; margin-bottom:9px;">
-        <input id="admInvMusic" class="modal-inp" style="margin-bottom:0; flex:1;"
-          value="${esc(d.music_url || '')}" placeholder="https://.../wedding-shehnai.mp3" />
-        <button type="button" class="adm-save-btn" onclick="previewAdminMusic(this)">▶ सुनें</button>
+      <label class="modal-lbl">बैकग्राउंड म्यूजिक (MP3 / ऑडियो अपलोड या लिंक)</label>
+      <input id="admInvMusicFile" type="file" accept="audio/*" class="hidden"
+        onchange="uploadAdminInviteMusic(this)" />
+      <div style="display:flex; gap:6px; align-items:center; margin-bottom:9px; flex-wrap:wrap;">
+        <input id="admInvMusic" class="modal-inp" style="margin-bottom:0; flex:1; min-width:140px;"
+          value="${esc(d.music_url || '')}" placeholder="अपलोड करें या MP3 URL पेस्ट करें..." />
+        <button id="admInvUploadBtn" type="button" class="adm-save-btn"
+          onclick="document.getElementById('admInvMusicFile').click()">📤 अपलोड</button>
+        <button type="button" class="adm-save-btn" style="background:#374151;"
+          onclick="previewAdminMusic(this)">▶ सुनें</button>
+        <button type="button" class="adm-act-btn" title="म्यूजिक हटाएं"
+          onclick="clearAdminMusic()">✕</button>
       </div>
 
       <label class="modal-lbl">विशेष संदेश / नोट</label>
