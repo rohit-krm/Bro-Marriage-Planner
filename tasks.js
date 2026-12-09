@@ -129,6 +129,13 @@ async function confirmTaskStageToggle(taskId) {
 
   t.stage = nextStage;
   t.pakka = true;
+  if (typeof logActivity === 'function') {
+    logActivity({
+      projectId: t.project_id,
+      actionType: 'task_stage',
+      summary: `${t.kaam} → ${nextStage}`
+    });
+  }
   saveCache();
   closeModal();
   showToast('Saved');
@@ -194,11 +201,13 @@ function buildTaskRowHtml(t, prjName) {
   const isMe = Boolean(t.owner_id && t.owner_id === myUid());
   const ownerNm = resolvePersonName(t.owner_id, t.owner_name);
   const hasMoney = (t.budget != null && t.budget !== '' && Number(t.budget) > 0) || taskPaidSum(t.task_id) > 0;
+  const fileCount = typeof projectFilesFor === 'function' ? projectFilesFor(t.project_id, t.task_id).length : 0;
 
   const metaParts = [];
   if (prjName) metaParts.push(`<span class="prj-soft">${esc(prjName)}</span>`);
   if (dateShort) metaParts.push(`<span class="task-meta-date-short">${esc(dateShort)}</span>`);
   if (moneyShort) metaParts.push(`<span class="money-chip">${esc(moneyShort)}</span>`);
+  if (fileCount > 0) metaParts.push(`<span class="money-chip">📎 ${fileCount}</span>`);
   if (noteShort) metaParts.push(`<span class="task-meta-note-inline">${esc(noteShort)}</span>`);
   const metaHtml = metaParts.length
     ? `<div class="task-meta-line">${metaParts.join('<span>·</span>')}</div>`
@@ -493,6 +502,15 @@ function renderTaskDetailPageHtml(prj, t) {
       <td class="pay-tbl-amt">${formatINR(p.amount)}</td>
     </tr>`).join('');
 
+  const filesStripHtml = typeof renderAttachedFilesStrip === 'function'
+    ? renderAttachedFilesStrip({
+        projectId: prj.project_id,
+        taskId: t.task_id,
+        defaultTitle: t.kaam,
+        label: 'काम की पर्चियाँ'
+      })
+    : '';
+
   return `
     <div class="ws-body">
       <div class="task-page">
@@ -548,6 +566,7 @@ function renderTaskDetailPageHtml(prj, t) {
 
           <label class="modal-lbl">नोट</label>
           <textarea id="eTskNote" class="notion-note" placeholder="इस काम से जुड़ी बात लिखें...">${esc(t.note || '')}</textarea>
+          ${filesStripHtml}
           <div class="modal-actions">
             <button id="saveTaskPageBtn" type="button" class="btn-primary" onclick="saveEditedTask('${t.task_id}')">Save</button>
           </div>
@@ -606,6 +625,9 @@ async function saveQuickTask() {
   if (error) return showToast('Save fail: ' + (error.message || 'error'));
 
   APP.tasks.push(row);
+  if (typeof logActivity === 'function') {
+    logActivity({ projectId: project_id, actionType: 'task_add', summary: `नया काम जोड़ा: ${kaam}` });
+  }
   saveCache();
   closeModal();
   showToast('Saved');
@@ -661,6 +683,9 @@ async function saveNewTask() {
   if (error) return showToast('Save fail: ' + (error.message || 'error'));
 
   APP.tasks.push(row);
+  if (typeof logActivity === 'function') {
+    logActivity({ projectId: APP.projectId, actionType: 'task_add', summary: `नया काम जोड़ा: ${kaam}` });
+  }
   saveCache();
   closeModal();
   showToast('Saved');
@@ -703,6 +728,9 @@ async function saveEditedTask(taskId) {
   if (error) return showToast('Update fail: ' + (error.message || 'error'));
 
   Object.assign(t, { kaam, stage, pakka, tarikh, owner_id, owner_name, note, budget });
+  if (typeof logActivity === 'function') {
+    logActivity({ projectId: t.project_id, actionType: 'task_edit', summary: `काम अपडेट किया: ${kaam}` });
+  }
   saveCache();
   showToast('Saved');
   closeTaskPage();
