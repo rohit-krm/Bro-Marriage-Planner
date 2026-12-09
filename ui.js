@@ -333,10 +333,45 @@ function ensureHeaderActionBtn() {
 function syncHeaderAction(prj) {
   const btn = ensureHeaderActionBtn();
   if (!btn) return;
-  if (APP.authState !== 'ready' || prj) {
+  if (APP.authState !== 'ready') {
     btn.classList.add('hidden');
     return;
   }
+
+  // Inside a project: show context '+ Add' button in top-right (replaces Share)
+  if (prj) {
+    const focused = APP.subTab === 'task' && APP.focusTaskId;
+    if (focused || APP.subTab === 'chat') {
+      btn.classList.add('hidden');
+      return;
+    }
+    btn.classList.remove('hidden');
+    if (APP.subTab === 'task') {
+      btn.innerHTML = '<span>+ Kaam</span>';
+      btn.title = 'नया काम जोड़ें';
+      btn.onclick = () => openAddTaskModal();
+    } else if (APP.subTab === 'notes') {
+      btn.innerHTML = '<span>+ Note</span>';
+      btn.title = 'नया नोट लिखें';
+      btn.onclick = () => openNoteEditor();
+    } else if (APP.subTab === 'hisaab') {
+      btn.innerHTML = '<span>+ खर्च</span>';
+      btn.title = 'नया खर्च जोड़ें';
+      btn.onclick = () => openAddPaymentModal(prj.project_id, '');
+    } else if (APP.subTab === 'files') {
+      btn.innerHTML = '<span>+ File</span>';
+      btn.title = 'पर्ची / रसीद अपलोड करें';
+      btn.onclick = () => {
+        if (typeof openFileUploadPicker === 'function') {
+          openFileUploadPicker({ projectId: prj.project_id });
+        }
+      };
+    } else {
+      btn.classList.add('hidden');
+    }
+    return;
+  }
+
   if ((typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open) ||
       (typeof ACTIVITY_STATE !== 'undefined' && ACTIVITY_STATE.open)) {
     btn.classList.remove('hidden');
@@ -389,11 +424,12 @@ function syncHeaderMode(prj) {
   const slot = document.getElementById('prjHeaderSlot');
   const shareBtn = document.getElementById('hdrShareBtn');
 
+  if (shareBtn) shareBtn.classList.add('hidden');
+
   if (typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open && APP.authState === 'ready') {
     bar.classList.remove('in-project');
     brand.classList.remove('hidden');
     slot.classList.add('hidden');
-    shareBtn.classList.add('hidden');
     document.getElementById('appTitle').innerText = 'एडमिन पोर्टल';
     syncHeaderAction(null);
     return;
@@ -403,7 +439,6 @@ function syncHeaderMode(prj) {
     bar.classList.remove('in-project');
     brand.classList.remove('hidden');
     slot.classList.add('hidden');
-    shareBtn.classList.add('hidden');
     document.getElementById('appTitle').innerText = 'एक्टिविटी लॉग';
     syncHeaderAction(null);
     return;
@@ -413,7 +448,6 @@ function syncHeaderMode(prj) {
     bar.classList.remove('in-project');
     brand.classList.remove('hidden');
     slot.classList.add('hidden');
-    shareBtn.classList.add('hidden');
     document.getElementById('appTitle').innerText = 'AI Saathi';
     syncHeaderAction(null);
     return;
@@ -425,7 +459,6 @@ function syncHeaderMode(prj) {
     bar.classList.add('in-project');
     brand.classList.add('hidden');
     slot.classList.remove('hidden');
-    shareBtn.classList.remove('hidden');
     const focused = APP.subTab === 'task' && APP.focusTaskId
       ? APP.tasks.find(t => t.task_id === APP.focusTaskId && t.project_id === prj.project_id)
       : null;
@@ -440,7 +473,6 @@ function syncHeaderMode(prj) {
     bar.classList.remove('in-project');
     brand.classList.remove('hidden');
     slot.classList.add('hidden');
-    shareBtn.classList.add('hidden');
   }
   syncHeaderAction(prj);
 }
@@ -891,27 +923,28 @@ function renderProjectView() {
     return;
   }
 
-  let actionBtn = '';
-  if (APP.subTab === 'task') actionBtn = `<button class="btn-primary" onclick="openAddTaskModal()">+ Kaam</button>`;
-  if (APP.subTab === 'notes') actionBtn = `<button class="btn-primary" onclick="openNoteEditor()">+ Note</button>`;
-  if (APP.subTab === 'hisaab') actionBtn = `<button class="btn-primary" onclick="openAddPaymentModal('${esc(prj.project_id)}', '')">+ खर्च</button>`;
-
   let body = '';
   if (APP.subTab === 'task') body = renderTasksHtml(prj.project_id);
   else if (APP.subTab === 'notes') body = renderNotesHtml(prj.project_id);
   else if (APP.subTab === 'hisaab') body = renderProjectHisaabHtml(prj.project_id);
-  else body = renderChatHtml(prj.project_id);
+  else if (APP.subTab === 'files') {
+    body = typeof renderProjectFilesHtml === 'function'
+      ? renderProjectFilesHtml(prj.project_id)
+      : '<div class="empty-state">Files लोड हो रहा है...</div>';
+  } else {
+    body = renderChatHtml(prj.project_id);
+  }
 
   view.innerHTML = `
     <div class="sub-bar">
-      <div class="sub-inner">
+      <div class="sub-inner" style="overflow-x:auto;">
         <div class="tab-pills">
           <button class="tab-pill ${APP.subTab === 'task' ? 'active' : ''}" onclick="switchSubTab('task')">Kaam</button>
           <button class="tab-pill ${APP.subTab === 'chat' ? 'active' : ''}" onclick="switchSubTab('chat')">Chat</button>
           <button class="tab-pill ${APP.subTab === 'notes' ? 'active' : ''}" onclick="switchSubTab('notes')">Notes</button>
           <button class="tab-pill ${APP.subTab === 'hisaab' ? 'active' : ''}" onclick="switchSubTab('hisaab')">Hisaab</button>
+          <button class="tab-pill ${APP.subTab === 'files' ? 'active' : ''}" onclick="switchSubTab('files')">Files</button>
         </div>
-        ${actionBtn}
       </div>
     </div>
     ${body}
