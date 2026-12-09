@@ -339,7 +339,10 @@ function syncHeaderAction(prj) {
   }
   if ((typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open) ||
       (typeof ACTIVITY_STATE !== 'undefined' && ACTIVITY_STATE.open)) {
-    btn.classList.add('hidden');
+    btn.classList.remove('hidden');
+    btn.innerHTML = '<span>‹ होम</span>';
+    btn.title = 'होम पर जाएं';
+    btn.onclick = () => goHome();
     return;
   }
   if (typeof AI_STATE !== 'undefined' && AI_STATE.open) {
@@ -661,7 +664,7 @@ function externalLinkIconSvg() {
 }
 
 function shareIconSvg() {
-  return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <circle cx="18" cy="5" r="3"></circle>
     <circle cx="6" cy="12" r="3"></circle>
     <circle cx="18" cy="19" r="3"></circle>
@@ -701,8 +704,9 @@ function openInviteQrModal() {
     <div class="invite-qr-box">${svg || '<div class="empty-state">QR लोड नहीं हुआ</div>'}</div>
     <div class="inv-modal-foot">
       <a class="inv-url-pill" href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>
-      <button type="button" class="invite-strip-share" onclick="shareInviteLink()" title="लिंक शेयर करें" aria-label="लिंक शेयर करें">
+      <button type="button" class="invite-strip-share" onclick="shareInviteLink()" title="लिंक शेयर करें">
         ${shareIconSvg()}
+        <span>Share</span>
       </button>
     </div>
   `);
