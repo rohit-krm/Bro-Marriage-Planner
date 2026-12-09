@@ -640,7 +640,6 @@
     function animatePetals() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      // Gentle continuous shower that never stops while tab is active
       if (isOpened && !document.hidden && petals.length < 34) {
         if (Math.random() < 0.32) petals.push(new Petal());
       }
@@ -678,7 +677,6 @@
       curtainContainer.classList.add('opened');
       invitationCard.classList.add('visible');
 
-      // Initial grand shower
       spawnShower(90);
       setTimeout(() => spawnShower(55), 650);
 
@@ -709,11 +707,23 @@
     });
 
     // ==========================================
-    // 4. LOAD LIVE DATA FROM SUPABASE (/api/invite)
+    // 4. RECORD VIEW + LOAD LIVE DATA (/api/invite)
     // ==========================================
     (async function initInvite() {
       animatePetals();
       autoOpenTimer = setTimeout(openCurtains, 1200);
+
+      // Track 1 view per browser tab session
+      try {
+        if (!sessionStorage.getItem('vivah_inv_pinged')) {
+          sessionStorage.setItem('vivah_inv_pinged', '1');
+          fetch('/api/invite', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ref: document.referrer || '' })
+          }).catch(() => {});
+        }
+      } catch (e) {}
 
       try {
         const res = await fetch('/api/invite');
