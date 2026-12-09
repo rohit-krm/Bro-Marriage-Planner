@@ -50,20 +50,6 @@ export default async function handler(req, res) {
 
   if (req.method === 'POST') {
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
-
-    // Lightweight heartbeat update for live viewer count
-    if (body.pingId) {
-      const idNum = Number(body.pingId);
-      if (Number.isFinite(idNum) && idNum > 0) {
-        await fetch(`${sbUrl}/rest/v1/invite_views?id=eq.${idNum}`, {
-          method: 'PATCH',
-          headers,
-          body: JSON.stringify({ last_seen_at: new Date().toISOString() })
-        }).catch(() => {});
-      }
-      return res.status(200).json({ ok: true });
-    }
-
     const ua = String(req.headers['user-agent'] || '');
     const device_type = /mobile|android|iphone|ipad/i.test(ua) ? 'Mobile' : 'Desktop';
     const referrer = String(body.ref || req.headers.referer || '').slice(0, 180);
@@ -76,30 +62,25 @@ export default async function handler(req, res) {
       : rawRegion
     ).slice(0, 80);
     const city = cleanGeoHeader(req.headers['x-vercel-ip-city']).slice(0, 80);
-    const nowIso = new Date().toISOString();
 
-    let viewId = null;
-    try {
-      const ins = await fetch(`${sbUrl}/rest/v1/invite_views?select=id`, {
-        method: 'POST',
-        headers: { ...headers, Prefer: 'return=representation' },
-        body: JSON.stringify({
-          device_type,
-          referrer,
-          visitor_id,
-          country,
-          region,
-          city,
-          last_seen_at: nowIso
-        })
-      });
-      if (ins.ok) {
-        const created = await ins.json();
-        if (Array.isArray(created) && created[0]) viewId = created[0].id;
-      }
-    } catch (e) {}
+    const ins = await fetch(`${sbUrl}/rest/v1/invite_views`, {
+      method: 'POST',
+      headers: { ...headers, Prefer: 'return=minimal' },
+      body: JSON.stringify({
+        device_type,
+        referrer,
+        visitor_id,
+        country,
+        region,
+        city
+      })
+    });
 
-    return res.status(200).json({ ok: true, id: viewId });
+    if (!ins.ok) {
+      const errTxt = await ins.text().catch(() => '');
+      return res.status(500).json({ ok: false, error: errTxt });
+    }
+    return res.status(200).json({ ok: true });
   }
 
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
