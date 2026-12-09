@@ -394,12 +394,13 @@
     // ==========================================
     let isMuted = false;
     let musicStarted = false;
+    let pausedByHidden = false;
     let customMusicUrl = '';
     let audioCtx = null;
     let fallbackLoopTimer = null;
 
     const bgAudio = document.getElementById('bgMusicAudio');
-    bgAudio.volume = 0.35; // Soft pleasant background level
+    bgAudio.volume = 0.35;
 
     function ensureAudioCtx() {
       if (!audioCtx) {
@@ -418,10 +419,9 @@
       }
     }
 
-    // Gentle soft Raag Bhupali chime loop if no custom MP3 URL is configured
     function startSoftAmbientFallback() {
       stopFallbackLoop();
-      if (isMuted) return;
+      if (isMuted || document.hidden) return;
       ensureAudioCtx();
       if (!audioCtx) return;
 
@@ -429,7 +429,7 @@
       let idx = 0;
 
       const tick = () => {
-        if (isMuted || customMusicUrl) return;
+        if (isMuted || customMusicUrl || document.hidden) return;
         try {
           ensureAudioCtx();
           const now = audioCtx.currentTime;
@@ -454,7 +454,7 @@
     }
 
     function startBackgroundMusic() {
-      if (isMuted) return;
+      if (isMuted || document.hidden) return;
       if (customMusicUrl) {
         stopFallbackLoop();
         if (bgAudio.src !== customMusicUrl) {
@@ -462,9 +462,7 @@
         }
         bgAudio.play().then(() => {
           musicStarted = true;
-        }).catch(() => {
-          // Browser blocked autoplay before user gesture; will retry on first touch
-        });
+        }).catch(() => {});
       } else {
         startSoftAmbientFallback();
         musicStarted = true;
@@ -473,6 +471,7 @@
 
     function toggleSound() {
       isMuted = !isMuted;
+      pausedByHidden = false;
       document.getElementById('soundIcon').textContent = isMuted ? '🔇' : '🔊';
       if (isMuted) {
         bgAudio.pause();
@@ -487,12 +486,37 @@
       toggleSound();
     });
 
-    // Unlock audio on first user interaction anywhere if browser blocked initial autoplay
+    function pauseMusicOnHide() {
+      if (isMuted) return;
+      if (customMusicUrl && !bgAudio.paused) {
+        bgAudio.pause();
+        pausedByHidden = true;
+      } else if (!customMusicUrl && fallbackLoopTimer) {
+        stopFallbackLoop();
+        pausedByHidden = true;
+      }
+    }
+
+    function resumeMusicOnVisible() {
+      if (isMuted || !isOpened || !pausedByHidden || document.hidden) return;
+      pausedByHidden = false;
+      startBackgroundMusic();
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) pauseMusicOnHide();
+      else resumeMusicOnVisible();
+    });
+    window.addEventListener('pagehide', pauseMusicOnHide);
+    window.addEventListener('blur', pauseMusicOnHide);
+    window.addEventListener('focus', resumeMusicOnVisible);
+
     ['pointerdown', 'touchstart', 'click'].forEach(evt => {
       document.addEventListener(evt, () => {
-        if (!isMuted && !musicStarted) {
+        if (document.hidden || isMuted) return;
+        if (!musicStarted) {
           startBackgroundMusic();
-        } else if (!isMuted && customMusicUrl && bgAudio.paused) {
+        } else if (customMusicUrl && bgAudio.paused) {
           bgAudio.play().catch(() => {});
         }
       }, { passive: true });
@@ -597,7 +621,7 @@
 
     function animatePetals() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      if (isOpened && petals.length < 26 && Math.random() < 0.14) {
+      if (isOpened && !document.hidden && petals.length < 26 && Math.random() < 0.14) {
         petals.push(new Petal());
       }
       for (let i = petals.length - 1; i >= 0; i--) {
