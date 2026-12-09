@@ -1435,3 +1435,24 @@ button, input, textarea, select { font-family: inherit; }
 .adm-sched-row .modal-inp {
   margin-bottom: 0;
 }
+.adm-save-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 52px;
+  transition: opacity 0.2s, transform 0.15s;
+}
+.adm-save-btn:disabled {
+  opacity: 0.36;
+  cursor: not-allowed;
+}
+.adm-save-btn:not(:disabled):active {
+  transform: scale(0.96);
+}
+.adm-save-btn .mini-spin {
+  width: 13px;
+  height: 13px;
+  border-color: rgba(255, 255, 255, 0.4);
+  border-top-color: #FFF;
+}
