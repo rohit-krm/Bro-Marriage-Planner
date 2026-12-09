@@ -680,10 +680,11 @@ function renderInviteStripHtml() {
       </button>
       <a class="invite-strip-open" href="${esc(url)}" target="_blank" rel="noopener">
         ${externalLinkIconSvg()}
-        <span>Open Invite Link</span>
+        <span>Invite Link</span>
       </a>
-      <button type="button" class="invite-strip-share" onclick="shareInviteLink()" title="लिंक शेयर करें" aria-label="लिंक शेयर करें">
+      <button type="button" class="invite-strip-share" onclick="shareInviteLink()" title="लिंक शेयर करें">
         ${shareIconSvg()}
+        <span>Share</span>
       </button>
     </div>
   `;
