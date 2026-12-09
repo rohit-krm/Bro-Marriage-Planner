@@ -1,4 +1,7 @@
 const ADMIN_STATE = {
+  analyticsRange: '7d', // 'today' | '7d' | '30d' | 'all' | 'custom'
+  analyticsFrom: '',
+  analyticsTo: '',
   open: false,
   tab: 'projects',
   query: '',
@@ -149,32 +152,59 @@ async function loadAdminInvite() {
 async function loadAdminAnalytics() {
   const { data } = await sb
     .from('invite_views')
-    .select('viewed_at, device_type, visitor_id, city, region, country')
+    .select('viewed_at, last_seen_at, device_type, visitor_id, city, region, country')
     .order('viewed_at', { ascending: false })
     .limit(5000);
   ADMIN_STATE.analyticsData = Array.isArray(data) ? data : [];
   ADMIN_STATE.analyticsLoaded = true;
 }
 
-function renderGeoBreakdownHtml(mapObj, emptyMsg) {
-  const entries = Object.entries(mapObj)
+function setAnalyticsRange(range) {
+  ADMIN_STATE.analyticsRange = range;
+  const mount = document.getElementById('admListMount');
+  if (mount) mount.innerHTML = renderAdminAnalyticsView();
+}
+
+function setAnalyticsCustomDate(which, val) {
+  if (which === 'from') ADMIN_STATE.analyticsFrom = val || '';
+  if (which === 'to') ADMIN_STATE.analyticsTo = val || '';
+  ADMIN_STATE.analyticsRange = 'custom';
+  const mount = document.getElementById('admListMount');
+  if (mount) mount.innerHTML = renderAdminAnalyticsView();
+}
+
+function renderStackedGeoHtml(geoMap, emptyMsg) {
+  const entries = Object.entries(geoMap)
     .filter(([k]) => k)
-    .sort((a, b) => b[1] - a[1])
+    .map(([name, info]) => {
+      const unique = info.vids.size + info.anon;
+      const total = info.total;
+      const repeat = Math.max(0, total - unique);
+      return { name, unique, repeat, total };
+    })
+    .sort((a, b) => b.total - a.total)
     .slice(0, 8);
+
   if (!entries.length) {
     return `<div class="empty-state" style="padding:14px;">${esc(emptyMsg)}</div>`;
   }
-  const topVal = entries[0][1] || 1;
-  return entries.map(([name, cnt]) => {
-    const pct = Math.max(4, Math.round((cnt / topVal) * 100));
+  const topTotal = entries[0].total || 1;
+
+  return entries.map(e => {
+    const totalPct = Math.max(6, Math.round((e.total / topTotal) * 100));
+    const uniqueShare = e.total > 0 ? Math.round((e.unique / e.total) * 100) : 0;
+    const repeatShare = Math.max(0, 100 - uniqueShare);
     return `
       <div class="geo-row">
         <div class="geo-top">
-          <span class="geo-name">${esc(name)}</span>
-          <span class="geo-cnt">${cnt}</span>
+          <span class="geo-name">${esc(e.name)}</span>
+          <span class="geo-cnt"><b style="color:#15803D;">${e.unique}</b> / ${e.total}</span>
         </div>
         <div class="geo-track">
-          <div class="geo-fill" style="width:${pct}%"></div>
+          <div class="geo-stack" style="width:${totalPct}%">
+            ${uniqueShare > 0 ? `<span class="geo-seg-uniq" style="width:${uniqueShare}%" title="Unique: ${e.unique}"></span>` : ''}
+            ${repeatShare > 0 ? `<span class="geo-seg-rep" style="width:${repeatShare}%" title="Repeat: ${e.repeat}"></span>` : ''}
+          </div>
         </div>
       </div>
     `;
@@ -185,51 +215,90 @@ function renderAdminAnalyticsView() {
   if (!ADMIN_STATE.analyticsLoaded) {
     return '<div class="empty-state">एनालिटिक्स लोड हो रहा है...</div>';
   }
-  const list = ADMIN_STATE.analyticsData || [];
+  const allList = ADMIN_STATE.analyticsData || [];
   const fmtDay = d => new Intl.DateTimeFormat('en-CA', { timeZone: IST }).format(d);
   const now = new Date();
   const todayStr = fmtDay(now);
-  const monthPrefix = todayStr.slice(0, 7);
 
-  let todayCount = 0;
-  let monthCount = 0;
+  // Live viewers active in the last 90 seconds
+  const liveCutoff = Date.now() - 90 * 1000;
+  const liveVids = new Set();
+  let liveAnon = 0;
+  allList.forEach(v => {
+    const seen = new Date(v.last_seen_at || v.viewed_at).getTime();
+    if (seen >= liveCutoff) {
+      const vid = String(v.visitor_id || '').trim();
+      if (vid) liveVids.add(vid);
+      else liveAnon++;
+    }
+  });
+  const liveNow = liveVids.size + liveAnon;
+
+  // Compute active date window [startStr, endStr]
+  let startStr = '';
+  let endStr = todayStr;
+  const rng = ADMIN_STATE.analyticsRange || '7d';
+  if (rng === 'today') {
+    startStr = todayStr;
+  } else if (rng === '7d') {
+    startStr = fmtDay(new Date(now.getTime() - 6 * 86400000));
+  } else if (rng === '30d') {
+    startStr = fmtDay(new Date(now.getTime() - 29 * 86400000));
+  } else if (rng === 'custom') {
+    startStr = ADMIN_STATE.analyticsFrom || '';
+    endStr = ADMIN_STATE.analyticsTo || todayStr;
+  }
+
+  const filtered = allList.filter(v => {
+    const k = fmtDay(new Date(v.viewed_at));
+    if (startStr && k < startStr) return false;
+    if (endStr && k > endStr) return false;
+    return true;
+  });
+
   let mobileCount = 0;
   const dayCounts = {};
-  const stateCounts = {};
-  const cityCounts = {};
+  const stateMap = {};
+  const cityMap = {};
   const uniqueSet = new Set();
   let anonFallback = 0;
 
-  list.forEach(v => {
-    const dt = new Date(v.viewed_at);
-    const k = fmtDay(dt);
-    dayCounts[k] = (dayCounts[k] || 0) + 1;
-    if (k === todayStr) todayCount++;
-    if (k.startsWith(monthPrefix)) monthCount++;
-    if (String(v.device_type || '').toLowerCase() === 'mobile') mobileCount++;
+  const addGeo = (mapObj, key, vid) => {
+    if (!key) return;
+    if (!mapObj[key]) mapObj[key] = { total: 0, vids: new Set(), anon: 0 };
+    mapObj[key].total++;
+    if (vid) mapObj[key].vids.add(vid);
+    else mapObj[key].anon++;
+  };
 
-    const st = String(v.region || '').trim();
-    const ct = String(v.city || '').trim();
-    if (st) stateCounts[st] = (stateCounts[st] || 0) + 1;
-    if (ct) {
-      const label = st ? `${ct} (${st})` : ct;
-      cityCounts[label] = (cityCounts[label] || 0) + 1;
-    }
+  filtered.forEach(v => {
+    const k = fmtDay(new Date(v.viewed_at));
+    dayCounts[k] = (dayCounts[k] || 0) + 1;
+    if (String(v.device_type || '').toLowerCase() === 'mobile') mobileCount++;
 
     const vid = String(v.visitor_id || '').trim();
     if (vid) uniqueSet.add(vid);
     else anonFallback++;
+
+    const st = String(v.region || '').trim();
+    const ct = String(v.city || '').trim();
+    addGeo(stateMap, st, vid);
+    if (ct) addGeo(cityMap, st ? `${ct} (${st})` : ct, vid);
   });
 
-  const totalViews = list.length;
+  const totalViews = filtered.length;
   const uniqueViews = uniqueSet.size + anonFallback;
   const repeatViews = Math.max(0, totalViews - uniqueViews);
 
+  // Build daily bars for selected range (up to 14 bars for clean fit)
+  const chartDays = rng === 'today' ? 1 : (rng === '30d' ? 14 : 7);
   const bars = [];
   let maxVal = 0;
-  for (let i = 6; i >= 0; i--) {
-    const d = new Date(now.getTime() - i * 86400000);
+  const anchorEnd = endStr ? new Date(`${endStr}T12:00:00+05:30`) : now;
+  for (let i = chartDays - 1; i >= 0; i--) {
+    const d = new Date(anchorEnd.getTime() - i * 86400000);
     const key = fmtDay(d);
+    if (startStr && key < startStr) continue;
     const label = new Intl.DateTimeFormat('en-IN', { timeZone: IST, day: '2-digit', month: 'short' }).format(d);
     const cnt = dayCounts[key] || 0;
     if (cnt > maxVal) maxVal = cnt;
@@ -250,54 +319,68 @@ function renderAdminAnalyticsView() {
   }).join('');
 
   return `
-    <div class="home-stats" style="margin-bottom:10px;">
-      <div class="stat-card">
-        <span class="stat-lbl">आज के व्यूज़</span>
-        <span class="stat-num">${todayCount}</span>
+    <div class="an-live-bar">
+      <div class="an-live-left">
+        <span class="live-dot"></span>
+        <span>अभी लाइव देख रहे हैं: <b>${liveNow}</b></span>
       </div>
-      <div class="stat-card">
-        <span class="stat-lbl">इस महीने</span>
-        <span class="stat-num">${monthCount}</span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-lbl">कुल (Lifetime)</span>
-        <span class="stat-num">${totalViews}</span>
+      <button type="button" class="adm-act-btn" title="रिफ्रेश करें"
+        onclick="loadAdminAnalytics().then(() => renderAll())">↻</button>
+    </div>
+
+    <div class="an-filter-bar">
+      <button type="button" class="tab-pill ${rng === 'today' ? 'active' : ''}" onclick="setAnalyticsRange('today')">आज</button>
+      <button type="button" class="tab-pill ${rng === '7d' ? 'active' : ''}" onclick="setAnalyticsRange('7d')">7 दिन</button>
+      <button type="button" class="tab-pill ${rng === '30d' ? 'active' : ''}" onclick="setAnalyticsRange('30d')">30 दिन</button>
+      <button type="button" class="tab-pill ${rng === 'all' ? 'active' : ''}" onclick="setAnalyticsRange('all')">सभी</button>
+      <div class="an-date-pair">
+        <input type="date" class="adm-sel" value="${esc(ADMIN_STATE.analyticsFrom)}"
+          aria-label="से तारीख़" onchange="setAnalyticsCustomDate('from', this.value)" />
+        <span class="adm-meta">से</span>
+        <input type="date" class="adm-sel" value="${esc(ADMIN_STATE.analyticsTo)}"
+          aria-label="तक तारीख़" onchange="setAnalyticsCustomDate('to', this.value)" />
       </div>
     </div>
 
     <div class="home-stats" style="margin-bottom:12px;">
       <div class="stat-card">
-        <span class="stat-lbl">यूनिक व्यूज़</span>
-        <span class="stat-num" style="color:#065F46;">${uniqueViews}</span>
+        <span class="stat-lbl">कुल व्यूज़</span>
+        <span class="stat-num">${totalViews}</span>
       </div>
       <div class="stat-card">
-        <span class="stat-lbl">रिपीट व्यूज़</span>
-        <span class="stat-num" style="color:#92400E;">${repeatViews}</span>
+        <span class="stat-lbl">यूनिक / रिपीट</span>
+        <span class="stat-num" style="font-size:1rem;">
+          <span style="color:#15803D;">${uniqueViews}</span> · <span style="color:#B45309;">${repeatViews}</span>
+        </span>
       </div>
       <div class="stat-card">
         <span class="stat-lbl">डिवाइस</span>
-        <span class="stat-num" style="font-size:0.92rem;">📱 ${mobileCount} · 💻 ${Math.max(0, totalViews - mobileCount)}</span>
+        <span class="stat-num" style="font-size:0.95rem;">📱 ${mobileCount} · 💻 ${Math.max(0, totalViews - mobileCount)}</span>
       </div>
     </div>
 
     <div class="task-page-card" style="margin-bottom:12px;">
-      <div class="modal-title" style="margin-bottom:10px;">पिछले 7 दिन के व्यूज़ (/invite)</div>
-      <div class="an-chart">${barsHtml}</div>
+      <div class="modal-title" style="margin-bottom:10px;">डेली व्यूज़ (/invite)</div>
+      <div class="an-chart" style="grid-template-columns:repeat(${Math.max(1, bars.length)}, 1fr);">${barsHtml}</div>
+    </div>
+
+    <div class="geo-legend">
+      <span><i class="leg-dot uniq"></i> यूनिक व्यूज़</span>
+      <span><i class="leg-dot rep"></i> रिपीट व्यूज़</span>
     </div>
 
     <div class="geo-grid">
       <div class="task-page-card">
         <div class="modal-title" style="margin-bottom:8px;">राज्य (States)</div>
-        ${renderGeoBreakdownHtml(stateCounts, 'अभी राज्य डेटा नहीं है।')}
+        ${renderStackedGeoHtml(stateMap, 'इस अवधि में कोई राज्य डेटा नहीं।')}
       </div>
       <div class="task-page-card">
         <div class="modal-title" style="margin-bottom:8px;">शहर (Cities)</div>
-        ${renderGeoBreakdownHtml(cityCounts, 'अभी शहर डेटा नहीं है।')}
+        ${renderStackedGeoHtml(cityMap, 'इस अवधि में कोई शहर डेटा नहीं।')}
       </div>
     </div>
   `;
 }
-
 function admRowHtml(kind, id, title, rightMeta) {
   return `
     <div class="adm-row" onclick="openAdminItemMenu('${kind}', '${esc(id)}')">
