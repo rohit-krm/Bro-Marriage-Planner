@@ -115,7 +115,8 @@ function setBtnBusy(btn, busy, busyLabel) {
     if (!btn.dataset.origHtml) btn.dataset.origHtml = btn.innerHTML;
     btn.disabled = true;
     btn.classList.add('btn-spin');
-    btn.innerHTML = `<span class="mini-spin"></span><span>${esc(busyLabel || 'सेव हो रहा है...')}</span>`;
+    const lbl = busyLabel ? `<span>${esc(busyLabel)}</span>` : '';
+    btn.innerHTML = `<span class="mini-spin"></span>${lbl}`;
   } else {
     btn.disabled = false;
     btn.classList.remove('btn-spin');
@@ -146,7 +147,7 @@ function getActiveProject() { return APP.projects.find(p => p.project_id === APP
 function goHome() {
   if (APP.authState !== 'ready') return;
   if (typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open) {
-    closeAdminPortal();
+    closeAdminPortal(true);
     return;
   }
   if (typeof AI_STATE !== 'undefined' && AI_STATE.open) {
@@ -169,7 +170,10 @@ function goHome() {
 }
 
 function openProject(pid, tab, taskId) {
-  if (typeof ADMIN_STATE !== 'undefined') ADMIN_STATE.open = false;
+  if (typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open) {
+    if (typeof stopAdminPreviewAudio === 'function') stopAdminPreviewAudio();
+    ADMIN_STATE.open = false;
+  }
   if (typeof AI_STATE !== 'undefined') AI_STATE.open = false;
   TASK_PAGE_MONEY_OPEN = false;
   TASK_PAGE_FOCUS_OWNER = false;
@@ -182,7 +186,10 @@ function openProject(pid, tab, taskId) {
 }
 
 function openTaskPage(pid, taskId, openMoney, focusOwner) {
-  if (typeof ADMIN_STATE !== 'undefined') ADMIN_STATE.open = false;
+  if (typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open) {
+    if (typeof stopAdminPreviewAudio === 'function') stopAdminPreviewAudio();
+    ADMIN_STATE.open = false;
+  }
   if (typeof AI_STATE !== 'undefined') AI_STATE.open = false;
   TASK_PAGE_MONEY_OPEN = Boolean(openMoney);
   TASK_PAGE_FOCUS_OWNER = Boolean(focusOwner);
@@ -213,7 +220,10 @@ function switchSubTab(tab) {
 }
 
 function switchHomeTab(tab) {
-  if (typeof ADMIN_STATE !== 'undefined') ADMIN_STATE.open = false;
+  if (typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open) {
+    if (typeof stopAdminPreviewAudio === 'function') stopAdminPreviewAudio();
+    ADMIN_STATE.open = false;
+  }
   if (typeof AI_STATE !== 'undefined') AI_STATE.open = false;
   APP.homeTab = ['home', 'projects', 'kaam', 'hisaab'].includes(tab) ? tab : 'home';
   syncUrl(false);
@@ -514,15 +524,19 @@ function renderAll() {
   gate.classList.add('hidden');
 
   if (typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open) {
-    syncHeaderMode(null);
-    syncBottomNav(false);
-    prjView.classList.add('hidden');
-    home.classList.remove('hidden', 'has-bnav');
-    home.style.padding = '0';
-    home.style.display = 'flex';
-    home.style.flexDirection = 'column';
-    home.innerHTML = renderAdminPortalView();
-    return;
+    if (!isAdminUser()) {
+      ADMIN_STATE.open = false;
+    } else {
+      syncHeaderMode(null);
+      syncBottomNav(false);
+      prjView.classList.add('hidden');
+      home.classList.remove('hidden', 'has-bnav');
+      home.style.padding = '0';
+      home.style.display = 'flex';
+      home.style.flexDirection = 'column';
+      home.innerHTML = renderAdminPortalView();
+      return;
+    }
   }
 
   if (typeof AI_STATE !== 'undefined' && AI_STATE.open) {
@@ -886,6 +900,7 @@ function syncVisualViewport() {
 
 let allowExitOnce = false;
 function armHomeGuard() {
+  if (typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open) return;
   if (APP.authState === 'ready' && !APP.projectId && !(history.state && history.state.vivahGuard)) {
     history.pushState({ vivahGuard: true }, '', '/' + (APP.homeTab || 'home'));
   }
@@ -910,6 +925,17 @@ document.addEventListener('pointerdown', armHomeGuard, { passive: true });
 window.addEventListener('popstate', () => {
   if (allowExitOnce) { allowExitOnce = false; return; }
   if (APP.authState !== 'ready') return;
+
+  const clean = location.pathname.replace(/^\/+|\/+$/g, '');
+  if (clean === 'admin' && typeof ADMIN_STATE !== 'undefined' && isAdminUser()) {
+    openAdminPortal(false);
+    return;
+  }
+  if (typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open && clean !== 'admin') {
+    closeAdminPortal(false);
+    return;
+  }
+
   const { pid } = parseRoute(location.pathname);
   if (!pid && !APP.projectId) {
     history.pushState({ vivahGuard: true }, '', '/' + (APP.homeTab || 'home'));
