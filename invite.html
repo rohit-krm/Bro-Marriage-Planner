@@ -643,43 +643,6 @@
       requestAnimationFrame(animatePetals);
     }
 
-    //-----------------------------------------
-    let currentViewId = null;
-      let liveHeartbeatTimer = null;
-
-      function sendLiveHeartbeat() {
-        if (!currentViewId || document.hidden) return;
-        fetch('/api/invite', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ pingId: currentViewId })
-        }).catch(() => {});
-      }
-
-      try {
-        fetch('/api/invite', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            ref: document.referrer || '',
-            vid: getVisitorId()
-          })
-        })
-          .then(r => (r.ok ? r.json() : null))
-          .then(info => {
-            if (info && info.id) {
-              currentViewId = info.id;
-              liveHeartbeatTimer = setInterval(sendLiveHeartbeat, 35000);
-            }
-          })
-          .catch(() => {});
-      } catch (e) {}
-
-      document.addEventListener('visibilitychange', () => {
-        if (!document.hidden) sendLiveHeartbeat();
-      });
-    //---------------------------------
-
     // ==========================================
     // 3. TOUCH-ONLY CURTAIN REVEAL CONTROLLER
     // ==========================================
@@ -730,21 +693,50 @@
     });
 
     // ==========================================
-    // 4. RECORD VIEW (UNIQUE + REPEAT) & LOAD DATA
+    // 4. RECORD VIEW (SKIP ADMIN) & LOAD DATA
     // ==========================================
     (async function initInvite() {
       animatePetals();
 
-      try {
-        fetch('/api/invite', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            ref: document.referrer || '',
-            vid: getVisitorId()
+      const isAdminDevice = (() => {
+        try { return localStorage.getItem('vivah27_is_admin') === '1'; } catch (e) { return false; }
+      })();
+
+      if (!isAdminDevice) {
+        let currentViewId = null;
+
+        function sendLiveHeartbeat() {
+          if (!currentViewId || document.hidden) return;
+          fetch('/api/invite', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ pingId: currentViewId })
+          }).catch(() => {});
+        }
+
+        try {
+          fetch('/api/invite', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              ref: document.referrer || '',
+              vid: getVisitorId()
+            })
           })
-        }).catch(() => {});
-      } catch (e) {}
+            .then(r => (r.ok ? r.json() : null))
+            .then(info => {
+              if (info && info.id) {
+                currentViewId = info.id;
+                setInterval(sendLiveHeartbeat, 15000);
+              }
+            })
+            .catch(() => {});
+        } catch (e) {}
+
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden) sendLiveHeartbeat();
+        });
+      }
 
       try {
         const res = await fetch('/api/invite');
