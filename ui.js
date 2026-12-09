@@ -1,3 +1,11 @@
+const INITIAL_CLEAN_PATH = location.pathname.replace(/^\/+|\/+$/g, '');
+if (INITIAL_CLEAN_PATH === 'admin' && typeof ADMIN_STATE !== 'undefined') {
+  ADMIN_STATE.open = true;
+}
+if (INITIAL_CLEAN_PATH === 'activity' && typeof ACTIVITY_STATE !== 'undefined') {
+  ACTIVITY_STATE.open = true;
+}
+
 function applyFontSize(px) {
   APP.fontPx = Math.min(18, Math.max(14, px));
   document.documentElement.style.setProperty('--fs', APP.fontPx + 'px');
@@ -56,6 +64,11 @@ function updateProfileUi() {
 
   const csvBtn = ensureCsvMenuItem();
   if (csvBtn) csvBtn.classList.toggle('hidden', APP.authState !== 'ready');
+
+  if (typeof ensureActivityMenuItem === 'function') {
+    const actBtn = ensureActivityMenuItem();
+    if (actBtn) actBtn.classList.toggle('hidden', APP.authState !== 'ready');
+  }
 
   if (loggedIn && APP.profile.dp) {
     img.src = APP.profile.dp;
@@ -150,6 +163,10 @@ function goHome() {
     closeAdminPortal(true);
     return;
   }
+  if (typeof ACTIVITY_STATE !== 'undefined' && ACTIVITY_STATE.open) {
+    closeActivityLog(true);
+    return;
+  }
   if (typeof AI_STATE !== 'undefined' && AI_STATE.open) {
     closeAiSaathi();
     return;
@@ -174,6 +191,7 @@ function openProject(pid, tab, taskId) {
     if (typeof stopAdminPreviewAudio === 'function') stopAdminPreviewAudio();
     ADMIN_STATE.open = false;
   }
+  if (typeof ACTIVITY_STATE !== 'undefined') ACTIVITY_STATE.open = false;
   if (typeof AI_STATE !== 'undefined') AI_STATE.open = false;
   TASK_PAGE_MONEY_OPEN = false;
   TASK_PAGE_FOCUS_OWNER = false;
@@ -190,6 +208,7 @@ function openTaskPage(pid, taskId, openMoney, focusOwner) {
     if (typeof stopAdminPreviewAudio === 'function') stopAdminPreviewAudio();
     ADMIN_STATE.open = false;
   }
+  if (typeof ACTIVITY_STATE !== 'undefined') ACTIVITY_STATE.open = false;
   if (typeof AI_STATE !== 'undefined') AI_STATE.open = false;
   TASK_PAGE_MONEY_OPEN = Boolean(openMoney);
   TASK_PAGE_FOCUS_OWNER = Boolean(focusOwner);
@@ -224,6 +243,7 @@ function switchHomeTab(tab) {
     if (typeof stopAdminPreviewAudio === 'function') stopAdminPreviewAudio();
     ADMIN_STATE.open = false;
   }
+  if (typeof ACTIVITY_STATE !== 'undefined') ACTIVITY_STATE.open = false;
   if (typeof AI_STATE !== 'undefined') AI_STATE.open = false;
   APP.homeTab = ['home', 'projects', 'kaam', 'hisaab'].includes(tab) ? tab : 'home';
   syncUrl(false);
@@ -317,7 +337,8 @@ function syncHeaderAction(prj) {
     btn.classList.add('hidden');
     return;
   }
-  if (typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open) {
+  if ((typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open) ||
+      (typeof ACTIVITY_STATE !== 'undefined' && ACTIVITY_STATE.open)) {
     btn.classList.add('hidden');
     return;
   }
@@ -371,6 +392,16 @@ function syncHeaderMode(prj) {
     slot.classList.add('hidden');
     shareBtn.classList.add('hidden');
     document.getElementById('appTitle').innerText = 'एडमिन पोर्टल';
+    syncHeaderAction(null);
+    return;
+  }
+
+  if (typeof ACTIVITY_STATE !== 'undefined' && ACTIVITY_STATE.open && APP.authState === 'ready') {
+    bar.classList.remove('in-project');
+    brand.classList.remove('hidden');
+    slot.classList.add('hidden');
+    shareBtn.classList.add('hidden');
+    document.getElementById('appTitle').innerText = 'एक्टिविटी लॉग';
     syncHeaderAction(null);
     return;
   }
@@ -511,6 +542,8 @@ function syncBottomNav(show) {
   `;
 }
 
+let _initialDeepRouteHandled = false;
+
 function renderAll() {
   const gate = document.getElementById('gateView');
   const home = document.getElementById('homeView');
@@ -523,10 +556,25 @@ function renderAll() {
   }
   gate.classList.add('hidden');
 
+  if (!_initialDeepRouteHandled) {
+    _initialDeepRouteHandled = true;
+    if (typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open && isAdminUser()) {
+      openAdminPortal(true);
+      return;
+    }
+    if (typeof ACTIVITY_STATE !== 'undefined' && ACTIVITY_STATE.open) {
+      openActivityLog(true);
+      return;
+    }
+  }
+
   if (typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open) {
     if (!isAdminUser()) {
       ADMIN_STATE.open = false;
     } else {
+      if (location.pathname !== '/admin') {
+        history.replaceState({ admin: true }, '', '/admin');
+      }
       syncHeaderMode(null);
       syncBottomNav(false);
       prjView.classList.add('hidden');
@@ -537,6 +585,21 @@ function renderAll() {
       home.innerHTML = renderAdminPortalView();
       return;
     }
+  }
+
+  if (typeof ACTIVITY_STATE !== 'undefined' && ACTIVITY_STATE.open) {
+    if (location.pathname !== '/activity') {
+      history.replaceState({ activity: true }, '', '/activity');
+    }
+    syncHeaderMode(null);
+    syncBottomNav(false);
+    prjView.classList.add('hidden');
+    home.classList.remove('hidden', 'has-bnav');
+    home.style.padding = '0';
+    home.style.display = 'flex';
+    home.style.flexDirection = 'column';
+    home.innerHTML = renderActivityLogView();
+    return;
   }
 
   if (typeof AI_STATE !== 'undefined' && AI_STATE.open) {
@@ -885,6 +948,9 @@ async function saveNewProject() {
   setBtnBusy(btn, false);
   if (error) return showToast('Project save nahi hua');
   APP.projects.push(row);
+  if (typeof logActivity === 'function') {
+    logActivity({ projectId: project_id, projectName: naam, actionType: 'project_add', summary: `नया प्रोजेक्ट जोड़ा: ${naam}` });
+  }
   saveCache();
   closeModal();
   showToast('Saved');
@@ -923,7 +989,8 @@ function syncVisualViewport() {
 
 let allowExitOnce = false;
 function armHomeGuard() {
-  if (typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open) return;
+  if ((typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open) ||
+      (typeof ACTIVITY_STATE !== 'undefined' && ACTIVITY_STATE.open)) return;
   if (APP.authState === 'ready' && !APP.projectId && !(history.state && history.state.vivahGuard)) {
     history.pushState({ vivahGuard: true }, '', '/' + (APP.homeTab || 'home'));
   }
@@ -956,6 +1023,14 @@ window.addEventListener('popstate', () => {
   }
   if (typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open && clean !== 'admin') {
     closeAdminPortal(false);
+    return;
+  }
+  if (clean === 'activity' && typeof ACTIVITY_STATE !== 'undefined') {
+    openActivityLog(false);
+    return;
+  }
+  if (typeof ACTIVITY_STATE !== 'undefined' && ACTIVITY_STATE.open && clean !== 'activity') {
+    closeActivityLog(false);
     return;
   }
 
