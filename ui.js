@@ -579,15 +579,50 @@ function buildInviteQrSvg(url) {
   return qr.createSvgTag(6, 2);
 }
 
+function qrIconSvg() {
+  return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+    <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+    <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+    <path d="M14 14h3v3h-3z"></path>
+    <path d="M17 17h4v4h-4z"></path>
+    <path d="M14 20h1"></path>
+  </svg>`;
+}
+
+function externalLinkIconSvg() {
+  return `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+    <polyline points="15 3 21 3 21 9"></polyline>
+    <line x1="10" y1="14" x2="21" y2="3"></line>
+  </svg>`;
+}
+
+function shareIconSvg() {
+  return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <circle cx="18" cy="5" r="3"></circle>
+    <circle cx="6" cy="12" r="3"></circle>
+    <circle cx="18" cy="19" r="3"></circle>
+    <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+    <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+  </svg>`;
+}
+
 function renderInviteStripHtml() {
   const url = getPublicInviteUrl();
   return `
     <div class="invite-strip">
-      <button type="button" class="invite-strip-link" onclick="openInviteLinkModal()" title="${esc(url)}">
-        <span>निमंत्रण लिंक</span>
-        <span class="invite-strip-url">${esc(url.replace(/^https?:\/\//, ''))}</span>
+      <button type="button" class="invite-strip-qr" onclick="openInviteQrModal()">
+        ${qrIconSvg()}
+        <span>Open QR</span>
       </button>
-      <button type="button" class="invite-strip-qr" onclick="openInviteQrModal()">Open QR</button>
+      <a class="invite-strip-open" href="${esc(url)}" target="_blank" rel="noopener">
+        <span>Open Invite Link</span>
+        ${externalLinkIconSvg()}
+      </a>
+      <button type="button" class="invite-strip-share" onclick="shareInviteLink()" title="लिंक शेयर करें" aria-label="लिंक शेयर करें">
+        ${shareIconSvg()}
+      </button>
     </div>
   `;
 }
@@ -596,28 +631,16 @@ function openInviteQrModal() {
   const url = getPublicInviteUrl();
   const svg = buildInviteQrSvg(url);
   openModal(`
-    <h3 class="modal-title">शादी निमंत्रण QR</h3>
-    <div class="invite-qr-box">${svg || '<div class="empty-state">QR लोड नहीं हुआ</div>'}</div>
-    <div class="invite-qr-url">${esc(url)}</div>
-    <div class="modal-actions" style="justify-content:space-between;">
-      <button type="button" class="btn-ghost" onclick="shareInviteLink()">शेयर करें</button>
-      <button type="button" class="btn-primary" onclick="closeModal()">बंद करें</button>
+    <div class="inv-modal-head">
+      <h3 class="modal-title" style="margin:0;">शादी निमंत्रण QR</h3>
+      <button type="button" class="inv-modal-close" onclick="closeModal()" aria-label="बंद करें">✕</button>
     </div>
-  `);
-}
-
-function openInviteLinkModal() {
-  const url = getPublicInviteUrl();
-  openModal(`
-    <h3 class="modal-title">पब्लिक निमंत्रण लिंक</h3>
-    <div class="task-sub" style="margin-bottom:8px;">बिना लॉगिन कोई भी खोल सकता है।</div>
-    <div class="invite-qr-url" style="margin-bottom:10px;">${esc(url)}</div>
-    <div class="modal-actions" style="justify-content:space-between;">
-      <button type="button" class="btn-ghost" onclick="shareInviteLink()">शेयर करें</button>
-      <div style="display:flex; gap:8px;">
-        <button type="button" class="btn-ghost" onclick="closeModal()">बंद करें</button>
-        <a class="btn-primary" style="text-decoration:none;" href="${esc(url)}" target="_blank" rel="noopener">ओपन करें</a>
-      </div>
+    <div class="invite-qr-box">${svg || '<div class="empty-state">QR लोड नहीं हुआ</div>'}</div>
+    <div class="inv-modal-foot">
+      <a class="inv-url-pill" href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>
+      <button type="button" class="invite-strip-share" onclick="shareInviteLink()" title="लिंक शेयर करें" aria-label="लिंक शेयर करें">
+        ${shareIconSvg()}
+      </button>
     </div>
   `);
 }
