@@ -3,6 +3,7 @@ const MON_TITLE = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep'
 let TASK_PAGE_MONEY_OPEN = false;
 let TASK_PAGE_FOCUS_OWNER = false;
 let TASK_PAGE_EDIT_MODE = false;
+let TASK_NOTE_EXPANDED = false;
 let KAAM_SORT = 'date';
 let KAAM_LIMIT = 10;
 
@@ -14,6 +15,12 @@ const PICK = {
   paidById: '',
   paidByName: ''
 };
+
+function toggleTaskNoteExpand() {
+  TASK_NOTE_EXPANDED = !TASK_NOTE_EXPANDED;
+  const el = document.getElementById('tskNoteBox');
+  if (el) el.classList.toggle('clamped', !TASK_NOTE_EXPANDED);
+}
 
 function formatDayMon(val) {
   const m = String(val || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -533,6 +540,101 @@ function setTaskPageEditMode(editing) {
   renderProjectView();
 }
 
+async function shareTaskSummaryImage(taskId) {
+  const t = APP.tasks.find(x => x.task_id === taskId);
+  if (!t) return;
+  const prj = APP.projects.find(p => p.project_id === t.project_id);
+  const st = taskStage(t);
+  const ownerNm = resolvePersonName(t.owner_id, t.owner_name) || '—';
+  const dateTxt = t.tarikh ? (formatDayMon(t.tarikh) || formatDateIN(t.tarikh)) : 'तारीख़ तय नहीं';
+  const budgetNum = t.budget != null && t.budget !== '' ? Number(t.budget) : 0;
+  const paidNum = taskPaidSum(t.task_id);
+  const baakiNum = Math.max(0, budgetNum - paidNum);
+  const payList = (APP.payments || []).filter(p => p.task_id === t.task_id);
+  const files = typeof projectFilesFor === 'function' ? projectFilesFor(t.project_id, t.task_id) : [];
+
+  const payRows = payList.map((p, i) => `
+    <tr>
+      <td class="c-num">${i + 1}</td>
+      <td class="nowrap">${esc(formatDayMon(p.paid_on) || formatDateIN(p.paid_on) || '—')}</td>
+      <td>${esc(resolvePersonName(p.paid_by, p.paid_by_name) || '—')}${p.paid_to ? ' → ' + esc(p.paid_to) : ''}</td>
+      <td class="num nowrap">${formatINR(p.amount)}</td>
+    </tr>
+  `).join('');
+
+  const bodyHtml = `
+    <section class="prj-sec">
+      <div class="prj-head">
+        <div>
+          <h2>${esc(t.kaam)}</h2>
+          <div class="prj-dt">Project: ${esc(prj ? prj.naam : t.project_id)} · 📅 ${esc(dateTxt)} · 👤 ${esc(ownerNm)}</div>
+        </div>
+        <div class="prj-code">${esc(st)}</div>
+      </div>
+
+      ${t.note ? `<div style="background:#FAF8F5; border:1px solid #E4DFD7; border-radius:8px; padding:8px 10px; margin-bottom:10px; font-size:11.5px;">${esc(t.note)}</div>` : ''}
+
+      <div class="sum-strip" style="grid-template-columns:repeat(4,1fr);">
+        <div class="sum-cell"><span>तय</span><b>${formatINR(budgetNum)}</b></div>
+        <div class="sum-cell"><span>दिया</span><b class="ok">${formatINR(paidNum)}</b></div>
+        <div class="sum-cell"><span>बाकी</span><b class="due">${formatINR(baakiNum)}</b></div>
+        <div class="sum-cell"><span>पर्चियाँ</span><b>${files.length}</b></div>
+      </div>
+
+      <div class="sub-hd">भुगतान विवरण (${payList.length})</div>
+      ${payRows ? `
+        <table>
+          <thead>
+            <tr>
+              <th style="width:24px;">#</th>
+              <th style="width:62px;">तारीख़</th>
+              <th>किसने / किसको</th>
+              <th class="num" style="width:92px;">रकम</th>
+            </tr>
+          </thead>
+          <tbody>${payRows}</tbody>
+        </table>` : '<div class="empty-line">कोई भुगतान दर्ज नहीं है।</div>'}
+    </section>
+  `;
+
+  if (typeof loadHtml2PdfLib !== 'function' || typeof createExportHostDom !== 'function') {
+    return showToast('Export module उपलब्ध नहीं है');
+  }
+
+  showToast('इमेज तैयार हो रही है...');
+  let host = null;
+  try {
+    const html2pdf = await loadHtml2PdfLib();
+    host = createExportHostDom(`${t.kaam} — Task Summary`, bodyHtml);
+    const rootEl = host.querySelector('#pdfRenderRoot');
+    const canvas = await html2pdf().set({
+      html2canvas: {
+        scale: 2, x: 0, y: 0, scrollX: 0, scrollY: 0,
+        width: 680, windowWidth: 680, useCORS: true, logging: false, backgroundColor: '#FFFFFF'
+      }
+    }).from(rootEl).toCanvas().get('canvas');
+    const pngBlob = await new Promise(res => canvas.toBlob(b => res(b), 'image/png'));
+    host.remove();
+    host = null;
+    if (!pngBlob) return;
+
+    const stamp = typeof buildExportStamp === 'function' ? buildExportStamp() : Date.now();
+    const fname = `${t.task_id}_${stamp}.png`;
+    if (navigator.share && navigator.canShare) {
+      const fObj = new File([pngBlob], fname, { type: 'image/png' });
+      if (navigator.canShare({ files: [fObj] })) {
+        await navigator.share({ files: [fObj], title: t.kaam });
+        return;
+      }
+    }
+    triggerBlobDownload(pngBlob, fname);
+    showToast('Task इमेज डाउनलोड हो गई');
+  } catch (e) {
+    if (host) host.remove();
+    showToast('इमेज नहीं बन पाई');
+  }
+}
+
 function renderTaskDetailPageHtml(prj, t) {
   const st = taskStage(t);
   const paidSum = taskPaidSum(t.task_id);
@@ -557,15 +659,13 @@ function renderTaskDetailPageHtml(prj, t) {
       })
     : '';
 
-  // ==========================================
-  // VIEW 1: CLEAN READ-ONLY SUMMARY + HISAAB TABLE
-  // ==========================================
   if (!TASK_PAGE_EDIT_MODE) {
     const ownerNm = resolvePersonName(t.owner_id, t.owner_name) || '—';
     const dateTxt = t.tarikh ? (formatDayMon(t.tarikh) || formatDateIN(t.tarikh)) : 'तारीख़ तय नहीं';
     const budgetNum = t.budget != null && t.budget !== '' ? Number(t.budget) : 0;
     const baakiNum = Math.max(0, budgetNum - paidSum);
     const hasMoneyInfo = budgetNum > 0 || paidSum > 0 || payList.length > 0;
+    const shareSvg = typeof shareIconSvg === 'function' ? shareIconSvg() : '↗';
 
     const stBadgeCls = st === 'Ho gaya'
       ? 'tsk-st-done'
@@ -589,12 +689,16 @@ function renderTaskDetailPageHtml(prj, t) {
         <div class="task-page">
           <div class="task-page-card">
             <div class="tsk-sum-head">
-              <div>
+              <div style="min-width:0; flex:1;">
                 <div class="task-page-prj">Project: ${esc(prj.naam)}</div>
                 <h2 class="tsk-sum-title">${esc(t.kaam)}</h2>
               </div>
-              <button type="button" class="btn-ghost btn-ic" style="padding:7px 12px; font-size:0.82rem; flex-shrink:0;"
-                onclick="setTaskPageEditMode(true)">${editBtnHtml('Edit')}</button>
+              <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+                <button type="button" class="btn-ghost btn-ic" style="padding:7px 11px; font-size:0.8rem;"
+                  onclick="shareTaskSummaryImage('${esc(t.task_id)}')" title="इमेज शेयर करें">${shareSvg}<span>Share</span></button>
+                <button type="button" class="btn-ghost btn-ic" style="padding:7px 11px; font-size:0.8rem;"
+                  onclick="setTaskPageEditMode(true)">${editBtnHtml('Edit')}</button>
+              </div>
             </div>
 
             <div class="tsk-meta-chips">
@@ -604,11 +708,12 @@ function renderTaskDetailPageHtml(prj, t) {
             </div>
 
             ${t.note ? `
-              <div class="tsk-note-box">${esc(t.note)}</div>
+              <div id="tskNoteBox" class="tsk-note-box ${TASK_NOTE_EXPANDED ? '' : 'clamped'}"
+                onclick="toggleTaskNoteExpand()" title="पूरा पढ़ने के लिए टैप करें">${esc(t.note)}</div>
             ` : ''}
 
             ${hasMoneyInfo ? `
-              <div class="money-ro-grid" style="margin-top:12px;">
+              <div class="money-ro-grid three-cols" style="margin-top:12px;">
                 <div class="money-ro">
                   <div class="money-ro-lbl">तय</div>
                   <div class="money-ro-val">${formatINR(budgetNum)}</div>
@@ -627,7 +732,6 @@ function renderTaskDetailPageHtml(prj, t) {
             ${filesStripHtml}
           </div>
 
-          <!-- Integrated Hisaab / Transaction Section below Task Card -->
           <div class="tsk-hisaab-sec">
             <div class="tsk-hisaab-head">
               <b>इस काम का हिसाब (${payList.length})</b>
@@ -657,9 +761,7 @@ function renderTaskDetailPageHtml(prj, t) {
     `;
   }
 
-  // ==========================================
-  // VIEW 2: EDIT FORM MODE
-  // ==========================================
+  // Edit mode
   initPickers(t);
   const payRows = payList.map(p => `
     <tr onclick="openPaymentDetailModal('${p.pay_id}')">
