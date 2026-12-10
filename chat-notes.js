@@ -296,6 +296,13 @@ function openBubbleActionMenu(encoded) {
 function startBubbleHold(encoded) { clearBubbleHold(); bubbleHoldTimer = setTimeout(() => openBubbleActionMenu(encoded), 520); }
 function clearBubbleHold() { if (bubbleHoldTimer) { clearTimeout(bubbleHoldTimer); bubbleHoldTimer = null; } }
 
+function memberChipVariant(seed) {
+  const s = String(seed || 'M');
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return h % 5;
+}
+
 function buildChatInnerHtml(pid) {
   const prj = APP.projects.find(p => p.project_id === pid);
   const title = (prj && prj.naam) || 'इस प्रोजेक्ट';
@@ -313,6 +320,7 @@ function buildChatInnerHtml(pid) {
     if (dk && dk !== lastDay) { lastDay = dk; sep = `<div class="day-sep">${esc(dayPillLabel(dk))}</div>`; }
     const encMsg = encodeURIComponent(String(m.message || ''));
     const isPending = String(m.msg_id || '').startsWith('TMP_');
+    const chipCls = `mem-chip-c${memberChipVariant(m.user_id || senderFirst)}`;
 
     return `
       ${sep}
@@ -322,7 +330,7 @@ function buildChatInnerHtml(pid) {
           ontouchend="clearBubbleHold()"
           ontouchmove="clearBubbleHold()">
           <button type="button" class="msg-chev" onclick="openBubbleActionMenu('${encMsg}')" title="काम में जोड़ें">▾</button>
-          ${!mine ? `<div class="msg-sender">${avHtml}<span class="msg-who">${esc(senderFirst)}</span></div>` : ''}
+          ${!mine ? `<div class="msg-sender"><span class="mem-name-chip ${chipCls}">${avHtml}<span>${esc(senderFirst)}</span></span></div>` : ''}
           <div class="msg-text">${esc(m.message)}</div>
           <div class="msg-time">
             <span>${esc(timeLabelFromIso(m.created_at))}</span>
@@ -338,6 +346,16 @@ function buildChatInnerHtml(pid) {
 
 function autoGrowChatInput(el) { autoGrowInput(el); }
 
+function onChatInputFocus() {
+  const scrollNow = () => {
+    const box = document.getElementById('chatScroll');
+    if (box) box.scrollTop = box.scrollHeight;
+  };
+  scrollNow();
+  setTimeout(scrollNow, 160);
+  setTimeout(scrollNow, 340);
+}
+
 function handleChatKey(ev, pid) {
   if (ev.key === 'Enter' && !ev.shiftKey) {
     ev.preventDefault();
@@ -346,6 +364,10 @@ function handleChatKey(ev, pid) {
 }
 
 function renderChatHtml(pid) {
+  const sendSvg = typeof sendIconSvg === 'function'
+    ? sendIconSvg()
+    : '➤';
+
   return `
     <div class="chat-wrap">
       <div id="chatScroll" class="chat-scroll">
@@ -353,11 +375,12 @@ function renderChatHtml(pid) {
       </div>
       <div id="typingLine" class="typing-line"></div>
       <div class="chat-bar">
-        <textarea id="chatInp" class="inp chat-inp" rows="1" placeholder="Sandesh likhein..."
+        <textarea id="chatInp" class="inp chat-inp" rows="1" placeholder="Type here..."
+          onfocus="onChatInputFocus()"
           oninput="autoGrowChatInput(this); writeDraft('chat', '${pid}', this.value); notifyTyping(true)"
           onblur="notifyTyping(false)"
           onkeydown="handleChatKey(event, '${pid}')"></textarea>
-        <button class="btn-primary" onclick="submitChat('${pid}')">Bhejein</button>
+        <button type="button" class="btn-primary send-ic-btn" aria-label="Send" onclick="submitChat('${pid}')">${sendSvg}</button>
       </div>
     </div>
   `;
@@ -380,6 +403,7 @@ async function submitChat(pid) {
   clearDraft('chat', pid);
   autoGrowChatInput(inp);
   notifyTyping(false);
+  inp.focus();
 
   const tmpId = 'TMP_' + Date.now();
   const sender = firstName(APP.profile.name);
