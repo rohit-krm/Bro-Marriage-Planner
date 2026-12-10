@@ -174,6 +174,62 @@ function parseAiReplyAndActions(rawText) {
   };
 }
 
+function openAiTaskSummaryModal(taskId) {
+  const t = (APP.tasks || []).find(x => x.task_id === taskId);
+  if (!t) return showToast('Task nahi mila');
+  const prj = (APP.projects || []).find(p => p.project_id === t.project_id);
+  const st = taskStage(t);
+  const ownerNm = resolvePersonName(t.owner_id, t.owner_name) || '—';
+  const dateTxt = t.tarikh ? (formatDayMon(t.tarikh) || formatDateIN(t.tarikh)) : 'तारीख़ तय नहीं';
+  const budgetNum = t.budget != null && t.budget !== '' ? Number(t.budget) : 0;
+  const paidNum = typeof taskPaidSum === 'function' ? taskPaidSum(t.task_id) : 0;
+  const baakiNum = Math.max(0, budgetNum - paidNum);
+  const files = typeof projectFilesFor === 'function' ? projectFilesFor(t.project_id, t.task_id) : [];
+
+  const stBadgeCls = st === 'Ho gaya'
+    ? 'tsk-st-done'
+    : (st === 'Pakka' ? 'tsk-st-pakka' : (st === 'Archive' ? 'tsk-st-arch' : 'tsk-st-raay'));
+
+  openModal(`
+    <div class="inv-modal-head">
+      <span class="task-page-prj" style="margin:0;">${esc(prj ? prj.naam : t.project_id)}</span>
+      <button type="button" class="inv-modal-close" onclick="closeModal()" aria-label="Close">✕</button>
+    </div>
+    <h3 class="modal-title" style="margin-bottom:8px;">${esc(t.kaam)}</h3>
+
+    <div class="tsk-meta-chips" style="margin-top:0; margin-bottom:10px;">
+      <span class="tsk-st-chip ${stBadgeCls}">${esc(st)}</span>
+      <span class="tsk-info-chip">📅 ${esc(dateTxt)}</span>
+      <span class="tsk-info-chip">👤 ${esc(ownerNm)}</span>
+    </div>
+
+    ${t.note ? `<div class="tsk-note-box" style="margin-top:0; margin-bottom:10px;">${esc(t.note)}</div>` : ''}
+
+    <div class="money-ro-grid three-cols" style="margin-bottom:10px;">
+      <div class="money-ro">
+        <div class="money-ro-lbl">तय</div>
+        <div class="money-ro-val">${formatINR(budgetNum)}</div>
+      </div>
+      <div class="money-ro">
+        <div class="money-ro-lbl">दिया</div>
+        <div class="money-ro-val" style="color:var(--ok);">${formatINR(paidNum)}</div>
+      </div>
+      <div class="money-ro">
+        <div class="money-ro-lbl">बाकी</div>
+        <div class="money-ro-val" style="color:${baakiNum > 0 ? 'var(--no)' : 'var(--ink)'};">${formatINR(baakiNum)}</div>
+      </div>
+    </div>
+
+    ${files.length ? `<div class="task-sub" style="margin-bottom:8px;">📎 संलग्न पर्चियाँ: <b>${files.length}</b></div>` : ''}
+
+    <div class="modal-actions" style="justify-content:space-between;">
+      <button type="button" class="btn-ghost" onclick="closeModal()">चैट पर रहें</button>
+      <button type="button" class="btn-primary"
+        onclick="closeModal(); AI_STATE.open=false; openTaskPage('${esc(t.project_id)}', '${esc(t.task_id)}', false)">टास्क खोलें ›</button>
+    </div>
+  `);
+}
+
 function executeAiAction(kind, encodedId, encodedLabel) {
   let id = '';
   let label = '';
@@ -181,10 +237,7 @@ function executeAiAction(kind, encodedId, encodedLabel) {
   try { label = decodeURIComponent(encodedLabel); } catch (e) { label = encodedLabel; }
 
   if (kind === 'task') {
-    const t = (APP.tasks || []).find(x => x.task_id === id);
-    if (!t) return showToast('Task nahi mila');
-    AI_STATE.open = false;
-    openTaskPage(t.project_id, t.task_id, false);
+    openAiTaskSummaryModal(id);
     return;
   }
 
@@ -399,7 +452,6 @@ async function sendAiMessage() {
   AI_STATE.busy = true;
   renderAll();
   scrollAiBottom();
-  // Keep mobile keyboard open immediately after sending
   const inpWhileBusy = document.getElementById('aiInp');
   if (inpWhileBusy && AI_STATE.credits > 0) inpWhileBusy.focus();
 
@@ -455,7 +507,6 @@ function scrollAiBottom() {
   if (box) box.scrollTop = box.scrollHeight;
 }
 
-// Position scroll at the top of the newest AI reply so the first 3-4 lines appear right in front
 function scrollAiToLatestAnswerTop() {
   const box = document.getElementById('aiScroll');
   if (!box) return;
