@@ -2138,3 +2138,36 @@ button, input, textarea, select { font-family: inherit; }
   justify-content: flex-end;
   gap: 4px;
 }
+/* Batch 1: Send Icon Button + Member Chips + Single-line Chat Input */
+.chat-inp {
+  white-space: nowrap;
+  overflow-x: hidden;
+  text-overflow: ellipsis;
+}
+.chat-inp:not(:placeholder-shown) {
+  white-space: pre-wrap;
+}
+.send-ic-btn {
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.mem-name-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px 2px 3px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+.mem-chip-c0 { background: #FDF2F4; color: #881337; }
+.mem-chip-c1 { background: #EFF6FF; color: #1D4ED8; }
+.mem-chip-c2 { background: #ECFDF5; color: #047857; }
+.mem-chip-c3 { background: #FEF3C7; color: #92400E; }
+.mem-chip-c4 { background: #F3E8FF; color: #6D28D9; }
