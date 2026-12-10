@@ -43,8 +43,9 @@ export default async function handler(req, res) {
   }
 
   const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
-  const history = Array.isArray(body.history) ? body.history.slice(-10) : [];
-  const contextText = String(body.context || '').slice(0, 9000);
+  const history = Array.isArray(body.history) ? body.history.slice(-6) : [];
+  const summaryNote = String(body.summary || '').slice(0, 800);
+  const contextText = String(body.context || '').slice(0, 7500);
   if (!history.length) return res.status(400).json({ error: 'Sawal likhein' });
 
   let model = 'gemini-3.5-flash-lite';
@@ -65,26 +66,42 @@ export default async function handler(req, res) {
     });
   } catch (e) {}
 
-  const actionProtocol = [
-    'ACTION BUTTON RULES:',
+  const agentProtocol = [
+    'ACCURACY & TOKEN EFFICIENCY RULES:',
+    '- LIVE APP SNAPSHOT mein pre-calculated exact totals, date-wise aur person-wise hisaab diya gaya hai. Hamesha unhi exact numbers se jawab do; apni taraf se guess mat karo.',
+    '- Jawab crisp aur point-to-point rakho.',
+    '',
+    'TOOL 1 — ACTION BUTTONS:',
     'Jab user kisi specific task, receipt/file, kharch/payment, ya guest ke baare mein pooche ya naya kaam jodne ko kahe, to jawab ke bilkul ant mein har relevant item ke liye ek alag line par yeh tag likho:',
     '[[ACTION:task|TASK_ID|Button Label]]',
     '[[ACTION:file|FILE_ID|Button Label]]',
     '[[ACTION:payment|PAY_ID|Button Label]]',
     '[[ACTION:guest|GUEST_ID|Button Label]]',
     '[[ACTION:add_task|PROJECT_ID|Kaam ka naam]]',
-    'Sirf live snapshot mein maujood exact IDs hi use karo.'
+    '(Sirf snapshot mein maujood exact IDs use karo.)',
+    '',
+    'TOOL 2 — IN-CHAT IMAGE / PDF REPORT GENERATOR:',
+    'Jab user kisi bhi kaam, hisaab, project, ya date ka "image", "card", "square report", ya "PDF" banane ko kahe:',
+    '1. Pehle 1-2 line mein batao ki report card neeche taiyar hai.',
+    '2. Jawab ke ant mein ek hi line par yeh JSON tag do (valid JSON, koi newline andar nahi):',
+    '[[REPORT:{"format":"image","shape":"square","title":"Report Title","subtitle":"Date/Filter","metrics":[{"label":"Tay","value":"₹50,000"},{"label":"Diya","value":"₹10,000"},{"label":"Baaki","value":"₹40,000"}],"headers":["Col1","Col2","Amount"],"rows":[["Row1","Info","₹5,000"]],"footer":"Vivah 2027 · AI Saathi"}]]',
+    'Rules: format = "image" ya "pdf"; shape = "square" (agar square/post maanga ho) ya "a4" (default). Rows max 12 rakho aur exact live data bharo.',
+    '',
+    'TOOL 3 — SMART PROJECT NOTE SUGGESTION:',
+    'Agar charcha mein koi bada faisla, budget final, vendor shart, ya zaroori conclusion nikle (har chhoti baat par nahi), to jawab ke ant mein user se poochho ki kya ise us project ke Notes mein save karein, aur yeh tag ek alag line par do:',
+    '[[SAVE_NOTE:{"project_id":"PRJ-01","title":"Short Note Title","body":"Concise 2-4 line summary of the decision"}]]'
   ].join('\n');
 
   const models = Array.from(new Set([model, 'gemini-3.5-flash', 'gemini-3.8-flash']));
   const contents = history.map(m => ({
     role: m.role === 'model' ? 'model' : 'user',
-    parts: [{ text: String(m.text || '').slice(0, 2000) }]
+    parts: [{ text: String(m.text || '').slice(0, 1600) }]
   }));
 
   const systemText = [
     basePrompt,
-    actionProtocol,
+    agentProtocol,
+    summaryNote ? `EARLIER CHAT SUMMARY:\n${summaryNote}` : '',
     contextText ? `LIVE APP SNAPSHOT:\n${contextText}` : ''
   ].filter(Boolean).join('\n\n');
 
@@ -99,7 +116,7 @@ export default async function handler(req, res) {
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: systemText }] },
           contents,
-          generationConfig: { temperature: 0.55, maxOutputTokens: 800 }
+          generationConfig: { temperature: 0.4, maxOutputTokens: 950 }
         })
       }
     );
