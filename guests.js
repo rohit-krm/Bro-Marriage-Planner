@@ -4,9 +4,19 @@ const GUEST_STATE = {
   limit: 25
 };
 
-const GUEST_SIDE_PRESETS = ['रिश्तेदार', 'गाँव', 'शहर', 'मित्र', 'ऑफिस'];
+const GUEST_SIDE_PRESETS = ['Rishtedar', 'Gaon', 'Shahar', 'Mitra', 'Office'];
+
+function canEditGuests() {
+  if (typeof isLimitedUser === 'function' && isLimitedUser()) return false;
+  if (typeof isViewerUser === 'function' && isViewerUser()) return false;
+  return true;
+}
 
 async function loadInviteGuests() {
+  if (typeof isLimitedUser === 'function' && isLimitedUser()) {
+    APP.guests = [];
+    return;
+  }
   const { data } = await sb
     .from('invite_guests')
     .select('*')
@@ -34,9 +44,9 @@ function seeMoreGuests() {
 }
 
 function guestStatusLabel(st) {
-  if (st === 'Bheja gaya') return 'भेजा गया';
-  if (st === 'Confirm') return 'कन्फ़र्म';
-  return 'बाकी';
+  if (st === 'Bheja gaya') return 'Bheja gaya';
+  if (st === 'Confirm') return 'Confirm';
+  return 'Baaki';
 }
 
 function guestStatusClass(st) {
@@ -65,9 +75,10 @@ function filteredGuestsList() {
 function renderGuestRowsHtml() {
   const filtered = filteredGuestsList();
   if (!filtered.length) {
-    return '<div class="empty-state">कोई नाम नहीं मिला — ऊपर "+ नाम जोड़ें" दबाएं।</div>';
+    return '<div class="empty-state">Koi naam nahi mila.</div>';
   }
 
+  const canEdit = canEditGuests();
   const shown = filtered.slice(0, GUEST_STATE.limit);
   const rows = shown.map(g => {
     const st = g.status || 'Baaki';
@@ -78,7 +89,7 @@ function renderGuestRowsHtml() {
     const metaParts = [];
     if (locParts.length) metaParts.push(esc(locParts.join(' · ')));
     if (st !== 'Baaki' && (byName || dt)) {
-      metaParts.push(esc([byName, dt].filter(Boolean).join(' (' ) + (byName && dt ? ')' : '')));
+      metaParts.push(esc([byName, dt].filter(Boolean).join(' (') + (byName && dt ? ')' : '')));
     }
 
     return `
@@ -90,7 +101,7 @@ function renderGuestRowsHtml() {
           </div>
           <div class="gst-right" onclick="event.stopPropagation()">
             <button type="button" class="gst-pill ${guestStatusClass(st)}"
-              onclick="cycleGuestStatus('${esc(g.guest_id)}')" title="स्टेटस बदलें">
+              ${canEdit ? `onclick="cycleGuestStatus('${esc(g.guest_id)}')"` : 'disabled'} title="${canEdit ? 'Status badlein' : 'View Only'}">
               ${esc(guestStatusLabel(st))}
             </button>
           </div>
@@ -100,7 +111,7 @@ function renderGuestRowsHtml() {
   }).join('');
 
   const moreHtml = filtered.length > GUEST_STATE.limit
-    ? `<div class="more-wrap"><button type="button" class="more-btn" onclick="seeMoreGuests()">See more (${filtered.length - GUEST_STATE.limit} और)</button></div>`
+    ? `<div class="more-wrap"><button type="button" class="more-btn" onclick="seeMoreGuests()">See more (${filtered.length - GUEST_STATE.limit} aur)</button></div>`
     : '';
 
   return `<div class="task-list flat-list">${rows}</div>${moreHtml}`;
@@ -117,34 +128,35 @@ function renderHomeGuestsHtml() {
   return `
     <div class="home-stats" style="margin-bottom:10px;">
       <div class="stat-card" onclick="setGuestFilter('all')" style="cursor:pointer;">
-        <span class="stat-lbl">कुल अतिथि</span>
+        <span class="stat-lbl">Kul Atithi</span>
         <span class="stat-num">${total}</span>
       </div>
       <div class="stat-card stat-due" onclick="setGuestFilter('Baaki')" style="cursor:pointer;">
-        <span class="stat-lbl">बाकी</span>
+        <span class="stat-lbl">Baaki</span>
         <span class="stat-num">${baaki}</span>
       </div>
       <div class="stat-card stat-paid" onclick="setGuestFilter('Confirm')" style="cursor:pointer;">
-        <span class="stat-lbl">भेजा / कन्फ़र्म</span>
+        <span class="stat-lbl">Bheja / Confirm</span>
         <span class="stat-num">${sent + conf}</span>
       </div>
     </div>
 
     <div class="an-filter-bar" style="margin-bottom:10px;">
-      <button type="button" class="tab-pill ${f === 'all' ? 'active' : ''}" onclick="setGuestFilter('all')">सभी (${total})</button>
-      <button type="button" class="tab-pill ${f === 'Baaki' ? 'active' : ''}" onclick="setGuestFilter('Baaki')">बाकी (${baaki})</button>
-      <button type="button" class="tab-pill ${f === 'Bheja gaya' ? 'active' : ''}" onclick="setGuestFilter('Bheja gaya')">भेजा गया (${sent})</button>
-      <button type="button" class="tab-pill ${f === 'Confirm' ? 'active' : ''}" onclick="setGuestFilter('Confirm')">कन्फ़र्म (${conf})</button>
+      <button type="button" class="tab-pill ${f === 'all' ? 'active' : ''}" onclick="setGuestFilter('all')">Sabhi (${total})</button>
+      <button type="button" class="tab-pill ${f === 'Baaki' ? 'active' : ''}" onclick="setGuestFilter('Baaki')">Baaki (${baaki})</button>
+      <button type="button" class="tab-pill ${f === 'Bheja gaya' ? 'active' : ''}" onclick="setGuestFilter('Bheja gaya')">Bheja gaya (${sent})</button>
+      <button type="button" class="tab-pill ${f === 'Confirm' ? 'active' : ''}" onclick="setGuestFilter('Confirm')">Confirm (${conf})</button>
     </div>
 
     <input class="modal-inp adm-search" value="${esc(GUEST_STATE.query)}"
-      oninput="setGuestQuery(this.value)" placeholder="नाम, शहर, दिशा या किसने दिया खोजें..." />
+      oninput="setGuestQuery(this.value)" placeholder="Naam, shahar, disha ya kisne diya khojein..." />
 
     <div id="guestListMount">${renderGuestRowsHtml()}</div>
   `;
 }
 
 async function cycleGuestStatus(guestId) {
+  if (!canEditGuests()) return showToast('Aapko sirf dekhne ki anumati hai');
   const g = (APP.guests || []).find(x => x.guest_id === guestId);
   if (!g) return;
   const order = ['Baaki', 'Bheja gaya', 'Confirm'];
@@ -162,7 +174,7 @@ async function cycleGuestStatus(guestId) {
   renderHomeView();
 
   const { error } = await sb.from('invite_guests').update(patch).eq('guest_id', guestId);
-  if (error) showToast('स्टेटस सेव नहीं हो पाया');
+  if (error) showToast('Status save nahi ho paya');
   else showToast(`${g.guest_name} → ${guestStatusLabel(nextStatus)}`);
 }
 
@@ -172,9 +184,9 @@ function sendWhatsAppInviteToGuest(guestId) {
   const digits = String(g.phone || '').replace(/\D/g, '');
   const waNum = digits.length === 10 ? '91' + digits : digits;
   const inviteUrl = `${location.origin}/invite`;
-  const msg = `सस्नेह निमंत्रण 🙏\n\nआदरणीय ${g.guest_name} जी,\nरोशन भैया के शुभ विवाह (05 मई 2027) में आप सपरिवार सादर आमंत्रित हैं।\n\nडिजिटल निमंत्रण देखें:\n${inviteUrl}`;
+  const msg = `Sasneh Nimantran 🙏\n\nAadarniya ${g.guest_name} ji,\nRoshan Bhaiya ke shubh vivah (05 May 2027) mein aap saparivar sadar aamantrit hain.\n\nDigital nimantran dekhein:\n${inviteUrl}`;
 
-  if ((g.status || 'Baaki') === 'Baaki') {
+  if (canEditGuests() && (g.status || 'Baaki') === 'Baaki') {
     const patch = {
       status: 'Bheja gaya',
       given_by: g.given_by || myUid() || null,
@@ -200,34 +212,35 @@ function openGuestDetailModal(guestId) {
   const by = resolvePersonName(g.given_by, g.given_by_name) || '—';
   const dt = formatDayMon(g.given_on) || formatDateIN(g.given_on) || '—';
   const canDel = typeof isAdminUser === 'function' && isAdminUser();
+  const canEdit = canEditGuests();
 
   openModal(`
     <div class="inv-modal-head">
       <h3 class="modal-title" style="margin:0;">${esc(g.guest_name)}</h3>
       <span class="gst-pill ${guestStatusClass(st)}">${esc(guestStatusLabel(st))}</span>
     </div>
-    ${g.city ? `<div class="task-sub">शहर / लोकेशन: <b>${esc(g.city)}</b></div>` : ''}
-    ${g.side ? `<div class="task-sub">दिशा / समूह: <b>${esc(g.side)}</b></div>` : ''}
-    ${g.address ? `<div class="task-sub">पता: <b>${esc(g.address)}</b></div>` : ''}
-    ${g.phone ? `<div class="task-sub">फ़ोन: <b>${esc(g.phone)}</b></div>` : ''}
-    <div class="task-sub">किसने दिया: <b>${esc(by)}</b> · कब: <b>${esc(dt)}</b></div>
-    ${g.note ? `<div class="task-sub" style="margin-top:6px;">नोट: ${esc(g.note)}</div>` : ''}
+    ${g.city ? `<div class="task-sub">Shahar / Location: <b>${esc(g.city)}</b></div>` : ''}
+    ${g.side ? `<div class="task-sub">Disha / Samooh: <b>${esc(g.side)}</b></div>` : ''}
+    ${g.address ? `<div class="task-sub">Pata: <b>${esc(g.address)}</b></div>` : ''}
+    ${g.phone ? `<div class="task-sub">Phone: <b>${esc(g.phone)}</b></div>` : ''}
+    <div class="task-sub">Kisne diya: <b>${esc(by)}</b> · Kab: <b>${esc(dt)}</b></div>
+    ${g.note ? `<div class="task-sub" style="margin-top:6px;">Note: ${esc(g.note)}</div>` : ''}
 
     <div style="margin-top:12px;">
       <button type="button" class="paise-toggle" style="margin:0; justify-content:center; gap:8px; color:#15803D; border-color:#BBF7D0; background:#F0FDF4;"
         onclick="sendWhatsAppInviteToGuest('${esc(g.guest_id)}')">
-        <span>📲 WhatsApp पर निमंत्रण भेजें</span>
+        <span>📲 WhatsApp par nimantran bhejein</span>
       </button>
     </div>
 
     <div class="modal-actions" style="justify-content:space-between;">
       ${canDel
         ? `<button id="delGuestBtn" type="button" class="btn-ghost" style="color:var(--no);"
-            onclick="deleteInviteGuest('${esc(g.guest_id)}')">डिलीट</button>`
+            onclick="deleteInviteGuest('${esc(g.guest_id)}')">Delete</button>`
         : '<span></span>'}
       <div style="display:flex; gap:8px;">
-        <button type="button" class="btn-ghost btn-ic" onclick="openGuestFormModal('${esc(g.guest_id)}')">${editBtnHtml('एडिट')}</button>
-        <button type="button" class="btn-primary" onclick="closeModal()">बंद करें</button>
+        ${canEdit ? `<button type="button" class="btn-ghost btn-ic" onclick="openGuestFormModal('${esc(g.guest_id)}')">${editBtnHtml('Edit')}</button>` : ''}
+        <button type="button" class="btn-primary" onclick="closeModal()">Band karein</button>
       </div>
     </div>
   `);
@@ -239,6 +252,7 @@ function pickGuestSideChip(val) {
 }
 
 function openGuestFormModal(guestId = '') {
+  if (!canEditGuests()) return showToast('Aapko sirf dekhne ki anumati hai');
   const g = guestId ? (APP.guests || []).find(x => x.guest_id === guestId) : null;
   const isEdit = Boolean(g);
 
@@ -253,66 +267,67 @@ function openGuestFormModal(guestId = '') {
 
   openModal(`
     <div class="inv-modal-head">
-      <h3 class="modal-title" style="margin:0;">${isEdit ? 'अतिथि विवरण एडिट' : 'नया निमंत्रण नाम'}</h3>
-      <button type="button" class="inv-modal-close" onclick="closeModal()" aria-label="बंद करें">✕</button>
+      <h3 class="modal-title" style="margin:0;">${isEdit ? 'Atithi vivaran edit' : 'Naya nimantran naam'}</h3>
+      <button type="button" class="inv-modal-close" onclick="closeModal()" aria-label="Band karein">✕</button>
     </div>
 
-    <label class="modal-lbl">नाम *</label>
-    <input id="mGstName" class="modal-inp" value="${esc(g ? g.guest_name : '')}" placeholder="जैसे: श्री राजेश मौर्य (सपरिवार)" />
+    <label class="modal-lbl">Naam *</label>
+    <input id="mGstName" class="modal-inp" value="${esc(g ? g.guest_name : '')}" placeholder="Jaise: Shri Rajesh Maurya (Saparivar)" />
 
     <div class="paise-grid">
       <div>
-        <label class="modal-lbl">शहर / मुख्य लोकेशन</label>
-        <input id="mGstCity" class="modal-inp" value="${esc(g ? g.city : '')}" placeholder="जैसे: जौनपुर, लखनऊ" />
+        <label class="modal-lbl">Shahar / Location</label>
+        <input id="mGstCity" class="modal-inp" value="${esc(g ? g.city : '')}" placeholder="Jaise: Jaunpur, Lucknow" />
       </div>
       <div>
-        <label class="modal-lbl">दिशा / समूह</label>
-        <input id="mGstSide" class="modal-inp" value="${esc(g ? g.side : '')}" placeholder="रिश्तेदार / गाँव..." />
+        <label class="modal-lbl">Disha / Samooh</label>
+        <input id="mGstSide" class="modal-inp" value="${esc(g ? g.side : '')}" placeholder="Rishtedar / Gaon..." />
       </div>
     </div>
     <div style="display:flex; flex-wrap:wrap; gap:5px; margin:-4px 0 9px;">${sideChips}</div>
 
-    <label class="modal-lbl">पूरा पता (वैकल्पिक)</label>
-    <input id="mGstAddr" class="modal-inp" value="${esc(g ? g.address : '')}" placeholder="ग्राम / मोहल्ला / लैंडमार्क" />
+    <label class="modal-lbl">Poora pata (optional)</label>
+    <input id="mGstAddr" class="modal-inp" value="${esc(g ? g.address : '')}" placeholder="Gaon / Mohalla / Landmark" />
 
     <div class="paise-grid">
       <div>
-        <label class="modal-lbl">मोबाइल नंबर</label>
-        <input id="mGstPhone" type="tel" class="modal-inp" value="${esc(g ? g.phone : '')}" placeholder="10 अंक" />
+        <label class="modal-lbl">Mobile number</label>
+        <input id="mGstPhone" type="tel" class="modal-inp" value="${esc(g ? g.phone : '')}" placeholder="10 ank" />
       </div>
       <div>
-        <label class="modal-lbl">स्टेटस</label>
+        <label class="modal-lbl">Status</label>
         <select id="mGstStatus" class="modal-sel">
-          <option value="Baaki" ${st === 'Baaki' ? 'selected' : ''}>बाकी</option>
-          <option value="Bheja gaya" ${st === 'Bheja gaya' ? 'selected' : ''}>भेजा गया</option>
-          <option value="Confirm" ${st === 'Confirm' ? 'selected' : ''}>कन्फ़र्म</option>
+          <option value="Baaki" ${st === 'Baaki' ? 'selected' : ''}>Baaki</option>
+          <option value="Bheja gaya" ${st === 'Bheja gaya' ? 'selected' : ''}>Bheja gaya</option>
+          <option value="Confirm" ${st === 'Confirm' ? 'selected' : ''}>Confirm</option>
         </select>
       </div>
     </div>
 
     <div class="paise-grid">
       <div>
-        <label class="modal-lbl">किसने दिया</label>
+        <label class="modal-lbl">Kisne diya</label>
         <div id="paidPickerMount">${renderCollapsiblePicker('paid')}</div>
       </div>
       <div>
-        <label class="modal-lbl">कब दिया</label>
+        <label class="modal-lbl">Kab diya</label>
         <input id="mGstDate" type="date" class="modal-inp" value="${esc(g && g.given_on ? g.given_on : '')}" />
       </div>
     </div>
 
-    <textarea id="mGstNote" class="modal-inp grow-inp" rows="1" oninput="autoGrowInput(this)" placeholder="नोट (वैकल्पिक)">${esc(g ? g.note : '')}</textarea>
+    <textarea id="mGstNote" class="modal-inp grow-inp" rows="1" oninput="autoGrowInput(this)" placeholder="Note (optional)">${esc(g ? g.note : '')}</textarea>
 
     <div class="modal-actions">
-      <button type="button" class="btn-ghost" onclick="closeModal()">बंद करें</button>
+      <button type="button" class="btn-ghost" onclick="closeModal()">Band karein</button>
       <button id="saveGuestBtn" type="button" class="btn-primary" onclick="saveInviteGuest('${esc(guestId)}')">Save</button>
     </div>
   `);
 }
 
 async function saveInviteGuest(editId = '') {
+  if (!canEditGuests()) return;
   const guest_name = (document.getElementById('mGstName')?.value || '').trim();
-  if (!guest_name) return showToast('अतिथि का नाम लिखें');
+  if (!guest_name) return showToast('Atithi ka naam likhein');
 
   const city = (document.getElementById('mGstCity')?.value || '').trim();
   const side = (document.getElementById('mGstSide')?.value || '').trim();
@@ -326,7 +341,7 @@ async function saveInviteGuest(editId = '') {
   const note = (document.getElementById('mGstNote')?.value || '').trim();
 
   const btn = document.getElementById('saveGuestBtn');
-  setBtnBusy(btn, true, 'सेव...');
+  setBtnBusy(btn, true, 'Save...');
 
   if (editId) {
     const patch = { guest_name, city, side, address, phone, status, given_by, given_by_name, given_on, note };
@@ -348,7 +363,7 @@ async function saveInviteGuest(editId = '') {
       logActivity({
         projectId: null,
         actionType: 'guest_add',
-        summary: `निमंत्रण सूची में जोड़ा: ${guest_name}${city ? ' (' + city + ')' : ''}`
+        summary: `Nimantran list mein joda: ${guest_name}${city ? ' (' + city + ')' : ''}`
       });
     }
   }
@@ -365,7 +380,7 @@ async function deleteInviteGuest(guestId) {
   if (!g) return;
 
   const btn = document.getElementById('delGuestBtn');
-  setBtnBusy(btn, true, 'डिलीट...');
+  setBtnBusy(btn, true, 'Delete...');
   const { error } = await sb.from('invite_guests').delete().eq('guest_id', guestId);
   setBtnBusy(btn, false);
   if (error) return showToast('Delete fail: ' + (error.message || 'error'));
@@ -373,6 +388,6 @@ async function deleteInviteGuest(guestId) {
   APP.guests = (APP.guests || []).filter(x => x.guest_id !== guestId);
   saveCache();
   closeModal();
-  showToast('डिलीट हो गया');
+  showToast('Delete ho gaya');
   renderHomeView();
 }
