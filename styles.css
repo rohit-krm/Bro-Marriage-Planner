@@ -2025,3 +2025,33 @@ button, input, textarea, select { font-family: inherit; }
   color: var(--muted);
   margin-top: 2px;
 }
+/* Guest / Invitation Tracker Status Pills */
+.gst-right {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.gst-pill {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.gst-due {
+  background: #FEF2F2;
+  color: #DC2626;
+  border-color: #FECACA;
+}
+.gst-sent {
+  background: #FEF3C7;
+  color: #92400E;
+  border-color: #FDE68A;
+}
+.gst-ok {
+  background: #DCFCE7;
+  color: #15803D;
+  border-color: #BBF7D0;
+}
