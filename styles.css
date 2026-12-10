@@ -2246,3 +2246,73 @@ button, input, textarea, select { font-family: inherit; }
   font-size: 0.95rem;
   color: var(--ink);
 }
+
+/* =========================================================
+   OVERDUE RED BLINKING ALERTS & WARNING HIGHLIGHTS
+   ========================================================= */
+@keyframes overduePulseRed {
+  0%, 100% {
+    background-color: #FEF2F2;
+    border-color: #FCA5A5;
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.25);
+  }
+  50% {
+    background-color: #FEE2E2;
+    border-color: #DC2626;
+    box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.14);
+  }
+}
+
+@keyframes overdueBadgeBlink {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.48;
+    transform: scale(0.98);
+  }
+}
+
+.overdue-bar.overdue-blink {
+  animation: overduePulseRed 1.35s ease-in-out infinite;
+}
+
+.task-row.row-overdue {
+  background: #FFF7F7;
+  border-left: 3.5px solid #DC2626;
+}
+
+.task-page-card.row-overdue {
+  border-color: #FCA5A5;
+  box-shadow: 0 2px 14px rgba(220, 38, 38, 0.08);
+}
+
+.overdue-date-blink {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #FEE2E2;
+  color: #B91C1C;
+  border: 1px solid #FCA5A5;
+  font-size: 0.72rem;
+  font-weight: 800;
+  flex-shrink: 0;
+  animation: overdueBadgeBlink 1.2s ease-in-out infinite;
+}
+
+.overdue-pill-blink {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #FEE2E2;
+  color: #B91C1C;
+  border: 1px solid #EF4444;
+  font-size: 0.78rem;
+  font-weight: 800;
+  animation: overdueBadgeBlink 1.2s ease-in-out infinite;
+}
