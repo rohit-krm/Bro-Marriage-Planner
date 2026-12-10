@@ -5,6 +5,10 @@ const ADMIN_STATE = {
   usersLoaded: false,
   inviteEditors: new Set(),
   inviteEditorsDirty: false,
+  aiEditors: new Set(),
+  aiEditorsDirty: false,
+  shaadiContext: '',
+  shaadiContextLoaded: false,
   limitedDrafts: {},
   promptText: '',
   promptLoaded: false,
@@ -189,7 +193,7 @@ async function openAdminPortal(pushUrl = true) {
     history.pushState({ admin: true }, '', '/admin');
   }
   renderAll();
-  await Promise.all([loadAdminUsers(), loadAdminPrompt(), loadAdminInvite(), loadAdminAnalytics()]);
+  await Promise.all([loadAdminUsers(), loadAdminPrompt(), loadAdminInvite(), loadAdminAnalytics(), loadAdminShaadiContext()]);
   if (ADMIN_STATE.open) renderAll();
 }
 
@@ -210,8 +214,8 @@ function switchAdminTab(tab) {
   ADMIN_STATE.query = '';
   renderAll();
   if (ADMIN_STATE.tab === 'users') loadAdminUsers().then(() => { if (ADMIN_STATE.open) renderAll(); });
-  if (ADMIN_STATE.tab === 'prompt' && !ADMIN_STATE.promptLoaded) {
-    loadAdminPrompt().then(() => { if (ADMIN_STATE.open) renderAll(); });
+  if (ADMIN_STATE.tab === 'prompt') {
+    Promise.all([loadAdminPrompt(), loadAdminShaadiContext()]).then(() => { if (ADMIN_STATE.open) renderAll(); });
   }
   if (ADMIN_STATE.tab === 'invite' && !ADMIN_STATE.inviteLoaded) {
     loadAdminInvite().then(() => { if (ADMIN_STATE.open) renderAll(); });
@@ -237,7 +241,7 @@ function adminSearchPlaceholder() {
 async function loadAdminUsers() {
   const { data } = await sb
     .from('users')
-    .select('id, name, email, status, ai_credits, ai_credits_date, can_edit_invite, allowed_projects')
+    .select('id, name, email, status, ai_credits, ai_credits_date, can_edit_invite, can_use_ai, allowed_projects')
     .order('name', { ascending: true });
   if (Array.isArray(data)) {
     APP.allUsers = data;
@@ -246,6 +250,14 @@ async function loadAdminUsers() {
       data.filter(u => Boolean(u.can_edit_invite)).map(u => u.id)
     );
     ADMIN_STATE.inviteEditorsDirty = false;
+    ADMIN_STATE.aiEditors = new Set(
+      data.filter(u => {
+        const r = normalizeUserRole(u.status);
+        if (r === 'Admin' || r === 'Member') return true;
+        return Boolean(u.can_use_ai);
+      }).map(u => u.id)
+    );
+    ADMIN_STATE.aiEditorsDirty = false;
     ADMIN_STATE.limitedDrafts = {};
     data.forEach(u => {
       const arr = Array.isArray(u.allowed_projects) ? u.allowed_projects : [];
@@ -587,6 +599,74 @@ async function saveInviteEditorsList() {
   showToast('Invite Studio एक्सेस सेव हो गया');
 }
 
+
+function toggleAiEditorCheck(uid, checked) {
+  if (checked) ADMIN_STATE.aiEditors.add(uid);
+  else ADMIN_STATE.aiEditors.delete(uid);
+  ADMIN_STATE.aiEditorsDirty = true;
+  const btn = document.getElementById('saveAiEditorsBtn');
+  if (btn) btn.disabled = false;
+}
+
+async function saveAiEditorsList() {
+  const btn = document.getElementById('saveAiEditorsBtn');
+  setBtnBusy(btn, true, 'Save...');
+
+  const pool = (APP.allUsers && APP.allUsers.length) ? APP.allUsers : APP.members;
+  const selectedIds = Array.from(ADMIN_STATE.aiEditors);
+  const updates = pool.map(u => {
+    const r = normalizeUserRole(u.status);
+    const nextVal = (r === 'Admin' || r === 'Member') ? true : selectedIds.includes(u.id);
+    if (Boolean(u.can_use_ai) === nextVal) return Promise.resolve({ error: null });
+    return sb.from('users').update({ can_use_ai: nextVal }).eq('id', u.id);
+  });
+
+  const results = await Promise.all(updates);
+  setBtnBusy(btn, false);
+  const failed = results.find(r => r && r.error);
+  if (failed) return showToast('Save fail: ' + (failed.error.message || 'error'));
+
+  pool.forEach(u => {
+    const r = normalizeUserRole(u.status);
+    u.can_use_ai = (r === 'Admin' || r === 'Member') ? true : selectedIds.includes(u.id);
+    if (APP.profile && APP.profile.id === u.id) {
+      APP.profile.can_use_ai = u.can_use_ai;
+    }
+  });
+  ADMIN_STATE.aiEditorsDirty = false;
+  if (btn) btn.disabled = true;
+  saveCache();
+  updateProfileUi();
+  showToast('AI Saathi access save ho gaya');
+}
+
+async function loadAdminShaadiContext() {
+  const { data } = await sb
+    .from('app_config')
+    .select('value')
+    .eq('key', 'shaadi_context')
+    .maybeSingle();
+  ADMIN_STATE.shaadiContext = (data && data.value) || '';
+  ADMIN_STATE.shaadiContextLoaded = true;
+}
+
+async function saveAdminShaadiContext() {
+  const value = (document.getElementById('admShaadiCtxInp')?.value || '').trim();
+  const btn = document.getElementById('admShaadiCtxSaveBtn');
+  setBtnBusy(btn, true, 'Save...');
+  const { error } = await sb
+    .from('app_config')
+    .upsert({ key: 'shaadi_context', value }, { onConflict: 'key' });
+  setBtnBusy(btn, false);
+  if (error) return showToast('Save fail: ' + (error.message || 'error'));
+
+  ADMIN_STATE.shaadiContext = value;
+  ADMIN_STATE.shaadiContextLoaded = true;
+  APP.shaadiContext = value;
+  saveCache();
+  showToast('Shaadi context save ho gaya');
+}
+
 function checkAdminUserDirty(uid) {
   const btn = document.getElementById('admBtn_' + uid);
   if (btn) btn.disabled = false;
@@ -718,8 +798,44 @@ function renderAdminUsersList(matchAll) {
     })
     .join('');
 
+  const aiEligible = pool.filter(u => {
+    const r = normalizeUserRole(u.status);
+    return r === 'Viewer' || r === 'Limited';
+  });
+
+  const aiChecksHtml = aiEligible.map(u => {
+    const uid = String(u.id || '');
+    const checked = ADMIN_STATE.aiEditors.has(uid);
+    return `
+      <label style="display:inline-flex; align-items:center; gap:6px; padding:6px 11px; border-radius:999px; border:1px solid ${checked ? 'var(--accent)' : 'var(--line)'}; background:${checked ? 'var(--accent-soft)' : '#FAF8F5'}; color:${checked ? 'var(--accent)' : 'var(--ink)'}; font-size:0.82rem; font-weight:700; cursor:pointer;">
+        <input type="checkbox" ${checked ? 'checked' : ''}
+          onchange="toggleAiEditorCheck('${esc(uid)}', this.checked)"
+          style="accent-color:var(--accent);" />
+        <span>${esc(firstName(u.name || u.email || uid))} (${esc(normalizeUserRole(u.status))})</span>
+      </label>
+    `;
+  }).join('');
+
+  const aiMultiCard = `
+    <div class="task-page-card" style="margin-bottom:12px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px;">
+        <div>
+          <b style="font-size:0.94rem;">AI Saathi Access</b>
+          <div class="task-sub" style="margin-top:1px;">Members ko automatic access hai. Viewer / Limited ko yahan se tick karke AI chat access dein.</div>
+        </div>
+        <button id="saveAiEditorsBtn" type="button" class="adm-save-btn"
+          ${ADMIN_STATE.aiEditorsDirty ? '' : 'disabled'}
+          onclick="saveAiEditorsList()">Save</button>
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:7px; margin-top:8px;">
+        ${aiChecksHtml || '<span class="task-sub">Abhi koi Viewer ya Limited user nahi hai.</span>'}
+      </div>
+    </div>
+  `;
+
   return `
     ${inviteMultiCard}
+    ${aiMultiCard}
     <div class="adm-list">${rows || '<div class="empty-state">कोई यूज़र नहीं।</div>'}</div>
   `;
 }
@@ -964,12 +1080,22 @@ function renderAdminTabBody() {
   }
 
   return `
-    <div class="task-page-card">
-      <label class="modal-lbl">AI Saathi प्रॉम्प्ट</label>
-      <textarea id="admPromptInp" class="notion-note" style="min-height:220px;"
-        placeholder="सिस्टम प्रॉम्प्ट लिखें...">${esc(ADMIN_STATE.promptText)}</textarea>
+    <div class="task-page-card" style="margin-bottom:12px;">
+      <label class="modal-lbl">Core Shaadi Context (AI Saathi ke liye)</label>
+      <div class="task-sub" style="margin-bottom:6px;">Shaadi ki date, dulha-dulhan ke naam, var/vadhu paksh, gaon/shahar, venue type aur paramparik niyam likhein.</div>
+      <textarea id="admShaadiCtxInp" class="notion-note" style="min-height:140px;"
+        placeholder="Jaise: Dulha Roshan Maurya, Dulhan Jyoti. Hum Var paksh (ladke wale) hain. Gaon Chak Sheoramgiri, Jaunpur UP se shaadi hogi. Gaon mein sabhi aamantrit log aate hain, RSVP mark nahi hota...">${esc(ADMIN_STATE.shaadiContext)}</textarea>
       <div class="modal-actions">
-        <button id="admPromptSaveBtn" type="button" class="btn-primary" onclick="saveAdminPrompt()">Save</button>
+        <button id="admShaadiCtxSaveBtn" type="button" class="btn-primary" onclick="saveAdminShaadiContext()">Save Context</button>
+      </div>
+    </div>
+
+    <div class="task-page-card">
+      <label class="modal-lbl">AI Saathi System Prompt</label>
+      <textarea id="admPromptInp" class="notion-note" style="min-height:190px;"
+        placeholder="System prompt likhein...">${esc(ADMIN_STATE.promptText)}</textarea>
+      <div class="modal-actions">
+        <button id="admPromptSaveBtn" type="button" class="btn-primary" onclick="saveAdminPrompt()">Save Prompt</button>
       </div>
     </div>
   `;
