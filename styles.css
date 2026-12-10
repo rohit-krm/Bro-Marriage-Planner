@@ -1993,3 +1993,35 @@ button, input, textarea, select { font-family: inherit; }
   text-overflow: ellipsis;
   max-width: 100%;
 }
+/* Report Export Modal */
+.exp-opt-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.exp-opt {
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--line);
+  background: #FAF8F5;
+  border-radius: 12px;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+.exp-opt.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.exp-opt-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.9rem;
+  color: var(--ink);
+}
+.exp-opt.active .exp-opt-top { color: var(--accent); }
+.exp-opt-sub {
+  font-size: 0.76rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
