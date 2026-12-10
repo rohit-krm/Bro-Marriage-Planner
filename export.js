@@ -9,6 +9,15 @@ const EXPORT_STATE = {
   lastKind: '' // 'pdf' | 'png'
 };
 
+let _expSmoothTimer = null;
+
+function stopExportSmoothTimer() {
+  if (_expSmoothTimer) {
+    clearInterval(_expSmoothTimer);
+    _expSmoothTimer = null;
+  }
+}
+
 function revokeLastExportUrl() {
   if (EXPORT_STATE.lastBlobUrl) {
     try { URL.revokeObjectURL(EXPORT_STATE.lastBlobUrl); } catch (e) {}
@@ -16,8 +25,23 @@ function revokeLastExportUrl() {
   }
 }
 
+function buildExportStamp() {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: IST,
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false
+  }).formatToParts(new Date());
+  const get = t => (parts.find(p => p.type === t) || {}).value || '00';
+  return `${get('day')}${get('month')}_${get('hour')}${get('minute')}${get('second')}`;
+}
+
 function openExportModal() {
   if (APP.authState !== 'ready') return;
+  stopExportSmoothTimer();
   revokeLastExportUrl();
   EXPORT_STATE.progress = 0;
   EXPORT_STATE.statusText = '';
@@ -36,6 +60,7 @@ function openExportModal() {
 
 function setExportScope(scope) {
   if (EXPORT_STATE.busy) return;
+  stopExportSmoothTimer();
   revokeLastExportUrl();
   EXPORT_STATE.scope = scope;
   EXPORT_STATE.progress = 0;
@@ -47,15 +72,39 @@ function setExportProject(pid) {
   EXPORT_STATE.projectId = pid;
 }
 
-function updateExportProgress(pct, label) {
+function paintExportProgress(pct, label) {
   EXPORT_STATE.progress = Math.min(100, Math.max(0, Math.round(pct)));
   if (label !== undefined) EXPORT_STATE.statusText = label;
+
+  const box = document.getElementById('expProgBox');
   const fill = document.getElementById('expProgFill');
   const txt = document.getElementById('expProgTxt');
-  const box = document.getElementById('expProgBox');
+  const pctEl = document.getElementById('expProgPct');
+  const spinEl = document.getElementById('expProgSpin');
+
   if (box) box.classList.remove('hidden');
-  if (fill) fill.style.width = EXPORT_STATE.progress + '%';
+  if (fill) {
+    fill.style.transition = 'width 0.22s ease';
+    fill.style.width = EXPORT_STATE.progress + '%';
+  }
   if (txt) txt.innerText = EXPORT_STATE.statusText;
+  if (pctEl) pctEl.innerText = EXPORT_STATE.progress + '%';
+  if (spinEl) spinEl.classList.toggle('hidden', !EXPORT_STATE.busy);
+}
+
+function startSmoothProgressTo(targetPct, label) {
+  stopExportSmoothTimer();
+  if (label !== undefined) EXPORT_STATE.statusText = label;
+  paintExportProgress(EXPORT_STATE.progress, EXPORT_STATE.statusText);
+
+  _expSmoothTimer = setInterval(() => {
+    if (EXPORT_STATE.progress >= targetPct) {
+      stopExportSmoothTimer();
+      return;
+    }
+    const step = Math.max(1, Math.ceil((targetPct - EXPORT_STATE.progress) / 6));
+    paintExportProgress(Math.min(targetPct, EXPORT_STATE.progress + step));
+  }, 90);
 }
 
 function openGeneratedExportFile() {
@@ -92,7 +141,7 @@ function renderExportModal() {
   openModal(`
     <div class="inv-modal-head">
       <h3 class="modal-title" style="margin:0;">Report Export</h3>
-      <button type="button" class="inv-modal-close" onclick="closeModal()" aria-label="Close">✕</button>
+      <button type="button" class="inv-modal-close" onclick="stopExportSmoothTimer(); closeModal()" aria-label="Close">✕</button>
     </div>
 
     <div class="exp-opt-list">
@@ -137,13 +186,19 @@ function renderExportModal() {
 
     <div id="expProgBox" class="${showProg ? '' : 'hidden'}" style="margin-top:12px; padding:10px 12px; border-radius:12px; background:#FAF8F5; border:1px solid var(--line);">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
-        <span id="expProgTxt" style="font-size:0.8rem; font-weight:700; color:var(--ink);">${esc(EXPORT_STATE.statusText)}</span>
-        ${EXPORT_STATE.lastBlobUrl
-          ? `<button type="button" class="adm-save-btn" onclick="openGeneratedExportFile()">Open</button>`
-          : ''}
+        <div style="display:flex; align-items:center; gap:7px; min-width:0;">
+          <span id="expProgSpin" class="mini-spin ${EXPORT_STATE.busy ? '' : 'hidden'}" style="border-color:rgba(136,19,55,0.25); border-top-color:var(--accent);"></span>
+          <span id="expProgTxt" style="font-size:0.8rem; font-weight:700; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(EXPORT_STATE.statusText)}</span>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+          <span id="expProgPct" style="font-size:0.8rem; font-weight:800; color:var(--accent); font-variant-numeric:tabular-nums;">${EXPORT_STATE.progress}%</span>
+          ${EXPORT_STATE.lastBlobUrl && !EXPORT_STATE.busy
+            ? `<button type="button" class="adm-save-btn" onclick="openGeneratedExportFile()">Open</button>`
+            : ''}
+        </div>
       </div>
       <div class="geo-track" style="height:8px;">
-        <div id="expProgFill" class="geo-fill" style="width:${EXPORT_STATE.progress}%;"></div>
+        <div id="expProgFill" class="geo-fill" style="width:${EXPORT_STATE.progress}%; transition:width 0.22s ease;"></div>
       </div>
     </div>
 
@@ -184,7 +239,7 @@ function loadHtml2PdfLib() {
   });
 }
 
-// 1. Compact Sampoorna Report (all projects summarized cleanly so 8-10 projects fit easily)
+// 1. Compact Sampoorna Report
 function buildSampoornaCompactHtml() {
   const projects = APP.projects || [];
   if (!projects.length) return '<div class="empty-line">Koi project nahi hai.</div>';
@@ -458,7 +513,7 @@ function buildKaamOnlyHtml() {
   `;
 }
 
-// 4. Hisaab Report: Clean overall + project-wise calculation + major kharch (>= ₹40,000)
+// 4. Hisaab Report
 function buildHisaabOnlyHtml() {
   const tot = overallMoneyTotals();
   const prjMap = {};
@@ -546,7 +601,6 @@ function buildHisaabOnlyHtml() {
   `;
 }
 
-// Anchored at top-left (0,0) inside an invisible wrapper so html2canvas NEVER clips the left edge
 function createExportHostDom(reportTitle, bodyHtml) {
   const timeText = new Intl.DateTimeFormat('en-IN', {
     timeZone: IST,
@@ -723,7 +777,6 @@ function createExportHostDom(reportTitle, bodyHtml) {
         }
         .pdf-sheet .empty-line { font-size: 10.5px; color: #71717A; padding: 4px 0; }
 
-        /* Compact Sampoorna Cards */
         .pdf-sheet .cmp-list {
           display: flex;
           flex-direction: column;
@@ -794,10 +847,12 @@ function createExportHostDom(reportTitle, bodyHtml) {
 
 function resolveReportPayload(forImage = false) {
   const sc = EXPORT_STATE.scope;
+  const stamp = buildExportStamp();
+
   if (sc === 'all_projects') {
     return {
       reportTitle: `${APP.appName} — Sampoorna Report`,
-      fileSlug: 'Vivah-2027-Sampoorna-Report',
+      fileSlug: `All_${stamp}`,
       bodyHtml: buildSampoornaCompactHtml()
     };
   }
@@ -805,22 +860,23 @@ function resolveReportPayload(forImage = false) {
     const pid = document.getElementById('expPrjSel')?.value || EXPORT_STATE.projectId;
     const prj = (APP.projects || []).find(p => p.project_id === pid);
     if (!prj) return null;
+    const cleanCode = String(prj.project_id || 'PRJ').replace(/[^A-Za-z0-9_-]+/g, '');
     return {
       reportTitle: `${prj.naam} — Project Report`,
-      fileSlug: `${prj.naam.replace(/[^\w\u0900-\u097F-]+/g, '-')}-Report`,
+      fileSlug: `${cleanCode}_${stamp}`,
       bodyHtml: buildProjectSectionHtml(prj, forImage)
     };
   }
   if (sc === 'kaam_only') {
     return {
       reportTitle: `${APP.appName} — Kaam Report`,
-      fileSlug: 'Vivah-2027-Kaam-Report',
+      fileSlug: `Task_${stamp}`,
       bodyHtml: buildKaamOnlyHtml()
     };
   }
   return {
     reportTitle: `${APP.appName} — Hisaab Report`,
-    fileSlug: 'Vivah-2027-Hisaab-Report',
+    fileSlug: `Budget_${stamp}`,
     bodyHtml: buildHisaabOnlyHtml()
   };
 }
@@ -831,13 +887,15 @@ async function generatePdfReport() {
 
   EXPORT_STATE.busy = true;
   EXPORT_STATE.lastKind = 'pdf';
+  EXPORT_STATE.progress = 0;
   renderExportModal();
-  updateExportProgress(20, 'PDF taiyar ho raha hai...');
+  paintExportProgress(0, 'PDF taiyar ho raha hai...');
+  startSmoothProgressTo(40, 'PDF taiyar ho raha hai...');
 
   let host = null;
   try {
     const html2pdf = await loadHtml2PdfLib();
-    updateExportProgress(45, 'Data load ho raha hai...');
+    startSmoothProgressTo(68, 'Data load ho raha hai...');
 
     host = createExportHostDom(payload.reportTitle, payload.bodyHtml);
     const rootEl = host.querySelector('#pdfRenderRoot');
@@ -849,7 +907,7 @@ async function generatePdfReport() {
       setTimeout(res, 2000);
     })));
 
-    updateExportProgress(75, 'A4 PDF ban raha hai...');
+    startSmoothProgressTo(92, 'A4 PDF ban raha hai...');
 
     const opt = {
       margin: [8, 8, 8, 8],
@@ -875,15 +933,17 @@ async function generatePdfReport() {
     host.remove();
     host = null;
 
+    stopExportSmoothTimer();
     triggerBlobDownload(pdfBlob, `${payload.fileSlug}.pdf`);
     EXPORT_STATE.busy = false;
-    updateExportProgress(100, `Ready: ${payload.fileSlug}.pdf`);
+    paintExportProgress(100, `Ready: ${payload.fileSlug}.pdf`);
     renderExportModal();
     showToast('PDF downloaded');
   } catch (e) {
+    stopExportSmoothTimer();
     if (host) host.remove();
     EXPORT_STATE.busy = false;
-    updateExportProgress(0, 'PDF fail ho gaya');
+    paintExportProgress(0, 'PDF fail ho gaya');
     renderExportModal();
     showToast('PDF download nahi ho paya');
   }
@@ -895,13 +955,15 @@ async function generateImageReport() {
 
   EXPORT_STATE.busy = true;
   EXPORT_STATE.lastKind = 'png';
+  EXPORT_STATE.progress = 0;
   renderExportModal();
-  updateExportProgress(25, 'Image ban rahi hai...');
+  paintExportProgress(0, 'Image ban rahi hai...');
+  startSmoothProgressTo(45, 'Image ban rahi hai...');
 
   let host = null;
   try {
     const html2pdf = await loadHtml2PdfLib();
-    updateExportProgress(60, 'Rendering image...');
+    startSmoothProgressTo(88, 'Rendering image...');
 
     host = createExportHostDom(payload.reportTitle, payload.bodyHtml);
     const rootEl = host.querySelector('#pdfRenderRoot');
@@ -926,15 +988,17 @@ async function generateImageReport() {
     host = null;
 
     if (!pngBlob) throw new Error('Image blob failed');
+    stopExportSmoothTimer();
     triggerBlobDownload(pngBlob, `${payload.fileSlug}.png`);
     EXPORT_STATE.busy = false;
-    updateExportProgress(100, `Ready: ${payload.fileSlug}.png`);
+    paintExportProgress(100, `Ready: ${payload.fileSlug}.png`);
     renderExportModal();
     showToast('Image downloaded');
   } catch (e) {
+    stopExportSmoothTimer();
     if (host) host.remove();
     EXPORT_STATE.busy = false;
-    updateExportProgress(0, 'Image fail ho gayi');
+    paintExportProgress(0, 'Image fail ho gayi');
     renderExportModal();
     showToast('Image download nahi ho payi');
   }
