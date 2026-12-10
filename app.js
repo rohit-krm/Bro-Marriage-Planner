@@ -43,7 +43,7 @@ function firstName(full) {
 
 function isApproved(st) {
   const s = String(st || '').trim().toLowerCase();
-  return s === 'member' || s === 'admin';
+  return s === 'member' || s === 'admin' || s === 'viewer' || s === 'limited';
 }
 
 function myUid() {
@@ -148,17 +148,24 @@ function parseRoute(path) {
 
 function applyRoute(path) {
   const { rootTab, pid, tab, taskId } = parseRoute(path);
+  const limited = typeof isLimitedUser === 'function' && isLimitedUser();
+
   if (!pid) {
-    APP.homeTab = rootTab || 'home';
+    let nextRoot = rootTab || 'home';
+    if (limited && nextRoot === 'hisaab') nextRoot = 'projects';
+    APP.homeTab = nextRoot;
     APP.projectId = null;
     APP.focusTaskId = null;
     APP.subTab = 'task';
     return;
   }
+
   const match = APP.projects.find(p => String(p.project_id).toUpperCase() === pid);
-  APP.projectId = match ? match.project_id : null;
-  APP.subTab = match ? tab : 'task';
-  APP.focusTaskId = match ? taskId : null;
+  const allowed = match && (typeof canViewProject !== 'function' || canViewProject(match.project_id));
+  APP.projectId = allowed ? match.project_id : null;
+  APP.subTab = allowed ? tab : 'task';
+  APP.focusTaskId = allowed ? taskId : null;
+  if (!allowed && limited) APP.homeTab = 'projects';
 }
 
 function currentRoutePath() {
@@ -221,7 +228,7 @@ async function ensureUserRow(user) {
   const { data: created } = await sb.from('users')
     .insert({ id: user.id, user_id: code, name, email, dp, status: 'Pending' })
     .select().single();
-  return created || { id: user.id, name, email, dp, status: 'Pending' };
+  return created || { id: user.id, name, email, dp, status: 'Pending', can_edit_invite: false, allowed_projects: [] };
 }
 
 function mergeChatRows(freshRows) {
@@ -279,7 +286,7 @@ function upsertNoteLocal(note) {
 async function loadAllData() {
   const [cfgRes, memRes, prjRes, tskRes, chtRes, nteRes, payRes, filRes, gstRes] = await Promise.all([
     sb.from('app_config').select('*'),
-    sb.from('users').select('id, user_id, name, email, dp, status'),
+    sb.from('users').select('id, user_id, name, email, dp, status, can_edit_invite, allowed_projects'),
     sb.from('projects').select('*').neq('status', 'Archived').order('project_id'),
     sb.from('tasks').select('*').order('tarikh', { ascending: true, nullsFirst: false }),
     sb.from('chat').select('*').order('created_at', { ascending: true }).limit(400),
@@ -310,13 +317,34 @@ async function loadAllData() {
   const approved = allUsers.filter(u => isApproved(u.status));
   APP.allUsers = allUsers;
   APP.members = approved.length ? approved : allUsers;
-  APP.projects = prjRes.data || [];
-  APP.tasks = tskRes.data || [];
-  mergeChatRows(chtRes.data || []);
-  groupNotes(nteRes.data || []);
-  APP.payments = payRes.data || [];
-  APP.files = Array.isArray(filRes.data) ? filRes.data : [];
-  APP.guests = Array.isArray(gstRes.data) ? gstRes.data : [];
+
+  const isLim = typeof isLimitedUser === 'function' && isLimitedUser();
+  const allowMap = typeof allowedProjectMap === 'function' ? allowedProjectMap() : {};
+
+  const rawProjects = prjRes.data || [];
+  APP.projects = isLim ? rawProjects.filter(p => Boolean(allowMap[p.project_id])) : rawProjects;
+
+  const allowedPids = new Set(APP.projects.map(p => p.project_id));
+  const rawTasks = tskRes.data || [];
+  APP.tasks = isLim ? rawTasks.filter(t => allowedPids.has(t.project_id)) : rawTasks;
+
+  const allowedTaskIds = new Set(APP.tasks.map(t => t.task_id));
+
+  const rawChat = (chtRes.data || []).filter(m => !isLim || allowedPids.has(m.project_id));
+  mergeChatRows(rawChat);
+
+  const rawNotes = (nteRes.data || []).filter(n => !isLim || allowedPids.has(n.project_id));
+  groupNotes(rawNotes);
+
+  const rawPayments = payRes.data || [];
+  APP.payments = isLim
+    ? rawPayments.filter(p => (p.project_id && allowedPids.has(p.project_id)) || (p.task_id && allowedTaskIds.has(p.task_id)))
+    : rawPayments;
+
+  const rawFiles = Array.isArray(filRes.data) ? filRes.data : [];
+  APP.files = isLim ? rawFiles.filter(f => f.project_id && allowedPids.has(f.project_id)) : rawFiles;
+
+  APP.guests = isLim ? [] : (Array.isArray(gstRes.data) ? gstRes.data : []);
 
   document.getElementById('appTitle').innerText = APP.appName;
   saveCache();
@@ -412,6 +440,7 @@ function setupRealtime() {
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat' }, payload => {
         const msg = payload.new;
         if (!msg) return;
+        if (typeof canViewProject === 'function' && !canViewProject(msg.project_id)) return;
         const list = APP.chatByProject[msg.project_id] || [];
         if (!list.some(x => String(x.msg_id) === String(msg.msg_id))) {
           APP.chatByProject[msg.project_id] = list.filter(x =>
@@ -425,6 +454,7 @@ function setupRealtime() {
         if (payload.eventType === 'DELETE') {
           APP.tasks = APP.tasks.filter(t => t.task_id !== payload.old.task_id);
         } else if (payload.new) {
+          if (typeof canViewProject === 'function' && !canViewProject(payload.new.project_id)) return;
           const idx = APP.tasks.findIndex(t => t.task_id === payload.new.task_id);
           if (idx > -1) APP.tasks[idx] = payload.new;
           else APP.tasks.push(payload.new);
@@ -435,6 +465,7 @@ function setupRealtime() {
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'projects' }, payload => {
         if (payload.new && payload.new.status !== 'Archived') {
+          if (typeof canViewProject === 'function' && !canViewProject(payload.new.project_id)) return;
           const idx = APP.projects.findIndex(p => p.project_id === payload.new.project_id);
           if (idx > -1) APP.projects[idx] = payload.new;
           else APP.projects.push(payload.new);
@@ -449,6 +480,7 @@ function setupRealtime() {
             APP.notesByProject[pid] = (APP.notesByProject[pid] || []).filter(n => n.note_id !== payload.old.note_id);
           });
         } else if (payload.new) {
+          if (typeof canViewProject === 'function' && !canViewProject(payload.new.project_id)) return;
           upsertNoteLocal(payload.new);
         }
         saveCache();
@@ -458,18 +490,24 @@ function setupRealtime() {
         if (payload.eventType === 'DELETE' && payload.old) {
           APP.payments = APP.payments.filter(p => p.pay_id !== payload.old.pay_id);
         } else if (payload.new) {
+          if (typeof isLimitedUser === 'function' && isLimitedUser()) {
+            const okPrj = payload.new.project_id && canViewProject(payload.new.project_id);
+            const okTsk = payload.new.task_id && APP.tasks.some(t => t.task_id === payload.new.task_id);
+            if (!okPrj && !okTsk) return;
+          }
           const idx = APP.payments.findIndex(p => p.pay_id === payload.new.pay_id);
           if (idx > -1) APP.payments[idx] = payload.new;
           else APP.payments.unshift(payload.new);
         }
         saveCache();
-        if (APP.projectId) syncHeaderMode(getActiveProject());
+        if (APP.projectId) renderProjectView();
         else renderHomeView();
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'project_files' }, payload => {
         if (payload.eventType === 'DELETE' && payload.old) {
           APP.files = (APP.files || []).filter(f => f.file_id !== payload.old.file_id);
         } else if (payload.new) {
+          if (typeof canViewProject === 'function' && !canViewProject(payload.new.project_id)) return;
           const list = Array.isArray(APP.files) ? APP.files : [];
           const idx = list.findIndex(f => f.file_id === payload.new.file_id);
           if (idx > -1) list[idx] = payload.new;
@@ -480,6 +518,7 @@ function setupRealtime() {
         if (APP.projectId) renderProjectView();
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'invite_guests' }, payload => {
+        if (typeof isLimitedUser === 'function' && isLimitedUser()) return;
         if (payload.eventType === 'DELETE' && payload.old) {
           APP.guests = (APP.guests || []).filter(g => g.guest_id !== payload.old.guest_id);
         } else if (payload.new) {
@@ -553,18 +592,20 @@ function csvCell(v) {
 }
 
 function exportTasksCsv() {
+  const prjList = typeof visibleProjectsList === 'function' ? visibleProjectsList() : APP.projects;
+  const tskList = typeof visibleTasksList === 'function' ? visibleTasksList() : APP.tasks;
   const prjMap = {};
-  APP.projects.forEach(p => { prjMap[p.project_id] = p.naam; });
+  prjList.forEach(p => { prjMap[p.project_id] = p.naam; });
   const memMap = {};
   const pool = (APP.allUsers && APP.allUsers.length) ? APP.allUsers : APP.members;
   pool.forEach(m => { memMap[m.id] = firstName(m.name); });
 
   const header = ['Project', 'Task_ID', 'Kaam', 'Stage', 'Tarikh', 'Zimmedar', 'Likes', 'Budget', 'Paid', 'Paid_By', 'Note'];
-  const rows = APP.tasks.map(t => [
+  const rows = tskList.map(t => [
     prjMap[t.project_id] || t.project_id,
     t.task_id,
     t.kaam,
-    t.stage || (t.pakka ? 'Pakka' : 'Raay'),
+    typeof stageDisplayLabel === 'function' ? stageDisplayLabel(taskStage(t)) : (t.stage || 'Pending'),
     formatDateIN(t.tarikh),
     memMap[t.owner_id] || t.owner_name || '',
     Array.isArray(t.tick_by) ? t.tick_by.length : 0,
