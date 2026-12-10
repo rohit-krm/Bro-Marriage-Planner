@@ -2398,3 +2398,63 @@ button, input, textarea, select { font-family: inherit; }
 .ai-rep-ic-btn:hover {
   background: #FCE7F3;
 }
+
+/* Crisp Markdown Table & Typography inside AI Saathi */
+.ai-bubble.bot-card {
+  font-size: 0.94rem;
+  line-height: 1.58;
+  letter-spacing: -0.005em;
+}
+.ai-sec-hd {
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--accent);
+  margin: 6px 0 2px;
+}
+.ai-md-tbl-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin: 8px 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #FFFFFF;
+}
+.ai-md-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+.ai-md-tbl th {
+  background: #FAF8F5;
+  color: var(--muted);
+  font-weight: 800;
+  padding: 8px 10px;
+  border-bottom: 1.5px solid var(--line);
+  white-space: nowrap;
+}
+.ai-md-tbl td {
+  padding: 8px 10px;
+  color: var(--ink);
+  font-weight: 600;
+  border-bottom: 1px solid #F4F1EA;
+  font-variant-numeric: tabular-nums;
+}
+.ai-md-tbl tr:last-child td {
+  border-bottom: none;
+}
+.ai-nav-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid #FDE68A;
+  background: #FFFBEB;
+  color: #92400E;
+  font-size: 0.81rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.ai-nav-chip:hover {
+  background: #FEF3C7;
+}
