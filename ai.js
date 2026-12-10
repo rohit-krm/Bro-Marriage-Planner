@@ -84,6 +84,7 @@ function ensureAiMenuItem() {
 function openAiSaathi() {
   if (APP.authState !== 'ready') return;
   if (typeof ADMIN_STATE !== 'undefined') ADMIN_STATE.open = false;
+  if (typeof ACTIVITY_STATE !== 'undefined') ACTIVITY_STATE.open = false;
   ensureAiMessagesLoaded();
   AI_STATE.open = true;
   refreshAiCredits();
@@ -102,19 +103,139 @@ function closeAiSaathi() {
 
 function buildAiContextText() {
   const tot = overallMoneyTotals();
-  const prjLines = APP.projects.slice(0, 10).map(p => {
+  const prjMap = {};
+  (APP.projects || []).forEach(p => { prjMap[p.project_id] = p.naam; });
+
+  const prjLines = (APP.projects || []).map(p => {
     const m = projectMoneyTotals(p.project_id);
-    return `- ${p.naam} (${formatDayMon(p.tarikh) || 'no date'}): tay ${formatINR(m.budget)}, diya ${formatINR(m.paid)}`;
+    return `- [${p.project_id}] ${p.naam} (${formatDayMon(p.tarikh) || 'no date'}): tay ${formatINR(m.budget)}, diya ${formatINR(m.paid)}, baaki ${formatINR(m.baaki)}`;
   });
-  const pending = approvedPendingTasks().slice(0, 10).map(t =>
-    `- ${t.kaam} (${formatDayMon(t.tarikh) || 'no date'}, ${resolvePersonName(t.owner_id, t.owner_name) || 'unassigned'})`
-  );
+
+  const taskLines = (APP.tasks || [])
+    .filter(t => taskStage(t) !== 'Archive')
+    .slice(0, 35)
+    .map(t => {
+      const who = resolvePersonName(t.owner_id, t.owner_name) || 'unassigned';
+      const paidT = typeof taskPaidSum === 'function' ? taskPaidSum(t.task_id) : 0;
+      const bud = t.budget ? `tay ${formatINR(t.budget)}, diya ${formatINR(paidT)}` : (paidT ? `diya ${formatINR(paidT)}` : '');
+      return `- [${t.task_id}] ${t.kaam} | Project: ${prjMap[t.project_id] || t.project_id} | Stage: ${taskStage(t)} | Date: ${formatDayMon(t.tarikh) || 'no date'} | Who: ${who}${bud ? ' | ' + bud : ''}`;
+    });
+
+  const payLines = (APP.payments || []).slice(0, 25).map(p => {
+    const by = resolvePersonName(p.paid_by, p.paid_by_name) || '—';
+    return `- [${p.pay_id}] ${formatINR(p.amount)} (${formatDayMon(p.paid_on) || 'no date'}) | To: ${p.paid_to || 'kharch'} | By: ${by} | Project: ${prjMap[p.project_id] || p.project_id || 'general'}`;
+  });
+
+  const fileLines = (APP.files || []).slice(0, 30).map(f => {
+    return `- [${f.file_id}] ${f.title || 'File'} | Project: ${prjMap[f.project_id] || f.project_id}${f.task_id ? ' | Task: ' + f.task_id : ''}${f.payment_id ? ' | Pay: ' + f.payment_id : ''}`;
+  });
+
+  const guestList = Array.isArray(APP.guests) ? APP.guests : [];
+  const gstBaaki = guestList.filter(g => (g.status || 'Baaki') === 'Baaki').length;
+  const gstSent = guestList.filter(g => g.status === 'Bheja gaya').length;
+  const gstConf = guestList.filter(g => g.status === 'Confirm').length;
+  const guestLines = guestList.slice(0, 35).map(g => {
+    return `- [${g.guest_id}] ${g.guest_name} (${[g.city, g.side].filter(Boolean).join(', ') || 'no city'}) | Status: ${g.status || 'Baaki'}`;
+  });
+
   return [
     `Shaadi date: ${APP.weddingDate || '2027-05-05'}`,
-    `Budget: tay ${formatINR(tot.budget)}, diya ${formatINR(tot.paid)}, baaki ${formatINR(tot.baaki)}`,
+    `Overall Budget: tay ${formatINR(tot.budget)}, diya ${formatINR(tot.paid)}, baaki ${formatINR(tot.baaki)}`,
     prjLines.length ? `Projects:\n${prjLines.join('\n')}` : '',
-    pending.length ? `Pakke pending kaam:\n${pending.join('\n')}` : ''
-  ].filter(Boolean).join('\n');
+    taskLines.length ? `Tasks:\n${taskLines.join('\n')}` : '',
+    payLines.length ? `Payments/Hisaab:\n${payLines.join('\n')}` : '',
+    fileLines.length ? `Files/Receipts:\n${fileLines.join('\n')}` : '',
+    guestList.length ? `Guests Summary: Total ${guestList.length}, Baaki ${gstBaaki}, Bheja gaya ${gstSent}, Confirm ${gstConf}\nGuests:\n${guestLines.join('\n')}` : ''
+  ].filter(Boolean).join('\n\n');
+}
+
+function parseAiReplyAndActions(rawText) {
+  const actions = [];
+  const cleanLines = [];
+  const re = /^\[\[ACTION:([a-z_]+)\|([^|\]]+)\|([^\]]+)\]\]$/i;
+
+  String(rawText || '').split(/\r?\n/).forEach(line => {
+    const trimmed = line.trim();
+    const m = trimmed.match(re);
+    if (m) {
+      actions.push({
+        kind: m[1].toLowerCase(),
+        targetId: m[2].trim(),
+        label: m[3].trim()
+      });
+    } else {
+      cleanLines.push(line);
+    }
+  });
+
+  return {
+    cleanText: cleanLines.join('\n').trim(),
+    actions
+  };
+}
+
+function executeAiAction(kind, encodedId, encodedLabel) {
+  let id = '';
+  let label = '';
+  try { id = decodeURIComponent(encodedId); } catch (e) { id = encodedId; }
+  try { label = decodeURIComponent(encodedLabel); } catch (e) { label = encodedLabel; }
+
+  if (kind === 'task') {
+    const t = (APP.tasks || []).find(x => x.task_id === id);
+    if (!t) return showToast('Task nahi mila');
+    AI_STATE.open = false;
+    openTaskPage(t.project_id, t.task_id, false);
+    return;
+  }
+
+  if (kind === 'file') {
+    const f = (APP.files || []).find(x => x.file_id === id);
+    if (!f) return showToast('File nahi mili');
+    if (typeof openFileLightbox === 'function') openFileLightbox(f.file_id);
+    return;
+  }
+
+  if (kind === 'payment') {
+    const p = (APP.payments || []).find(x => x.pay_id === id);
+    if (!p) return showToast('Hisaab entry nahi mili');
+    if (typeof openPaymentDetailModal === 'function') openPaymentDetailModal(p.pay_id);
+    return;
+  }
+
+  if (kind === 'guest') {
+    const g = (APP.guests || []).find(x => x.guest_id === id);
+    if (!g) return showToast('Guest nahi mila');
+    if (typeof openGuestDetailModal === 'function') openGuestDetailModal(g.guest_id);
+    return;
+  }
+
+  if (kind === 'add_task') {
+    const prj = (APP.projects || []).find(p => p.project_id === id) || APP.projects[0];
+    if (!prj) return showToast('Pehle project banayein');
+    AI_STATE.open = false;
+    openProject(prj.project_id, 'task');
+    setTimeout(() => {
+      if (typeof openAddTaskModal === 'function') {
+        openAddTaskModal(encodeURIComponent(label), true);
+      }
+    }, 60);
+    return;
+  }
+
+  if (kind === 'project') {
+    const prj = (APP.projects || []).find(p => p.project_id === id);
+    if (!prj) return showToast('Project nahi mila');
+    AI_STATE.open = false;
+    openProject(prj.project_id, 'task');
+  }
+}
+
+function actionIconForKind(kind) {
+  if (kind === 'file') return '🖼️';
+  if (kind === 'payment') return '💰';
+  if (kind === 'guest') return '📲';
+  if (kind === 'add_task') return '＋';
+  return '📋';
 }
 
 function formatAiReplyHtml(text) {
@@ -124,6 +245,18 @@ function formatAiReplyHtml(text) {
     .replace(/(^|[^\w])\*([^*\n]+)\*/g, '$1<b>$2</b>')
     .replace(/^\*\s+/gm, '• ')
     .replace(/\n/g, '<br>');
+}
+
+async function copyAiBubbleText(idx) {
+  const m = AI_STATE.messages[idx];
+  if (!m) return;
+  const { cleanText } = parseAiReplyAndActions(m.text);
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try {
+      await navigator.clipboard.writeText(cleanText);
+      showToast('Copy ho gaya');
+    } catch (e) {}
+  }
 }
 
 function useAiPrompt(text) {
@@ -141,23 +274,65 @@ function renderAiSaathiView() {
     <div class="ai-starters">
       <button type="button" class="ai-chip" onclick="useAiPrompt('Is hafte kya sabse pehle niptana chahiye?')">Is hafte ki priority</button>
       <button type="button" class="ai-chip" onclick="useAiPrompt('Abhi tak ke budget ka short review do')">Budget review</button>
-      <button type="button" class="ai-chip" onclick="useAiPrompt('Halwai aur tent se puchhne wale 5 zaroori sawal batao')">Vendor checklist</button>
+      <button type="button" class="ai-chip" onclick="useAiPrompt('Abhi tak kaun-kaun si parchi aur receipt upload hui hain?')">Uploaded receipts</button>
+      <button type="button" class="ai-chip" onclick="useAiPrompt('Nimantran list ka abhi kya status hai?')">Guest status</button>
     </div>` : '';
 
   const clearBar = AI_STATE.messages.length ? `
-    <div style="display:flex; justify-content:flex-end;">
-      <button type="button" class="btn-ghost" style="padding:5px 11px; font-size:0.78rem;" onclick="clearAiMessages()">चैट साफ़ करें</button>
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <span class="day-sep" style="margin:0;">Aaj</span>
+      <button type="button" class="btn-ghost" style="padding:5px 11px; font-size:0.76rem;" onclick="clearAiMessages()">चैट साफ़ करें</button>
     </div>` : '';
 
-  const bubbles = AI_STATE.messages.map(m => `
-    <div class="ai-row ${m.role === 'user' ? 'user' : 'bot'}">
-      <div class="ai-bubble">${m.role === 'user' ? esc(m.text) : formatAiReplyHtml(m.text)}</div>
-    </div>
-  `).join('');
+  const bubbles = AI_STATE.messages.map((m, idx) => {
+    const isUser = m.role === 'user';
+    const stamp = m.at ? timeLabelFromIso(m.at) : '';
+    if (isUser) {
+      return `
+        <div class="ai-row user">
+          <div class="ai-bubble user-card">
+            <div>${esc(m.text)}</div>
+            <div class="ai-b-foot">
+              <span>${esc(stamp)}</span>
+              <span style="color:#15803D;">✓✓</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    const { cleanText, actions } = parseAiReplyAndActions(m.text);
+    const actionBtnsHtml = actions.length ? `
+      <div class="ai-act-row">
+        ${actions.map(a => `
+          <button type="button" class="ai-act-chip"
+            onclick="executeAiAction('${esc(a.kind)}', '${encodeURIComponent(a.targetId)}', '${encodeURIComponent(a.label)}')">
+            <span>${actionIconForKind(a.kind)}</span>
+            <span>${esc(a.label)}</span>
+            <span>›</span>
+          </button>
+        `).join('')}
+      </div>
+    ` : '';
+
+    return `
+      <div class="ai-row bot">
+        <div class="ai-bubble bot-card">
+          <div class="ai-bot-tag">✦ AI Saathi</div>
+          <div>${formatAiReplyHtml(cleanText)}</div>
+          ${actionBtnsHtml}
+          <div class="ai-b-foot bot-foot">
+            <button type="button" class="ai-copy-btn" onclick="copyAiBubbleText(${idx})">⧉ कॉपी करें</button>
+            <span>${esc(stamp)}</span>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
 
   const typing = AI_STATE.busy ? `
     <div class="ai-row bot">
-      <div class="ai-bubble ai-typing"><span></span><span></span><span></span></div>
+      <div class="ai-bubble bot-card ai-typing"><span></span><span></span><span></span></div>
     </div>` : '';
 
   return `
@@ -168,7 +343,7 @@ function renderAiSaathiView() {
           ${!AI_STATE.messages.length ? `
             <div class="ai-welcome">
               <div class="ai-welcome-title">AI Saathi</div>
-              <div class="ai-welcome-sub">Vendor negotiation, checklist, ya budget — seedha poochhein.</div>
+              <div class="ai-welcome-sub">Kaam, hisaab, receipt khojna ya naya kaam jodna — seedha poochhein.</div>
               ${chips}
             </div>` : ''}
           ${bubbles}
@@ -179,7 +354,7 @@ function renderAiSaathiView() {
       <div class="ai-bar">
         <textarea id="aiInp" class="inp chat-inp" rows="1"
           ${outOfCredits ? 'disabled' : ''}
-          placeholder="${outOfCredits ? 'क्रेडिट 0 — कल दुबारा ट्राई करें' : 'Kuchh bhi poochhein...'}"
+          placeholder="${outOfCredits ? 'क्रेडिट 0 — कल दुबारा ट्राई करें' : 'Kaam, receipt ya budget poochhein...'}"
           oninput="autoGrowInput(this)"
           onkeydown="handleAiKey(event)"></textarea>
         <button id="aiSendBtn" type="button" class="btn-primary"
@@ -191,8 +366,7 @@ function renderAiSaathiView() {
 }
 
 function handleAiKey(ev) {
-  const isTouch = window.matchMedia('(pointer: coarse)').matches;
-  if (!isTouch && ev.key === 'Enter' && !ev.shiftKey) {
+  if (ev.key === 'Enter' && !ev.shiftKey) {
     ev.preventDefault();
     sendAiMessage();
   }
@@ -208,7 +382,7 @@ async function sendAiMessage() {
   const text = (inp && inp.value || '').trim();
   if (!text) return;
 
-  AI_STATE.messages.push({ role: 'user', text });
+  AI_STATE.messages.push({ role: 'user', text, at: new Date().toISOString() });
   saveAiMessages();
   AI_STATE.busy = true;
   renderAll();
@@ -235,7 +409,7 @@ async function sendAiMessage() {
       saveAiMessages();
       showToast(data.error || 'Jawab nahi mil paaya');
     } else {
-      AI_STATE.messages.push({ role: 'model', text: data.reply });
+      AI_STATE.messages.push({ role: 'model', text: data.reply, at: new Date().toISOString() });
       saveAiMessages();
     }
   } catch (e) {
