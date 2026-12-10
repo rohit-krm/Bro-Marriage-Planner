@@ -38,12 +38,15 @@ function renderTypingLine() {
 function openEditProjectNoteModal() {
   const prj = getActiveProject();
   if (!prj) return;
+  if (typeof canEditProject === 'function' && !canEditProject(prj.project_id)) {
+    return showToast('Aapko sirf dekhne ki anumati hai');
+  }
   openModal(`
     <h3 class="modal-title">${esc(prj.naam)}</h3>
-    <div class="task-sub" style="margin-bottom:8px;">डिफ़ॉल्ट नोट</div>
-    <textarea id="mPrjNote" class="modal-inp" rows="5" placeholder="वेन्यू या खास बात...">${esc(prj.note || '')}</textarea>
+    <div class="task-sub" style="margin-bottom:8px;">Default Note</div>
+    <textarea id="mPrjNote" class="modal-inp" rows="5" placeholder="Venue ya khaas baat...">${esc(prj.note || '')}</textarea>
     <div class="modal-actions">
-      <button class="btn-ghost" onclick="closeModal()">बंद करें</button>
+      <button class="btn-ghost" onclick="closeModal()">Band karein</button>
       <button id="savePrjNoteBtn" class="btn-primary" onclick="saveProjectNote()">Save</button>
     </div>
   `);
@@ -52,9 +55,10 @@ function openEditProjectNoteModal() {
 async function saveProjectNote() {
   const prj = getActiveProject();
   if (!prj) return;
+  if (typeof canEditProject === 'function' && !canEditProject(prj.project_id)) return;
   const note = document.getElementById('mPrjNote').value.trim();
   const btn = document.getElementById('savePrjNoteBtn');
-  setBtnBusy(btn, true, 'सेव...');
+  setBtnBusy(btn, true, 'Save...');
   const { error } = await sb.from('projects').update({ note }).eq('project_id', prj.project_id);
   setBtnBusy(btn, false);
   if (error) return showToast('Note save nahi hua');
@@ -73,29 +77,34 @@ function noteAuthorAvatar(note) {
   return `<span class="note-av">${esc((nm[0] || 'M').toUpperCase())}</span>`;
 }
 
-function startNoteHold(noteId) { clearNoteHold(); noteHoldTimer = setTimeout(() => openNotePinModal(noteId), 520); }
+function startNoteHold(noteId) {
+  if (APP.projectId && typeof canEditProject === 'function' && !canEditProject(APP.projectId)) return;
+  clearNoteHold();
+  noteHoldTimer = setTimeout(() => openNotePinModal(noteId), 520);
+}
 function clearNoteHold() { if (noteHoldTimer) { clearTimeout(noteHoldTimer); noteHoldTimer = null; } }
 
 function renderNotesHtml(pid) {
   const prj = APP.projects.find(p => p.project_id === pid);
+  const canEdit = typeof canEditProject === 'function' ? canEditProject(pid) : true;
   const defTxt = String((prj && prj.note) || '').trim();
   const defCard = defTxt
     ? `
-      <div class="default-note-card" onclick="openEditProjectNoteModal()">
+      <div class="default-note-card" ${canEdit ? 'onclick="openEditProjectNoteModal()"' : 'style="cursor:default;"'}>
         <div class="default-note-head">
-          <span class="default-note-tag">डिफ़ॉल्ट नोट्स</span>
-          <span class="default-note-right">${editIconSvg()}</span>
+          <span class="default-note-tag">Default Notes</span>
+          ${canEdit ? `<span class="default-note-right">${editIconSvg()}</span>` : ''}
         </div>
         <div class="default-note-body">${esc(defTxt)}</div>
       </div>
     `
     : `
-      <div class="default-note-card" onclick="openEditProjectNoteModal()">
+      <div class="default-note-card" ${canEdit ? 'onclick="openEditProjectNoteModal()"' : 'style="cursor:default;"'}>
         <div class="default-note-empty-row">
-          <span class="default-note-tag">डिफ़ॉल्ट नोट्स</span>
+          <span class="default-note-tag">Default Notes</span>
           <span class="default-note-right">
             <span class="default-note-empty-val">Empty</span>
-            ${editIconSvg()}
+            ${canEdit ? editIconSvg() : ''}
           </span>
         </div>
       </div>
@@ -112,7 +121,7 @@ function renderNotesHtml(pid) {
     return `
       <div class="note-card ${n.pinned ? 'pinned' : ''}"
         onclick="openNoteReader('${n.note_id}')"
-        oncontextmenu="event.preventDefault(); openNotePinModal('${n.note_id}')"
+        ${canEdit ? `oncontextmenu="event.preventDefault(); openNotePinModal('${n.note_id}')"` : ''}
         ontouchstart="startNoteHold('${n.note_id}')"
         ontouchend="clearNoteHold()"
         ontouchmove="clearNoteHold()">
@@ -127,13 +136,14 @@ function renderNotesHtml(pid) {
     `;
   }).join('');
 
-  return `<div class="ws-body"><div class="note-list">${defCard}${cards || '<div class="empty-state">अभी कोई और नोट नहीं है।</div>'}</div></div>`;
+  return `<div class="ws-body"><div class="note-list">${defCard}${cards || '<div class="empty-state">Abhi koi aur note nahi hai.</div>'}</div></div>`;
 }
 
 function openNoteReader(noteId) {
   const pid = APP.projectId;
   const note = (APP.notesByProject[pid] || []).find(n => n.note_id === noteId);
   if (!note) return;
+  const canEdit = typeof canEditProject === 'function' ? canEditProject(pid) : true;
   const who = firstName(note.updated_by_name || 'Member');
   const stamp = formatNoteStamp(note.updated_at);
 
@@ -151,10 +161,12 @@ function openNoteReader(noteId) {
         <div class="note-full-body" style="margin:0;">${esc(note.body || '—')}</div>
       </div>
       <div class="modal-actions" style="justify-content:space-between; flex-shrink:0;">
-        <button class="btn-ghost" onclick="togglePinNote('${note.note_id}')">${note.pinned ? 'Unpin' : 'Pin'}</button>
+        ${canEdit
+          ? `<button class="btn-ghost" onclick="togglePinNote('${note.note_id}')">${note.pinned ? 'Unpin' : 'Pin'}</button>`
+          : '<span></span>'}
         <div style="display:flex; gap:8px;">
-          <button class="btn-ghost" onclick="closeModal()">बंद करें</button>
-          <button class="btn-primary btn-ic" onclick="openNoteEditor('${note.note_id}')">${editBtnHtml('लिखें')}</button>
+          <button class="btn-ghost" onclick="closeModal()">Band karein</button>
+          ${canEdit ? `<button class="btn-primary btn-ic" onclick="openNoteEditor('${note.note_id}')">${editBtnHtml('Edit')}</button>` : ''}
         </div>
       </div>
     </div>
@@ -163,13 +175,14 @@ function openNoteReader(noteId) {
 
 function openNotePinModal(noteId) {
   const pid = APP.projectId;
+  if (typeof canEditProject === 'function' && !canEditProject(pid)) return;
   const note = (APP.notesByProject[pid] || []).find(n => n.note_id === noteId);
   if (!note) return;
   openModal(`
     <h3 class="modal-title">${esc(note.title)}</h3>
-    <div class="task-sub">${note.pinned ? 'पिन हटाएं?' : 'ऊपर पिन करें? (एक बार में 1 नोट पिन रहता है)'}</div>
+    <div class="task-sub">${note.pinned ? 'Pin hatayein?' : 'Upar pin karein? (Ek baar mein 1 note pin rehta hai)'}</div>
     <div class="modal-actions">
-      <button class="btn-ghost" onclick="closeModal()">बंद करें</button>
+      <button class="btn-ghost" onclick="closeModal()">Band karein</button>
       <button class="btn-primary" onclick="closeModal(); togglePinNote('${note.note_id}')">${note.pinned ? 'Unpin' : 'Pin'}</button>
     </div>
   `);
@@ -177,6 +190,7 @@ function openNotePinModal(noteId) {
 
 async function togglePinNote(noteId) {
   const pid = APP.projectId;
+  if (typeof canEditProject === 'function' && !canEditProject(pid)) return;
   const list = APP.notesByProject[pid] || [];
   const note = list.find(n => n.note_id === noteId);
   if (!note) return;
@@ -197,21 +211,24 @@ function saveNoteDraft(noteId) {
 function openNoteEditor(noteId) {
   const pid = APP.projectId;
   if (!pid) return;
+  if (typeof canEditProject === 'function' && !canEditProject(pid)) {
+    return showToast('Aapko sirf dekhne ki anumati hai');
+  }
   const note = noteId ? (APP.notesByProject[pid] || []).find(n => n.note_id === noteId) : null;
   const keyId = noteId || (pid + '_new');
   const draftTitle = readDraft('note_t', keyId, note ? note.title : '');
   const draftBody = readDraft('note_b', keyId, note ? note.body : '');
 
   openModal(`
-    <h3 class="modal-title">${note ? 'नोट में लिखें' : 'नया नोट'}</h3>
+    <h3 class="modal-title">${note ? 'Note mein likhein' : 'Naya Note'}</h3>
     <input id="mNoteTitle" class="modal-inp" value="${esc(draftTitle)}"
-      oninput="saveNoteDraft('${note ? note.note_id : ''}')" placeholder="शीर्षक (जैसे टेंट, गाड़ी)" />
+      oninput="saveNoteDraft('${note ? note.note_id : ''}')" placeholder="Title (jaise Tent, Gaadi)" />
     <textarea id="mNoteBody" class="modal-inp" rows="6"
-      oninput="saveNoteDraft('${note ? note.note_id : ''}')" placeholder="पूरी बात लिखें...">${esc(draftBody)}</textarea>
+      oninput="saveNoteDraft('${note ? note.note_id : ''}')" placeholder="Poori baat likhein...">${esc(draftBody)}</textarea>
     <div class="modal-actions" style="justify-content:${note ? 'space-between' : 'flex-end'};">
-      ${note ? `<button class="btn-ghost" style="color:var(--no);" onclick="confirmDeleteNote('${note.note_id}')">हटाएं</button>` : ''}
+      ${note ? `<button class="btn-ghost" style="color:var(--no);" onclick="confirmDeleteNote('${note.note_id}')">Hatayein</button>` : ''}
       <div style="display:flex; gap:8px;">
-        <button class="btn-ghost" onclick="closeModal()">बंद करें</button>
+        <button class="btn-ghost" onclick="closeModal()">Band karein</button>
         <button id="saveNoteBtn" class="btn-primary" onclick="saveNoteItem('${note ? note.note_id : ''}')">Save</button>
       </div>
     </div>
@@ -221,12 +238,13 @@ function openNoteEditor(noteId) {
 async function saveNoteItem(noteId) {
   const pid = APP.projectId;
   if (!pid) return;
+  if (typeof canEditProject === 'function' && !canEditProject(pid)) return;
   const title = document.getElementById('mNoteTitle').value.trim();
   const body = document.getElementById('mNoteBody').value.trim();
   if (!title) return;
 
   const btn = document.getElementById('saveNoteBtn');
-  setBtnBusy(btn, true, 'सेव...');
+  setBtnBusy(btn, true, 'Save...');
   const who = firstName(APP.profile && APP.profile.name);
   const keyId = noteId || (pid + '_new');
 
@@ -260,11 +278,11 @@ function confirmDeleteNote(noteId) {
   const note = (APP.notesByProject[pid] || []).find(n => n.note_id === noteId);
   if (!note) return;
   openModal(`
-    <h3 class="modal-title">नोट हटाएं?</h3>
-    <div class="task-sub"><b>${esc(note.title)}</b> हट जाएगा।</div>
+    <h3 class="modal-title">Note hatayein?</h3>
+    <div class="task-sub"><b>${esc(note.title)}</b> hat jayega.</div>
     <div class="modal-actions">
-      <button class="btn-ghost" onclick="openNoteEditor('${noteId}')">नहीं</button>
-      <button class="btn-primary" onclick="deleteNoteNow('${noteId}')">हाँ, हटाएं</button>
+      <button class="btn-ghost" onclick="openNoteEditor('${noteId}')">Nahi</button>
+      <button class="btn-primary" onclick="deleteNoteNow('${noteId}')">Haan, hatayein</button>
     </div>
   `);
 }
@@ -280,20 +298,25 @@ async function deleteNoteNow(noteId) {
 }
 
 function openBubbleActionMenu(encoded) {
+  if (APP.projectId && typeof canEditProject === 'function' && !canEditProject(APP.projectId)) return;
   let txt = '';
   try { txt = decodeURIComponent(encoded); } catch (e) {}
   const clean = txt.replace(/\s+/g, ' ').trim();
   openModal(`
-    <h3 class="modal-title">संदेश से काम</h3>
+    <h3 class="modal-title">Sandesh se kaam</h3>
     <div class="task-sub">${esc(clean)}</div>
     <div class="modal-actions">
-      <button class="btn-ghost" onclick="closeModal()">बंद करें</button>
-      <button class="btn-primary" onclick="openAddTaskModal('${encodeURIComponent(clean)}', true)">काम में जोड़ें</button>
+      <button class="btn-ghost" onclick="closeModal()">Band karein</button>
+      <button class="btn-primary" onclick="openAddTaskModal('${encodeURIComponent(clean)}', true)">Kaam mein jodein</button>
     </div>
   `);
 }
 
-function startBubbleHold(encoded) { clearBubbleHold(); bubbleHoldTimer = setTimeout(() => openBubbleActionMenu(encoded), 520); }
+function startBubbleHold(encoded) {
+  if (APP.projectId && typeof canEditProject === 'function' && !canEditProject(APP.projectId)) return;
+  clearBubbleHold();
+  bubbleHoldTimer = setTimeout(() => openBubbleActionMenu(encoded), 520);
+}
 function clearBubbleHold() { if (bubbleHoldTimer) { clearTimeout(bubbleHoldTimer); bubbleHoldTimer = null; } }
 
 function memberChipVariant(seed) {
@@ -305,7 +328,8 @@ function memberChipVariant(seed) {
 
 function buildChatInnerHtml(pid) {
   const prj = APP.projects.find(p => p.project_id === pid);
-  const title = (prj && prj.naam) || 'इस प्रोजेक्ट';
+  const title = (prj && prj.naam) || 'Is project';
+  const canEdit = typeof canEditProject === 'function' ? canEditProject(pid) : true;
   const msgs = APP.chatByProject[pid] || [];
   let lastDay = '';
   const items = msgs.map(m => {
@@ -329,7 +353,7 @@ function buildChatInnerHtml(pid) {
           ontouchstart="startBubbleHold('${encMsg}')"
           ontouchend="clearBubbleHold()"
           ontouchmove="clearBubbleHold()">
-          <button type="button" class="msg-chev" onclick="openBubbleActionMenu('${encMsg}')" title="काम में जोड़ें">▾</button>
+          ${canEdit ? `<button type="button" class="msg-chev" onclick="openBubbleActionMenu('${encMsg}')" title="Kaam mein jodein">▾</button>` : ''}
           ${!mine ? `<div class="msg-sender"><span class="mem-name-chip ${chipCls}">${avHtml}<span>${esc(senderFirst)}</span></span></div>` : ''}
           <div class="msg-text">${esc(m.message)}</div>
           <div class="msg-time">
@@ -341,7 +365,7 @@ function buildChatInnerHtml(pid) {
     `;
   }).join('');
 
-  return `<div class="chat-intro">${esc(title)} पर सब लोग अपनी राय लिख सकते हैं।</div>${items}`;
+  return `<div class="chat-intro">${esc(title)} par sab log apni raay likh sakte hain.</div>${items}`;
 }
 
 function autoGrowChatInput(el) { autoGrowInput(el); }
@@ -364,15 +388,13 @@ function handleChatKey(ev, pid) {
 }
 
 function renderChatHtml(pid) {
+  const canEdit = typeof canEditProject === 'function' ? canEditProject(pid) : true;
   const sendSvg = typeof sendIconSvg === 'function'
     ? sendIconSvg()
     : '➤';
 
-  return `
-    <div class="chat-wrap">
-      <div id="chatScroll" class="chat-scroll">
-        <div id="chatInner" class="chat-inner">${buildChatInnerHtml(pid)}</div>
-      </div>
+  const footerBar = canEdit
+    ? `
       <div id="typingLine" class="typing-line"></div>
       <div class="chat-bar">
         <textarea id="chatInp" class="inp chat-inp" rows="1" placeholder="Type here..."
@@ -382,6 +404,15 @@ function renderChatHtml(pid) {
           onkeydown="handleChatKey(event, '${pid}')"></textarea>
         <button type="button" class="btn-primary send-ic-btn" aria-label="Send" onclick="submitChat('${pid}')">${sendSvg}</button>
       </div>
+    `
+    : `<div class="ai-exhausted" style="background:#FAF8F5; color:var(--muted); border-top-color:var(--line);">View Only — Aap sirf chat padh sakte hain</div>`;
+
+  return `
+    <div class="chat-wrap">
+      <div id="chatScroll" class="chat-scroll">
+        <div id="chatInner" class="chat-inner">${buildChatInnerHtml(pid)}</div>
+      </div>
+      ${footerBar}
     </div>
   `;
 }
@@ -396,6 +427,7 @@ function patchChatMessages(pid) {
 }
 
 async function submitChat(pid) {
+  if (typeof canEditProject === 'function' && !canEditProject(pid)) return;
   const inp = document.getElementById('chatInp');
   const text = (inp && inp.value || '').trim();
   if (!text || !APP.profile) return;
