@@ -4,5 +4,8 @@
     { "source": "/invite", "destination": "/invite.html" },
     { "source": "/invite/", "destination": "/invite.html" },
     { "source": "/(.*)", "destination": "/index.html" }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": false
+  }
 }
