@@ -240,7 +240,7 @@ function buildTaskRowHtml(t, prjName) {
     `;
   }
 
-  // Inside Project -> Kaam tab
+  // Inside Project -> Kaam tab (tap row to edit task; keep ₹ icon for quick money transactions)
   const metaParts = [];
   if (dateShort) metaParts.push(`<span class="task-meta-date-short">${esc(dateShort)}</span>`);
   if (moneyShort) metaParts.push(`<span class="money-chip">${esc(moneyShort)}</span>`);
@@ -281,10 +281,11 @@ function buildTaskRowHtml(t, prjName) {
           <span class="like-ring-in">${likes.length}/${totalMem}</span>
         </button>
       </div>`
-    : `<div class="row-actions">
-        <button type="button" class="icon-edit-btn" onclick="openTaskPage('${t.project_id}', '${t.task_id}', false)" title="खोलें">${editIconSvg()}</button>
-        ${hasMoney ? `<button type="button" class="rupee-btn active" onclick="openTaskMoneyModal('${t.task_id}')" title="पैसे">₹</button>` : ''}
-      </div>`;
+    : (hasMoney
+      ? `<div class="row-actions">
+          <button type="button" class="rupee-btn active" onclick="openTaskMoneyModal('${t.task_id}')" title="पैसे का हिसाब">₹</button>
+        </div>`
+      : '');
 
   const rowCls = st === 'Raay'
     ? 'stage-raay'
