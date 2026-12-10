@@ -111,8 +111,8 @@ function ensureAiMenuItem() {
 
 function openAiSaathi() {
   if (APP.authState !== 'ready') return;
-  if (typeof isLimitedUser === 'function' && isLimitedUser()) {
-    return showToast('Aapko AI Saathi ki anumati nahi hai');
+  if (typeof canUseAiSaathi === 'function' && !canUseAiSaathi()) {
+    return showToast('Aapko AI Saathi chat ki anumati nahi hai');
   }
   if (typeof ADMIN_STATE !== 'undefined') ADMIN_STATE.open = false;
   if (typeof ACTIVITY_STATE !== 'undefined') ACTIVITY_STATE.open = false;
@@ -147,18 +147,31 @@ function buildEarlierChatSummary() {
 
 function buildAiContextText(latestQuery) {
   const q = String(latestQuery || '').toLowerCase();
+  const limited = typeof isLimitedUser === 'function' && isLimitedUser();
+  const visPrjs = typeof visibleProjectsList === 'function' ? visibleProjectsList() : (APP.projects || []);
+  const visTsks = typeof visibleTasksList === 'function' ? visibleTasksList() : (APP.tasks || []);
+  const visPrjIds = new Set(visPrjs.map(p => p.project_id));
+  const visTskIds = new Set(visTsks.map(t => t.task_id));
+
+  const visPayments = limited
+    ? (APP.payments || []).filter(p => (p.project_id && visPrjIds.has(p.project_id)) || (p.task_id && visTskIds.has(p.task_id)))
+    : (APP.payments || []);
+  const visFiles = limited
+    ? (APP.files || []).filter(f => f.project_id && visPrjIds.has(f.project_id))
+    : (APP.files || []);
+
   const tot = overallMoneyTotals();
   const prjMap = {};
-  (APP.projects || []).forEach(p => { prjMap[p.project_id] = p.naam; });
+  visPrjs.forEach(p => { prjMap[p.project_id] = p.naam; });
 
-  const prjLines = (APP.projects || []).map(p => {
+  const prjLines = visPrjs.map(p => {
     const m = projectMoneyTotals(p.project_id);
     return `- [${p.project_id}] ${p.naam} (${formatDayMon(p.tarikh) || 'no date'}): tay ${formatINR(m.budget)}, diya ${formatINR(m.paid)}, baaki ${formatINR(m.baaki)}`;
   });
 
   const paidByPerson = {};
   const paidByDate = {};
-  (APP.payments || []).forEach(p => {
+  visPayments.forEach(p => {
     const by = resolvePersonName(p.paid_by, p.paid_by_name) || 'Other';
     paidByPerson[by] = (paidByPerson[by] || 0) + (Number(p.amount) || 0);
     const dk = formatDayMon(p.paid_on) || p.paid_on || 'no-date';
@@ -179,7 +192,7 @@ function buildAiContextText(latestQuery) {
     return tokens.reduce((acc, w) => acc + (low.includes(w) ? 1 : 0), 0);
   };
 
-  const activeTasks = (APP.tasks || []).filter(t => taskStage(t) !== 'Archive');
+  const activeTasks = visTsks.filter(t => taskStage(t) !== 'Archive');
   const sortedTasks = activeTasks.slice().sort((a, b) => {
     const sa = scoreMatch(`${a.kaam} ${prjMap[a.project_id] || ''} ${a.tarikh || ''} ${a.note || ''}`);
     const sbScore = scoreMatch(`${b.kaam} ${prjMap[b.project_id] || ''} ${b.tarikh || ''} ${b.note || ''}`);
@@ -195,7 +208,7 @@ function buildAiContextText(latestQuery) {
     return `- [${t.task_id}] ${t.kaam} | Prj: ${prjMap[t.project_id] || t.project_id} | Status: ${stLbl}${ov} | Date: ${formatDayMon(t.tarikh) || 'no date'} | Who: ${who}${bud ? ' | ' + bud : ''}`;
   });
 
-  const sortedPays = (APP.payments || []).slice().sort((a, b) => {
+  const sortedPays = visPayments.slice().sort((a, b) => {
     const sa = scoreMatch(`${a.paid_to || ''} ${a.paid_on || ''} ${prjMap[a.project_id] || ''}`);
     const sbScore = scoreMatch(`${b.paid_to || ''} ${b.paid_on || ''} ${prjMap[b.project_id] || ''}`);
     return sbScore - sa;
@@ -206,11 +219,11 @@ function buildAiContextText(latestQuery) {
     return `- [${p.pay_id}] ${formatINR(p.amount)} (${formatDayMon(p.paid_on) || 'no date'}) | To: ${p.paid_to || 'kharch'} | By: ${by} | Prj: ${prjMap[p.project_id] || p.project_id || 'general'}`;
   });
 
-  const fileLines = (APP.files || []).slice(0, 20).map(f => {
+  const fileLines = visFiles.slice(0, 20).map(f => {
     return `- [${f.file_id}] ${f.title || 'File'} | Prj: ${prjMap[f.project_id] || f.project_id}${f.task_id ? ' | Task: ' + f.task_id : ''}${f.payment_id ? ' | Pay: ' + f.payment_id : ''}`;
   });
 
-  const guestList = Array.isArray(APP.guests) ? APP.guests : [];
+  const guestList = (!limited && Array.isArray(APP.guests)) ? APP.guests : [];
   const gstBaaki = guestList.filter(g => (g.status || 'Baaki') === 'Baaki').length;
   const gstSent = guestList.filter(g => g.status === 'Bheja gaya').length;
   const gstConf = guestList.filter(g => g.status === 'Confirm').length;
@@ -236,11 +249,13 @@ function buildAiContextText(latestQuery) {
 // ==========================================
 function parseAiReplyAndActions(rawText) {
   const actions = [];
+  const navActions = [];
   let reportSpec = null;
   let saveNoteSpec = null;
   const cleanLines = [];
 
   const actRe = /^\[\[ACTION:([a-z_]+)\|([^|\]]+)\|([^\]]+)\]\]$/i;
+  const navRe = /^\[\[NAV:([a-z_]+)\|([^\]]+)\]\]$/i;
   const repRe = /^\[\[REPORT:(\{.+\})\]\]$/i;
   const noteRe = /^\[\[SAVE_NOTE:(\{.+\})\]\]$/i;
 
@@ -252,6 +267,14 @@ function parseAiReplyAndActions(rawText) {
         kind: mAct[1].toLowerCase(),
         targetId: mAct[2].trim(),
         label: mAct[3].trim()
+      });
+      return;
+    }
+    const mNav = trimmed.match(navRe);
+    if (mNav) {
+      navActions.push({
+        target: mNav[1].toLowerCase().trim(),
+        label: mNav[2].trim()
       });
       return;
     }
@@ -271,9 +294,66 @@ function parseAiReplyAndActions(rawText) {
   return {
     cleanText: cleanLines.join('\n').trim(),
     actions,
+    navActions,
     reportSpec,
     saveNoteSpec
   };
+}
+
+function openAiNavDialog(target, encodedLabel) {
+  let label = '';
+  try { label = decodeURIComponent(encodedLabel); } catch (e) { label = encodedLabel; }
+  const t = String(target || '').toLowerCase();
+
+  let title = 'Section kholein';
+  let desc = 'Click below to jump directly to the full list.';
+  let cta = 'Open List ›';
+  if (t === 'hisaab') {
+    title = 'Hisaab & Budget List';
+    desc = 'Click here to open all Hisaab list with project-wise and date-wise transactions.';
+    cta = 'Open All Hisaab List ›';
+  } else if (t === 'kaam') {
+    title = 'All Kaam (Tasks) List';
+    desc = 'Click here to open the complete To Do & Pending tasks list.';
+    cta = 'Open All Kaam List ›';
+  } else if (t === 'projects') {
+    title = 'All Projects';
+    desc = 'Click here to view all wedding projects and progress.';
+    cta = 'Open Projects ›';
+  } else if (t === 'guests') {
+    title = 'Nimantran (Guest) List';
+    desc = 'Click here to open the full invitation list.';
+    cta = 'Open Nimantran List ›';
+  }
+
+  openModal(`
+    <div class="inv-modal-head">
+      <h3 class="modal-title" style="margin:0;">${esc(label || title)}</h3>
+      <button type="button" class="inv-modal-close" onclick="closeModal()" aria-label="Close">✕</button>
+    </div>
+    <div class="task-sub" style="margin:6px 0 14px; line-height:1.5;">${esc(desc)}</div>
+    <div class="modal-actions" style="justify-content:space-between;">
+      <button type="button" class="btn-ghost" onclick="closeModal()">Chat par rahein</button>
+      <button type="button" class="btn-primary" onclick="executeAiNavJump('${esc(t)}')">${esc(cta)}</button>
+    </div>
+  `);
+}
+
+function executeAiNavJump(target) {
+  closeModal();
+  AI_STATE.open = false;
+  const t = String(target || '').toLowerCase();
+  if (t === 'hisaab') {
+    switchHomeTab('hisaab');
+  } else if (t === 'kaam') {
+    APP.kaamViewMode = 'tasks';
+    switchHomeTab('kaam');
+  } else if (t === 'guests') {
+    APP.kaamViewMode = 'guests';
+    switchHomeTab('kaam');
+  } else {
+    switchHomeTab('projects');
+  }
 }
 
 // ==========================================
@@ -621,12 +701,44 @@ function actionIconForKind(kind) {
 }
 
 function formatAiReplyHtml(text) {
-  return esc(text)
-    .replace(/^#{1,3}\s+(.+)$/gm, '<b>$1</b>')
-    .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
-    .replace(/(^|[^\w])\*([^*\n]+)\*/g, '$1<b>$2</b>')
-    .replace(/^\*\s+/gm, '• ')
-    .replace(/\n/g, '<br>');
+  const lines = String(text || '').split(/\r?\n/);
+  const out = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const cur = lines[i].trim();
+    const nxt = (lines[i + 1] || '').trim();
+    if (cur.startsWith('|') && cur.endsWith('|') && /^\|[\s:-|]+\|$/.test(nxt)) {
+      const parseCells = row => row.replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+      const headers = parseCells(cur);
+      i += 2;
+      const bodyRows = [];
+      while (i < lines.length && lines[i].trim().startsWith('|') && lines[i].trim().endsWith('|')) {
+        bodyRows.push(parseCells(lines[i].trim()));
+        i++;
+      }
+      const ths = headers.map((h, idx) =>
+        `<th style="text-align:${idx === headers.length - 1 ? 'right' : 'left'};">${esc(h)}</th>`
+      ).join('');
+      const trs = bodyRows.map(r => `
+        <tr>${r.map((c, idx) =>
+          `<td style="text-align:${idx === r.length - 1 ? 'right' : 'left'};">${esc(c)}</td>`
+        ).join('')}</tr>
+      `).join('');
+      out.push(`<div class="ai-md-tbl-wrap"><table class="ai-md-tbl"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>`);
+      continue;
+    }
+
+    const formattedLine = esc(lines[i])
+      .replace(/^#{1,3}\s+(.+)$/, '<div class="ai-sec-hd">$1</div>')
+      .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+      .replace(/(^|[^\w])\*([^*\n]+)\*/g, '$1<b>$2</b>')
+      .replace(/^[-*]\s+/, '• ');
+    out.push(formattedLine);
+    i++;
+  }
+
+  return out.join('<br>').replace(/(<br>)+(<div class="ai-md-tbl-wrap">)/g, '$2').replace(/(<\/div>)(<br>)+/g, '$1');
 }
 
 async function copyAiBubbleText(idx) {
@@ -726,8 +838,21 @@ function renderAiSaathiView() {
       `;
     }
 
-    const { cleanText, actions, reportSpec, saveNoteSpec } = parseAiReplyAndActions(m.text);
+    const { cleanText, actions, navActions, reportSpec, saveNoteSpec } = parseAiReplyAndActions(m.text);
     const reportHtml = renderAiReportCardHtml(idx, reportSpec);
+
+    const navBtnsHtml = navActions.length ? `
+      <div class="ai-act-row">
+        ${navActions.map(n => `
+          <button type="button" class="ai-nav-chip"
+            onclick="openAiNavDialog('${esc(n.target)}', '${encodeURIComponent(n.label)}')">
+            <span>📂</span>
+            <span>${esc(n.label)}</span>
+            <span>›</span>
+          </button>
+        `).join('')}
+      </div>
+    ` : '';
 
     const actionBtnsHtml = actions.length ? `
       <div class="ai-act-row">
@@ -756,6 +881,7 @@ function renderAiSaathiView() {
           <div class="ai-bot-tag">✦ AI Saathi</div>
           <div>${formatAiReplyHtml(cleanText)}</div>
           ${reportHtml}
+          ${navBtnsHtml}
           ${actionBtnsHtml}
           ${noteSuggestHtml}
           <div class="ai-b-foot bot-foot">
