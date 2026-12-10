@@ -213,6 +213,7 @@ function openTaskPage(pid, taskId, openMoney, focusOwner) {
   if (typeof AI_STATE !== 'undefined') AI_STATE.open = false;
   TASK_PAGE_MONEY_OPEN = Boolean(openMoney);
   TASK_PAGE_FOCUS_OWNER = Boolean(focusOwner);
+  TASK_PAGE_EDIT_MODE = Boolean(focusOwner);
   APP.projectId = pid;
   APP.subTab = 'task';
   APP.focusTaskId = taskId;
@@ -224,6 +225,7 @@ function openTaskPage(pid, taskId, openMoney, focusOwner) {
 function closeTaskPage() {
   TASK_PAGE_MONEY_OPEN = false;
   TASK_PAGE_FOCUS_OWNER = false;
+  TASK_PAGE_EDIT_MODE = false;
   APP.focusTaskId = null;
   syncUrl(true);
   renderProjectView();
