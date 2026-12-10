@@ -267,6 +267,13 @@ function useAiPrompt(text) {
   sendAiMessage();
 }
 
+function sendIconSvg() {
+  return `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <line x1="22" y1="2" x2="11" y2="13"></line>
+    <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+  </svg>`;
+}
+
 function renderAiSaathiView() {
   ensureAiMessagesLoaded();
   const outOfCredits = AI_STATE.credits <= 0;
@@ -294,7 +301,7 @@ function renderAiSaathiView() {
             <div>${esc(m.text)}</div>
             <div class="ai-b-foot">
               <span>${esc(stamp)}</span>
-              <span style="color:#15803D;">✓✓</span>
+              <span style="color:#15803D; font-weight:800;">✓✓</span>
             </div>
           </div>
         </div>
@@ -316,7 +323,7 @@ function renderAiSaathiView() {
     ` : '';
 
     return `
-      <div class="ai-row bot">
+      <div class="ai-row bot" data-ai-msg-idx="${idx}">
         <div class="ai-bubble bot-card">
           <div class="ai-bot-tag">✦ AI Saathi</div>
           <div>${formatAiReplyHtml(cleanText)}</div>
@@ -332,7 +339,10 @@ function renderAiSaathiView() {
 
   const typing = AI_STATE.busy ? `
     <div class="ai-row bot">
-      <div class="ai-bubble bot-card ai-typing"><span></span><span></span><span></span></div>
+      <div class="ai-bubble bot-card">
+        <div class="ai-bot-tag">✦ AI Saathi</div>
+        <div class="ai-typing" style="padding:4px 2px;"><span></span><span></span><span></span></div>
+      </div>
     </div>` : '';
 
   return `
@@ -354,12 +364,14 @@ function renderAiSaathiView() {
       <div class="ai-bar">
         <textarea id="aiInp" class="inp chat-inp" rows="1"
           ${outOfCredits ? 'disabled' : ''}
-          placeholder="${outOfCredits ? 'क्रेडिट 0 — कल दुबारा ट्राई करें' : 'Kaam, receipt ya budget poochhein...'}"
+          placeholder="${outOfCredits ? 'क्रेडिट 0 — कल दुबारा ट्राई करें' : 'Type here...'}"
+          onfocus="onAiInputFocus()"
           oninput="autoGrowInput(this)"
           onkeydown="handleAiKey(event)"></textarea>
-        <button id="aiSendBtn" type="button" class="btn-primary"
+        <button id="aiSendBtn" type="button" class="btn-primary send-ic-btn"
           ${outOfCredits || AI_STATE.busy ? 'disabled' : ''}
-          onclick="sendAiMessage()">Bhejein</button>
+          aria-label="Send"
+          onclick="sendAiMessage()">${sendIconSvg()}</button>
       </div>
     </div>
   `;
@@ -387,7 +399,11 @@ async function sendAiMessage() {
   AI_STATE.busy = true;
   renderAll();
   scrollAiBottom();
+  // Keep mobile keyboard open immediately after sending
+  const inpWhileBusy = document.getElementById('aiInp');
+  if (inpWhileBusy && AI_STATE.credits > 0) inpWhileBusy.focus();
 
+  let gotReply = false;
   try {
     const token = APP.session && APP.session.access_token;
     const res = await fetch('/api/ai', {
@@ -411,6 +427,7 @@ async function sendAiMessage() {
     } else {
       AI_STATE.messages.push({ role: 'model', text: data.reply, at: new Date().toISOString() });
       saveAiMessages();
+      gotReply = true;
     }
   } catch (e) {
     AI_STATE.messages.pop();
@@ -420,13 +437,34 @@ async function sendAiMessage() {
     AI_STATE.busy = false;
     updateProfileUi();
     renderAll();
-    scrollAiBottom();
+    if (gotReply) scrollAiToLatestAnswerTop();
+    else scrollAiBottom();
     const nextInp = document.getElementById('aiInp');
     if (nextInp && AI_STATE.credits > 0) nextInp.focus();
   }
 }
 
+function onAiInputFocus() {
+  scrollAiBottom();
+  setTimeout(scrollAiBottom, 160);
+  setTimeout(scrollAiBottom, 340);
+}
+
 function scrollAiBottom() {
   const box = document.getElementById('aiScroll');
   if (box) box.scrollTop = box.scrollHeight;
+}
+
+// Position scroll at the top of the newest AI reply so the first 3-4 lines appear right in front
+function scrollAiToLatestAnswerTop() {
+  const box = document.getElementById('aiScroll');
+  if (!box) return;
+  const rows = box.querySelectorAll('.ai-row.bot');
+  const lastBot = rows[rows.length - 1];
+  if (!lastBot) {
+    box.scrollTop = box.scrollHeight;
+    return;
+  }
+  const topTarget = Math.max(0, lastBot.offsetTop - 16);
+  box.scrollTop = topTarget;
 }
