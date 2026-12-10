@@ -44,14 +44,13 @@ export default async function handler(req, res) {
 
   const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
   const history = Array.isArray(body.history) ? body.history.slice(-10) : [];
-  const contextText = String(body.context || '').slice(0, 2500);
+  const contextText = String(body.context || '').slice(0, 9000);
   if (!history.length) return res.status(400).json({ error: 'Sawal likhein' });
 
   let model = 'gemini-3.5-flash-lite';
   let basePrompt = [
-    'Tum AI Saathi ho — ek Indian family wedding planner (Vivah 2027) ke samajhdar dost.',
-    'Jawab seedha, garamjoshi se aur practical do. User jis bhasha/script mein pooche usi mein jawab do.',
-    'Rupees ₹ mein rakho. Faltu gyaan mat do; short lists aur clear steps do.'
+    'Tum AI Saathi ho, Vivah 2027 family wedding planner ke smart assistant aur action agent.',
+    'Jawab seedha, garamjoshi se aur practical Hinglish/Hindi mein do (user ki bhasha mirror karo). Rupees ₹ mein rakho. Faltu gyaan mat do; short bullets aur clear steps do.'
   ].join('\n');
 
   try {
@@ -66,6 +65,17 @@ export default async function handler(req, res) {
     });
   } catch (e) {}
 
+  const actionProtocol = [
+    'ACTION BUTTON RULES:',
+    'Jab user kisi specific task, receipt/file, kharch/payment, ya guest ke baare mein pooche ya naya kaam jodne ko kahe, to jawab ke bilkul ant mein har relevant item ke liye ek alag line par yeh tag likho:',
+    '[[ACTION:task|TASK_ID|Button Label]]',
+    '[[ACTION:file|FILE_ID|Button Label]]',
+    '[[ACTION:payment|PAY_ID|Button Label]]',
+    '[[ACTION:guest|GUEST_ID|Button Label]]',
+    '[[ACTION:add_task|PROJECT_ID|Kaam ka naam]]',
+    'Sirf live snapshot mein maujood exact IDs hi use karo.'
+  ].join('\n');
+
   const models = Array.from(new Set([model, 'gemini-3.5-flash', 'gemini-3.8-flash']));
   const contents = history.map(m => ({
     role: m.role === 'model' ? 'model' : 'user',
@@ -74,7 +84,8 @@ export default async function handler(req, res) {
 
   const systemText = [
     basePrompt,
-    contextText ? `App snapshot:\n${contextText}` : ''
+    actionProtocol,
+    contextText ? `LIVE APP SNAPSHOT:\n${contextText}` : ''
   ].filter(Boolean).join('\n\n');
 
   let reply = '';
@@ -88,7 +99,7 @@ export default async function handler(req, res) {
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: systemText }] },
           contents,
-          generationConfig: { temperature: 0.65, maxOutputTokens: 700 }
+          generationConfig: { temperature: 0.55, maxOutputTokens: 800 }
         })
       }
     );
