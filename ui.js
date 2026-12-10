@@ -379,14 +379,14 @@ function syncHeaderAction(prj) {
     return;
   }
 
+  // Sub-pages (Admin / Activity): Back button is now uniform on top-left
   if ((typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open) ||
       (typeof ACTIVITY_STATE !== 'undefined' && ACTIVITY_STATE.open)) {
-    btn.classList.remove('hidden');
-    btn.innerHTML = '<span>‹ होम</span>';
-    btn.title = 'होम पर जाएं';
-    btn.onclick = () => goHome();
+    btn.classList.add('hidden');
     return;
   }
+
+  // AI Saathi page: Back button is on top-left; show credits pill on top-right
   if (typeof AI_STATE !== 'undefined' && AI_STATE.open) {
     btn.classList.remove('hidden');
     btn.innerHTML = `<span>${AI_STATE.credits} credits</span>`;
@@ -400,6 +400,18 @@ function syncHeaderAction(prj) {
     };
     return;
   }
+
+  // Home Dashboard: show quick '✦ AI' launcher pill next to DP
+  if (APP.homeTab === 'home') {
+    btn.classList.remove('hidden');
+    btn.innerHTML = '<span>✦ AI</span>';
+    btn.title = 'AI Saathi खोलें';
+    btn.onclick = () => {
+      if (typeof openAiSaathi === 'function') openAiSaathi();
+    };
+    return;
+  }
+
   if (APP.homeTab === 'projects') {
     btn.classList.remove('hidden');
     btn.innerHTML = '<span>+ प्रोजेक्ट जोड़ें</span>';
@@ -441,29 +453,33 @@ function syncHeaderMode(prj) {
 
   if (shareBtn) shareBtn.classList.add('hidden');
 
+  // Uniform circular '<' Back button for Admin Portal, Activity Log, and AI Saathi
   if (typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open && APP.authState === 'ready') {
-    bar.classList.remove('in-project');
-    brand.classList.remove('hidden');
-    slot.classList.add('hidden');
-    document.getElementById('appTitle').innerText = 'एडमिन पोर्टल';
+    bar.classList.add('in-project');
+    brand.classList.add('hidden');
+    slot.classList.remove('hidden');
+    document.getElementById('hdrPrjTitle').innerText = 'एडमिन पोर्टल';
+    document.getElementById('hdrPrjSub').innerText = APP.appName;
     syncHeaderAction(null);
     return;
   }
 
   if (typeof ACTIVITY_STATE !== 'undefined' && ACTIVITY_STATE.open && APP.authState === 'ready') {
-    bar.classList.remove('in-project');
-    brand.classList.remove('hidden');
-    slot.classList.add('hidden');
-    document.getElementById('appTitle').innerText = 'एक्टिविटी लॉग';
+    bar.classList.add('in-project');
+    brand.classList.add('hidden');
+    slot.classList.remove('hidden');
+    document.getElementById('hdrPrjTitle').innerText = 'एक्टिविटी लॉग';
+    document.getElementById('hdrPrjSub').innerText = APP.appName;
     syncHeaderAction(null);
     return;
   }
 
   if (typeof AI_STATE !== 'undefined' && AI_STATE.open && APP.authState === 'ready') {
-    bar.classList.remove('in-project');
-    brand.classList.remove('hidden');
-    slot.classList.add('hidden');
-    document.getElementById('appTitle').innerText = 'AI Saathi';
+    bar.classList.add('in-project');
+    brand.classList.add('hidden');
+    slot.classList.remove('hidden');
+    document.getElementById('hdrPrjTitle').innerText = 'AI Saathi';
+    document.getElementById('hdrPrjSub').innerText = APP.appName;
     syncHeaderAction(null);
     return;
   }
@@ -1044,7 +1060,10 @@ function syncVisualViewport() {
   if (!window.visualViewport) return;
   document.documentElement.style.setProperty('--vvh', window.visualViewport.height + 'px');
   window.scrollTo(0, 0);
-  if (APP.subTab === 'chat') {
+  if (typeof AI_STATE !== 'undefined' && AI_STATE.open) {
+    const aiBox = document.getElementById('aiScroll');
+    if (aiBox) aiBox.scrollTop = aiBox.scrollHeight;
+  } else if (APP.subTab === 'chat') {
     const box = document.getElementById('chatScroll');
     if (box) box.scrollTop = box.scrollHeight;
   }
@@ -1053,7 +1072,8 @@ function syncVisualViewport() {
 let allowExitOnce = false;
 function armHomeGuard() {
   if ((typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open) ||
-      (typeof ACTIVITY_STATE !== 'undefined' && ACTIVITY_STATE.open)) return;
+      (typeof ACTIVITY_STATE !== 'undefined' && ACTIVITY_STATE.open) ||
+      (typeof AI_STATE !== 'undefined' && AI_STATE.open)) return;
   if (APP.authState === 'ready' && !APP.projectId && !(history.state && history.state.vivahGuard)) {
     history.pushState({ vivahGuard: true }, '', '/' + (APP.homeTab || 'home'));
   }
