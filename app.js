@@ -18,6 +18,8 @@ const APP = {
   notesByProject: {},
   payments: [],
   files: [],
+  guests: [],
+  kaamViewMode: 'tasks',
   homeTab: 'home',
   taskScope: 'mine',
   projectId: null,
@@ -66,7 +68,8 @@ function saveCache() {
     chatByProject: APP.chatByProject,
     notesByProject: APP.notesByProject,
     payments: APP.payments,
-    files: APP.files
+    files: APP.files,
+    guests: APP.guests
   }));
 }
 
@@ -87,6 +90,7 @@ function loadCache() {
     APP.notesByProject = raw.notesByProject || {};
     APP.payments = raw.payments || [];
     APP.files = raw.files || [];
+    APP.guests = raw.guests || [];
     return true;
   } catch (e) { return false; }
 }
@@ -273,7 +277,7 @@ function upsertNoteLocal(note) {
 }
 
 async function loadAllData() {
-  const [cfgRes, memRes, prjRes, tskRes, chtRes, nteRes, payRes, filRes] = await Promise.all([
+  const [cfgRes, memRes, prjRes, tskRes, chtRes, nteRes, payRes, filRes, gstRes] = await Promise.all([
     sb.from('app_config').select('*'),
     sb.from('users').select('id, user_id, name, email, dp, status'),
     sb.from('projects').select('*').neq('status', 'Archived').order('project_id'),
@@ -290,7 +294,11 @@ async function loadAllData() {
     sb.from('project_files')
       .select('*')
       .order('created_at', { ascending: false })
-      .limit(500)
+      .limit(500),
+    sb.from('invite_guests')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(1000)
   ]);
 
   const cfg = {};
@@ -308,6 +316,7 @@ async function loadAllData() {
   groupNotes(nteRes.data || []);
   APP.payments = payRes.data || [];
   APP.files = Array.isArray(filRes.data) ? filRes.data : [];
+  APP.guests = Array.isArray(gstRes.data) ? gstRes.data : [];
 
   document.getElementById('appTitle').innerText = APP.appName;
   saveCache();
@@ -469,6 +478,19 @@ function setupRealtime() {
         }
         saveCache();
         if (APP.projectId) renderProjectView();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'invite_guests' }, payload => {
+        if (payload.eventType === 'DELETE' && payload.old) {
+          APP.guests = (APP.guests || []).filter(g => g.guest_id !== payload.old.guest_id);
+        } else if (payload.new) {
+          const list = Array.isArray(APP.guests) ? APP.guests : [];
+          const idx = list.findIndex(g => g.guest_id === payload.new.guest_id);
+          if (idx > -1) list[idx] = payload.new;
+          else list.unshift(payload.new);
+          APP.guests = list;
+        }
+        saveCache();
+        if (!APP.projectId && APP.homeTab === 'kaam') renderHomeView();
       })
       .subscribe();
   }
