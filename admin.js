@@ -2,6 +2,10 @@ const ADMIN_STATE = {
   open: false,
   tab: 'projects',
   query: '',
+  usersLoaded: false,
+  inviteEditors: new Set(),
+  inviteEditorsDirty: false,
+  limitedDrafts: {},
   promptText: '',
   promptLoaded: false,
   inviteData: null,
@@ -117,7 +121,6 @@ function openLiveViewersModal() {
       if (status === 'SUBSCRIBED') syncFromPresence();
     });
 
-  // Update clock every second & auto-stop if modal is closed via backdrop
   _admLiveTick = setInterval(() => {
     const numEl = document.getElementById('liveModalNum');
     const bg = document.getElementById('modalBackdrop');
@@ -234,9 +237,27 @@ function adminSearchPlaceholder() {
 async function loadAdminUsers() {
   const { data } = await sb
     .from('users')
-    .select('id, name, email, status, ai_credits, ai_credits_date')
+    .select('id, name, email, status, ai_credits, ai_credits_date, can_edit_invite, allowed_projects')
     .order('name', { ascending: true });
-  if (Array.isArray(data)) APP.allUsers = data;
+  if (Array.isArray(data)) {
+    APP.allUsers = data;
+    ADMIN_STATE.usersLoaded = true;
+    ADMIN_STATE.inviteEditors = new Set(
+      data.filter(u => Boolean(u.can_edit_invite)).map(u => u.id)
+    );
+    ADMIN_STATE.inviteEditorsDirty = false;
+    ADMIN_STATE.limitedDrafts = {};
+    data.forEach(u => {
+      const arr = Array.isArray(u.allowed_projects) ? u.allowed_projects : [];
+      const map = {};
+      arr.forEach(item => {
+        if (item && item.project_id) {
+          map[item.project_id] = String(item.mode || 'view').toLowerCase() === 'edit' ? 'edit' : 'view';
+        }
+      });
+      ADMIN_STATE.limitedDrafts[u.id] = map;
+    });
+  }
 }
 
 async function loadAdminPrompt() {
@@ -509,61 +530,198 @@ function admRowHtml(kind, id, title, rightMeta) {
   `;
 }
 
+// ==========================================
+// USERS, ROLES (5 TIERS), LIMITED PROJECTS & INVITE STUDIO MULTI-SELECT
+// ==========================================
 function normalizeUserRole(raw) {
   const v = String(raw || '').trim().toLowerCase();
   if (v === 'pending') return 'Pending';
+  if (v === 'limited') return 'Limited';
+  if (v === 'viewer') return 'Viewer';
   if (v === 'admin') return 'Admin';
   return 'Member';
 }
 
 function adminUserStatusOptions(current) {
   const cur = normalizeUserRole(current);
-  return ['Pending', 'Member', 'Admin'].map(opt =>
+  return ['Pending', 'Limited', 'Viewer', 'Member', 'Admin'].map(opt =>
     `<option value="${opt}" ${opt === cur ? 'selected' : ''}>${opt}</option>`
   ).join('');
 }
 
+function toggleInviteEditorCheck(uid, checked) {
+  if (checked) ADMIN_STATE.inviteEditors.add(uid);
+  else ADMIN_STATE.inviteEditors.delete(uid);
+  ADMIN_STATE.inviteEditorsDirty = true;
+  const btn = document.getElementById('saveInviteEditorsBtn');
+  if (btn) btn.disabled = false;
+}
+
+async function saveInviteEditorsList() {
+  const btn = document.getElementById('saveInviteEditorsBtn');
+  setBtnBusy(btn, true, 'सेव...');
+
+  const pool = (APP.allUsers && APP.allUsers.length) ? APP.allUsers : APP.members;
+  const selectedIds = Array.from(ADMIN_STATE.inviteEditors);
+  const updates = pool.map(u => {
+    const nextVal = selectedIds.includes(u.id);
+    if (Boolean(u.can_edit_invite) === nextVal) return Promise.resolve({ error: null });
+    return sb.from('users').update({ can_edit_invite: nextVal }).eq('id', u.id);
+  });
+
+  const results = await Promise.all(updates);
+  setBtnBusy(btn, false);
+  const failed = results.find(r => r && r.error);
+  if (failed) return showToast('Save fail: ' + (failed.error.message || 'error'));
+
+  pool.forEach(u => {
+    u.can_edit_invite = selectedIds.includes(u.id);
+    if (APP.profile && APP.profile.id === u.id) {
+      APP.profile.can_edit_invite = u.can_edit_invite;
+    }
+  });
+  ADMIN_STATE.inviteEditorsDirty = false;
+  if (btn) btn.disabled = true;
+  saveCache();
+  updateProfileUi();
+  showToast('Invite Studio एक्सेस सेव हो गया');
+}
+
 function checkAdminUserDirty(uid) {
-  const stEl = document.getElementById('admSt_' + uid);
-  const crEl = document.getElementById('admCr_' + uid);
   const btn = document.getElementById('admBtn_' + uid);
-  if (!stEl || !crEl || !btn) return;
-  const origSt = stEl.dataset.orig || 'Member';
-  const origCr = Number(crEl.dataset.orig ?? 10);
-  const curCr = Math.max(0, Number(crEl.value === '' ? origCr : crEl.value));
-  btn.disabled = stEl.value === origSt && curCr === origCr;
+  if (btn) btn.disabled = false;
+}
+
+function onAdminRoleChange(uid, roleVal) {
+  const box = document.getElementById('admLimBox_' + uid);
+  if (box) box.classList.toggle('hidden', String(roleVal).toLowerCase() !== 'limited');
+  checkAdminUserDirty(uid);
+}
+
+function toggleLimitedProjectCheck(uid, pid, checked) {
+  if (!ADMIN_STATE.limitedDrafts[uid]) ADMIN_STATE.limitedDrafts[uid] = {};
+  if (checked) {
+    ADMIN_STATE.limitedDrafts[uid][pid] = ADMIN_STATE.limitedDrafts[uid][pid] || 'view';
+  } else {
+    delete ADMIN_STATE.limitedDrafts[uid][pid];
+  }
+  const modeSel = document.getElementById(`admLimMode_${uid}_${pid}`);
+  if (modeSel) modeSel.disabled = !checked;
+  checkAdminUserDirty(uid);
+}
+
+function setLimitedProjectMode(uid, pid, mode) {
+  if (!ADMIN_STATE.limitedDrafts[uid]) ADMIN_STATE.limitedDrafts[uid] = {};
+  ADMIN_STATE.limitedDrafts[uid][pid] = mode === 'edit' ? 'edit' : 'view';
+  checkAdminUserDirty(uid);
 }
 
 function renderAdminUsersList(matchAll) {
   const pool = (APP.allUsers && APP.allUsers.length) ? APP.allUsers : APP.members;
+
+  // Card 1: Multi-select Invite Studio Editors
+  const eligible = pool.filter(u => {
+    const r = normalizeUserRole(u.status);
+    return r !== 'Pending' && r !== 'Admin';
+  });
+
+  const inviteChecksHtml = eligible.map(u => {
+    const uid = String(u.id || '');
+    const checked = ADMIN_STATE.inviteEditors.has(uid);
+    return `
+      <label style="display:inline-flex; align-items:center; gap:6px; padding:6px 11px; border-radius:999px; border:1px solid ${checked ? 'var(--accent)' : 'var(--line)'}; background:${checked ? 'var(--accent-soft)' : '#FAF8F5'}; color:${checked ? 'var(--accent)' : 'var(--ink)'}; font-size:0.82rem; font-weight:700; cursor:pointer;">
+        <input type="checkbox" ${checked ? 'checked' : ''}
+          onchange="toggleInviteEditorCheck('${esc(uid)}', this.checked)"
+          style="accent-color:var(--accent);" />
+        <span>${esc(firstName(u.name || u.email || uid))}</span>
+      </label>
+    `;
+  }).join('');
+
+  const inviteMultiCard = `
+    <div class="task-page-card" style="margin-bottom:12px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px;">
+        <div>
+          <b style="font-size:0.94rem;">Invite Studio Access</b>
+          <div class="task-sub" style="margin-top:1px;">जिन सदस्यों को टिक करेंगे, उनके DP मेन्यू में Invite Studio दिखेगा।</div>
+        </div>
+        <button id="saveInviteEditorsBtn" type="button" class="adm-save-btn"
+          ${ADMIN_STATE.inviteEditorsDirty ? '' : 'disabled'}
+          onclick="saveInviteEditorsList()">Save</button>
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:7px; margin-top:8px;">
+        ${inviteChecksHtml || '<span class="task-sub">पहले किसी सदस्य को Member / Viewer बनाएं।</span>'}
+      </div>
+    </div>
+  `;
+
+  // Card 2: User Role + Credits + Limited Project Selector
   const rows = pool
     .filter(u => matchAll([u.name, u.email, u.status]))
     .map(u => {
       const uid = String(u.id || '');
       const st = normalizeUserRole(u.status);
+      const isLim = st === 'Limited';
+      const isSelf = uid === myUid();
       const cr = u.ai_credits != null ? Number(u.ai_credits) : 10;
-      return `
-        <div class="adm-user-row">
-          <div class="adm-user-info">
-            <div class="adm-title">${esc(u.name || u.email || uid)}</div>
-            ${u.email ? `<div class="adm-user-email">${esc(u.email)}</div>` : ''}
-          </div>
-          <div class="adm-user-ctrls">
-            <select id="admSt_${esc(uid)}" data-orig="${esc(st)}" class="adm-sel" aria-label="एक्सेस"
-              onchange="checkAdminUserDirty('${esc(uid)}')">
-              ${adminUserStatusOptions(st)}
+      const draftMap = ADMIN_STATE.limitedDrafts[uid] || {};
+
+      const prjCheckRows = (APP.projects || []).map(p => {
+        const checked = Boolean(draftMap[p.project_id]);
+        const mode = draftMap[p.project_id] || 'view';
+        return `
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 0;">
+            <label style="display:inline-flex; align-items:center; gap:7px; font-size:0.82rem; font-weight:700; cursor:pointer; min-width:0;">
+              <input type="checkbox" ${checked ? 'checked' : ''}
+                onchange="toggleLimitedProjectCheck('${esc(uid)}', '${esc(p.project_id)}', this.checked)"
+                style="accent-color:var(--accent);" />
+              <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(p.naam)}</span>
+            </label>
+            <select id="admLimMode_${esc(uid)}_${esc(p.project_id)}" class="adm-sel" style="height:28px; font-size:0.75rem;"
+              ${checked ? '' : 'disabled'}
+              onchange="setLimitedProjectMode('${esc(uid)}', '${esc(p.project_id)}', this.value)">
+              <option value="view" ${mode === 'view' ? 'selected' : ''}>View Only</option>
+              <option value="edit" ${mode === 'edit' ? 'selected' : ''}>Can Edit</option>
             </select>
-            <input id="admCr_${esc(uid)}" data-orig="${cr}" type="number" min="0" class="adm-cr-inp"
-              value="${cr}" aria-label="AI क्रेडिट्स"
-              oninput="checkAdminUserDirty('${esc(uid)}')" />
-            <button id="admBtn_${esc(uid)}" type="button" class="adm-save-btn" disabled
-              onclick="saveAdminUserInline('${esc(uid)}', this)">सेव</button>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="adm-user-row" style="flex-direction:column; align-items:stretch;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+            <div class="adm-user-info">
+              <div class="adm-title">${esc(u.name || u.email || uid)}${isSelf ? ' (आप)' : ''}</div>
+              ${u.email ? `<div class="adm-user-email">${esc(u.email)}</div>` : ''}
+            </div>
+            <div class="adm-user-ctrls">
+              <select id="admSt_${esc(uid)}" data-orig="${esc(st)}" class="adm-sel" aria-label="एक्सेस"
+                ${isSelf ? 'disabled' : ''}
+                onchange="onAdminRoleChange('${esc(uid)}', this.value)">
+                ${adminUserStatusOptions(st)}
+              </select>
+              <input id="admCr_${esc(uid)}" data-orig="${cr}" type="number" min="0" class="adm-cr-inp"
+                value="${cr}" aria-label="AI क्रेडिट्स"
+                oninput="checkAdminUserDirty('${esc(uid)}')" />
+              <button id="admBtn_${esc(uid)}" type="button" class="adm-save-btn" disabled
+                onclick="saveAdminUserInline('${esc(uid)}', this)">सेव</button>
+            </div>
+          </div>
+
+          <div id="admLimBox_${esc(uid)}" class="${isLim ? '' : 'hidden'}"
+            style="margin-top:8px; padding:8px 10px; border-radius:10px; background:#FAF8F5; border:1px solid var(--line);">
+            <div style="font-size:0.74rem; font-weight:800; color:var(--accent); margin-bottom:4px;">अनुमत प्रोजेक्ट्स (Limited Access):</div>
+            ${prjCheckRows || '<div class="task-sub">कोई प्रोजेक्ट नहीं है।</div>'}
           </div>
         </div>
       `;
     })
     .join('');
-  return `<div class="adm-list">${rows || '<div class="empty-state">कोई यूज़र नहीं।</div>'}</div>`;
+
+  return `
+    ${inviteMultiCard}
+    <div class="adm-list">${rows || '<div class="empty-state">कोई यूज़र नहीं।</div>'}</div>
+  `;
 }
 
 function renderInviteScheduleEditor(rows) {
@@ -1010,10 +1168,22 @@ async function saveAdminUserInline(uid, btn) {
   const ai_credits = Math.max(0, Number(crEl.value || 0));
   const ai_credits_date = todayIstKey();
 
+  let allowed_projects = [];
+  if (status === 'Limited') {
+    const draft = ADMIN_STATE.limitedDrafts[uid] || {};
+    allowed_projects = Object.keys(draft).map(pid => ({
+      project_id: pid,
+      mode: draft[pid] === 'edit' ? 'edit' : 'view'
+    }));
+    if (!allowed_projects.length) {
+      return showToast('Limited यूज़र के लिए कम से कम 1 प्रोजेक्ट चुनें');
+    }
+  }
+
   setBtnBusy(btn, true, '');
   const { error } = await sb
     .from('users')
-    .update({ status, ai_credits, ai_credits_date })
+    .update({ status, ai_credits, ai_credits_date, allowed_projects })
     .eq('id', uid);
   setBtnBusy(btn, false);
   if (error) return showToast('Update fail: ' + (error.message || 'error'));
@@ -1024,9 +1194,10 @@ async function saveAdminUserInline(uid, btn) {
 
   const pool = (APP.allUsers && APP.allUsers.length) ? APP.allUsers : APP.members;
   const u = pool.find(x => x.id === uid);
-  if (u) Object.assign(u, { status, ai_credits, ai_credits_date });
-  if (uid === myUid() && typeof AI_STATE !== 'undefined') {
-    AI_STATE.credits = ai_credits;
+  if (u) Object.assign(u, { status, ai_credits, ai_credits_date, allowed_projects });
+  if (uid === myUid()) {
+    if (APP.profile) Object.assign(APP.profile, { status, allowed_projects });
+    if (typeof AI_STATE !== 'undefined') AI_STATE.credits = ai_credits;
   }
   saveCache();
   showToast('सेव हो गया');
