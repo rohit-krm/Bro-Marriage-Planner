@@ -312,17 +312,22 @@ function buildChatInnerHtml(pid) {
     let sep = '';
     if (dk && dk !== lastDay) { lastDay = dk; sep = `<div class="day-sep">${esc(dayPillLabel(dk))}</div>`; }
     const encMsg = encodeURIComponent(String(m.message || ''));
+    const isPending = String(m.msg_id || '').startsWith('TMP_');
+
     return `
       ${sep}
       <div class="msg-row ${mine ? 'mine' : ''}">
-        <div class="msg-bubble"
+        <div class="msg-bubble ${mine ? 'mine-card' : 'other-card'}"
           ontouchstart="startBubbleHold('${encMsg}')"
           ontouchend="clearBubbleHold()"
           ontouchmove="clearBubbleHold()">
-          <button type="button" class="msg-chev" onclick="openBubbleActionMenu('${encMsg}')" title="विकल्प">▾</button>
-          <div class="msg-sender">${avHtml}<span class="msg-who">${esc(senderFirst)}</span></div>
+          <button type="button" class="msg-chev" onclick="openBubbleActionMenu('${encMsg}')" title="काम में जोड़ें">▾</button>
+          ${!mine ? `<div class="msg-sender">${avHtml}<span class="msg-who">${esc(senderFirst)}</span></div>` : ''}
           <div class="msg-text">${esc(m.message)}</div>
-          <div class="msg-time">${esc(timeLabelFromIso(m.created_at))}</div>
+          <div class="msg-time">
+            <span>${esc(timeLabelFromIso(m.created_at))}</span>
+            ${mine ? `<span style="color:${isPending ? 'var(--muted)' : '#15803D'}; font-weight:800;">${isPending ? '✓' : '✓✓'}</span>` : ''}
+          </div>
         </div>
       </div>
     `;
@@ -334,8 +339,10 @@ function buildChatInnerHtml(pid) {
 function autoGrowChatInput(el) { autoGrowInput(el); }
 
 function handleChatKey(ev, pid) {
-  const isTouch = window.matchMedia('(pointer: coarse)').matches;
-  if (!isTouch && ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); submitChat(pid); }
+  if (ev.key === 'Enter' && !ev.shiftKey) {
+    ev.preventDefault();
+    submitChat(pid);
+  }
 }
 
 function renderChatHtml(pid) {
