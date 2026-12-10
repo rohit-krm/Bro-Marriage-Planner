@@ -30,11 +30,12 @@ function ensureCsvMenuItem() {
     btn = document.createElement('button');
     btn.id = 'pmCsvBtn';
     btn.className = 'pm-item hidden';
-    btn.innerText = 'CSV डाउनलोड';
+    btn.innerText = 'रिपोर्ट एक्सपोर्ट';
     btn.onclick = ev => {
       ev.stopPropagation();
       closeProfileMenu();
-      exportTasksCsv();
+      if (typeof openExportModal === 'function') openExportModal();
+      else exportTasksCsv();
     };
     syncBtn.insertAdjacentElement('afterend', btn);
   }
