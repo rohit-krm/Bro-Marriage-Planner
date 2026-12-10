@@ -27,12 +27,18 @@ export default async function handler(req, res) {
 
   const todayIST = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
   const uRowRes = await fetch(
-    `${sbUrl}/rest/v1/users?id=eq.${encodeURIComponent(uid)}&select=ai_credits,ai_credits_date`,
+    `${sbUrl}/rest/v1/users?id=eq.${encodeURIComponent(uid)}&select=status,can_use_ai,ai_credits,ai_credits_date`,
     { headers: sbHeaders }
   );
   const uRows = uRowRes.ok ? await uRowRes.json() : [];
   const uRow = uRows[0];
   if (!uRow) return res.status(403).json({ error: 'Access nahi hai' });
+
+  const roleLow = String(uRow.status || '').trim().toLowerCase();
+  const allowedAi = roleLow === 'admin' || roleLow === 'member' || Boolean(uRow.can_use_ai);
+  if (!allowedAi) {
+    return res.status(403).json({ error: 'Aapko AI Saathi chat ki anumati nahi hai.' });
+  }
 
   const currentLeft = uRow.ai_credits_date < todayIST ? 10 : Math.max(0, Number(uRow.ai_credits ?? 0));
   if (currentLeft <= 0) {
@@ -45,51 +51,94 @@ export default async function handler(req, res) {
   const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
   const history = Array.isArray(body.history) ? body.history.slice(-6) : [];
   const summaryNote = String(body.summary || '').slice(0, 800);
-  const contextText = String(body.context || '').slice(0, 7500);
+  const contextText = String(body.context || '').slice(0, 8000);
   if (!history.length) return res.status(400).json({ error: 'Sawal likhein' });
 
   let model = 'gemini-3.5-flash-lite';
+  let shaadiContext = '';
   let basePrompt = [
     'Tum AI Saathi ho, Vivah 2027 family wedding planner ke smart assistant aur action agent.',
-    'Jawab seedha, garamjoshi se aur practical Hinglish/Hindi mein do (user ki bhasha mirror karo). Rupees ₹ mein rakho. Faltu gyaan mat do; short bullets aur clear steps do.'
+    'Jawab seedha, garamjoshi se aur practical Hinglish/Hindi mein do (user ki bhasha mirror karo). Rupees ₹ mein rakho. Faltu gyaan mat do.'
   ].join('\n');
 
   try {
     const cfgRes = await fetch(
-      `${sbUrl}/rest/v1/app_config?key=in.(ai_model,ai_prompt)&select=key,value`,
+      `${sbUrl}/rest/v1/app_config?key=in.(ai_model,ai_prompt,shaadi_context)&select=key,value`,
       { headers: sbHeaders }
     );
     const cfg = cfgRes.ok ? await cfgRes.json() : [];
     cfg.forEach(row => {
       if (row.key === 'ai_model' && row.value) model = String(row.value).trim();
       if (row.key === 'ai_prompt' && row.value) basePrompt = String(row.value).trim();
+      if (row.key === 'shaadi_context' && row.value) shaadiContext = String(row.value).trim();
     });
   } catch (e) {}
 
+  // Fetch live invite card & analytics summary (only for non-limited users)
+  let inviteLiveSummary = '';
+  if (roleLow !== 'limited') {
+    try {
+      const [invCardRes, invViewsRes] = await Promise.all([
+        fetch(`${sbUrl}/rest/v1/invite_card?id=eq.main&select=tag_text,title,subtitle,date_text,venue_name,venue_address,schedule_rows`, { headers: sbHeaders }),
+        fetch(`${sbUrl}/rest/v1/invite_views?select=visitor_id,region,city,device_type&limit=5000`, { headers: sbHeaders })
+      ]);
+      const cards = invCardRes.ok ? await invCardRes.json() : [];
+      const views = invViewsRes.ok ? await invViewsRes.json() : [];
+      const card = cards[0];
+
+      const uniq = new Set();
+      let anon = 0;
+      const stCnt = {};
+      const ctCnt = {};
+      views.forEach(v => {
+        if (v.visitor_id) uniq.add(v.visitor_id);
+        else anon++;
+        if (v.region) stCnt[v.region] = (stCnt[v.region] || 0) + 1;
+        if (v.city) ctCnt[v.city] = (ctCnt[v.city] || 0) + 1;
+      });
+      const totalV = views.length;
+      const uniqueV = uniq.size + anon;
+      const repeatV = Math.max(0, totalV - uniqueV);
+      const topStates = Object.entries(stCnt).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, n]) => `${k}: ${n}`).join(', ');
+      const topCities = Object.entries(ctCnt).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, n]) => `${k}: ${n}`).join(', ');
+
+      inviteLiveSummary = [
+        'PUBLIC INVITE CARD & ANALYTICS (/invite):',
+        card ? `- Card Title: ${card.title || ''} | Date: ${card.date_text || ''} | Venue: ${card.venue_name || ''} ${card.venue_address || ''}` : '',
+        `- Live Views: Total ${totalV} views, Unique ${uniqueV}, Repeat ${repeatV}`,
+        topStates ? `- Top States: ${topStates}` : '- Top States: Abhi data nahi',
+        topCities ? `- Top Cities: ${topCities}` : ''
+      ].filter(Boolean).join('\n');
+    } catch (e) {}
+  }
+
   const agentProtocol = [
-    'ACCURACY & TOKEN EFFICIENCY RULES:',
-    '- LIVE APP SNAPSHOT mein pre-calculated exact totals, date-wise aur person-wise hisaab diya gaya hai. Hamesha unhi exact numbers se jawab do; apni taraf se guess mat karo.',
-    '- Jawab crisp aur point-to-point rakho.',
+    'STRICT RESPONSE & FORMATTING RULES:',
+    '1. User ko sirf wahi data batayein jo unke LIVE APP SNAPSHOT mein hai (Limited/Viewer ke liye strict access boundary follow karein).',
+    '2. CORE SHAADI CONTEXT ko hamesha dhyan mein rakhein (jaise gaon ki shaadi ke paramparik niyam — kabhi bhi "RSVP confirm karne ka link bhejein" jaisi generic urban salah mat dein).',
+    '3. Jab user data "table" mein maange, to proper Markdown table (| Col 1 | Col 2 |) mein jawab dein.',
+    '4. UNNECESSARY BUTTONS MAT LAGAO: Jab tak user kisi specific task, receipt/file, ya guest ka naam lekar na pooche, tab tak [[ACTION:file|...]] ya [[ACTION:task|...]] chip bilkul mat lagao.',
     '',
-    'TOOL 1 — ACTION BUTTONS:',
-    'Jab user kisi specific task, receipt/file, kharch/payment, ya guest ke baare mein pooche ya naya kaam jodne ko kahe, to jawab ke bilkul ant mein har relevant item ke liye ek alag line par yeh tag likho:',
+    'TOOL 1 — SPECIFIC ITEM BUTTONS (Sirf jab user us item ko maange):',
     '[[ACTION:task|TASK_ID|Button Label]]',
     '[[ACTION:file|FILE_ID|Button Label]]',
     '[[ACTION:payment|PAY_ID|Button Label]]',
     '[[ACTION:guest|GUEST_ID|Button Label]]',
     '[[ACTION:add_task|PROJECT_ID|Kaam ka naam]]',
-    '(Sirf snapshot mein maujood exact IDs use karo.)',
     '',
-    'TOOL 2 — IN-CHAT IMAGE / PDF REPORT GENERATOR:',
-    'Jab user kisi bhi kaam, hisaab, project, ya date ka "image", "card", "square report", ya "PDF" banane ko kahe:',
-    '1. Pehle 1-2 line mein batao ki report card neeche taiyar hai.',
-    '2. Jawab ke ant mein ek hi line par yeh JSON tag do (valid JSON, koi newline andar nahi):',
+    'TOOL 2 — TAB NAVIGATION BUTTON (Jab poore Hisaab, Kaam, Projects ya Guest list ki baat ho):',
+    '[[NAV:hisaab|Poora Hisaab Dekhein]]',
+    '[[NAV:kaam|Sabhi Kaam Dekhein]]',
+    '[[NAV:projects|Sabhi Projects Dekhein]]',
+    '[[NAV:guests|Nimantran List Dekhein]]',
+    '',
+    'TOOL 3 — IN-CHAT IMAGE / PDF REPORT GENERATOR:',
+    'Jab user "image", "card", "square report", ya "PDF" banane ko kahe:',
     '[[REPORT:{"format":"image","shape":"square","title":"Report Title","subtitle":"Date/Filter","metrics":[{"label":"Tay","value":"₹50,000"},{"label":"Diya","value":"₹10,000"},{"label":"Baaki","value":"₹40,000"}],"headers":["Col1","Col2","Amount"],"rows":[["Row1","Info","₹5,000"]],"footer":"Vivah 2027 · AI Saathi"}]]',
-    'Rules: format = "image" ya "pdf"; shape = "square" (agar square/post maanga ho) ya "a4" (default). Rows max 12 rakho aur exact live data bharo.',
     '',
-    'TOOL 3 — SMART PROJECT NOTE SUGGESTION:',
-    'Agar charcha mein koi bada faisla, budget final, vendor shart, ya zaroori conclusion nikle (har chhoti baat par nahi), to jawab ke ant mein user se poochho ki kya ise us project ke Notes mein save karein, aur yeh tag ek alag line par do:',
-    '[[SAVE_NOTE:{"project_id":"PRJ-01","title":"Short Note Title","body":"Concise 2-4 line summary of the decision"}]]'
+    'TOOL 4 — SMART PROJECT NOTE SUGGESTION:',
+    'Agar charcha mein koi bada faisla ya budget final ho, to jawab ke ant mein poochhein aur yeh tag dein:',
+    '[[SAVE_NOTE:{"project_id":"PRJ-01","title":"Short Note Title","body":"Concise 2-4 line summary"}]]'
   ].join('\n');
 
   const models = Array.from(new Set([model, 'gemini-3.5-flash', 'gemini-3.8-flash']));
@@ -100,9 +149,11 @@ export default async function handler(req, res) {
 
   const systemText = [
     basePrompt,
+    shaadiContext ? `CORE SHAADI CONTEXT (TRUTH):\n${shaadiContext}` : '',
     agentProtocol,
+    inviteLiveSummary,
     summaryNote ? `EARLIER CHAT SUMMARY:\n${summaryNote}` : '',
-    contextText ? `LIVE APP SNAPSHOT:\n${contextText}` : ''
+    contextText ? `LIVE APP SNAPSHOT (USER ACCESS SCOPED):\n${contextText}` : ''
   ].filter(Boolean).join('\n\n');
 
   let reply = '';
