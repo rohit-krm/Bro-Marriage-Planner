@@ -2171,3 +2171,72 @@ button, input, textarea, select { font-family: inherit; }
 .mem-chip-c2 { background: #ECFDF5; color: #047857; }
 .mem-chip-c3 { background: #FEF3C7; color: #92400E; }
 .mem-chip-c4 { background: #F3E8FF; color: #6D28D9; }
+/* Batch 2: Task Read-Only Summary Card + Integrated Hisaab Section */
+.tsk-sum-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+.tsk-sum-title {
+  margin: 3px 0 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.32;
+}
+.tsk-meta-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.tsk-st-chip,
+.tsk-info-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+.tsk-info-chip {
+  background: #FAF8F5;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-weight: 700;
+}
+.tsk-st-pakka { background: var(--accent-soft); color: var(--accent); border: 1px solid #FBCFE8; }
+.tsk-st-done { background: #DCFCE7; color: #15803D; border: 1px solid #BBF7D0; }
+.tsk-st-raay { background: #FEF3C7; color: #92400E; border: 1px solid #FDE68A; }
+.tsk-st-arch { background: #F4F4F5; color: #52525B; border: 1px solid #E4E4E7; }
+
+.tsk-note-box {
+  margin-top: 11px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #FAF8F5;
+  border: 1px solid var(--line);
+  font-size: 0.9rem;
+  color: var(--ink);
+  line-height: 1.48;
+  white-space: pre-wrap;
+}
+
+.tsk-hisaab-sec {
+  margin-top: 14px;
+}
+.tsk-hisaab-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 0 2px;
+}
+.tsk-hisaab-head b {
+  font-size: 0.95rem;
+  color: var(--ink);
+}
+
