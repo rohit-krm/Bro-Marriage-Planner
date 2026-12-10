@@ -252,6 +252,12 @@ function switchHomeTab(tab) {
   renderHomeView();
 }
 
+function switchKaamViewMode(mode) {
+  APP.kaamViewMode = mode === 'guests' ? 'guests' : 'tasks';
+  syncHeaderMode(null);
+  renderHomeView();
+}
+
 function focusTask(taskId) { APP.focusTaskId = taskId; syncUrl(true); }
 
 async function shareCurrent() {
@@ -306,7 +312,7 @@ function clipText(s, max) {
 
 function rootHeaderTitle() {
   if (APP.homeTab === 'projects') return 'Projects';
-  if (APP.homeTab === 'kaam') return 'Kaam';
+  if (APP.homeTab === 'kaam') return APP.kaamViewMode === 'guests' ? 'निमंत्रण सूची' : 'Kaam';
   if (APP.homeTab === 'hisaab') return 'Hisaab';
   return APP.appName;
 }
@@ -403,6 +409,14 @@ function syncHeaderAction(prj) {
   }
   if (APP.homeTab === 'kaam') {
     btn.classList.remove('hidden');
+    if (APP.kaamViewMode === 'guests') {
+      btn.innerHTML = '<span>+ नाम जोड़ें</span>';
+      btn.title = 'नया अतिथि जोड़ें';
+      btn.onclick = () => {
+        if (typeof openGuestFormModal === 'function') openGuestFormModal('');
+      };
+      return;
+    }
     const lbl = KAAM_SORT === 'me_first' ? 'मेरा पहले' : 'तारीख़';
     btn.innerHTML = `${filterIconSvg()}<span>${lbl}</span>`;
     btn.title = 'क्रम बदलें';
@@ -761,7 +775,7 @@ async function shareInviteLink() {
   window.open('https://wa.me/?text=' + encodeURIComponent(`${title}\n${url}`), '_blank', 'noopener');
 }
 
-function openOverdueView() { KAAM_SORT = 'date'; switchHomeTab('kaam'); }
+function openOverdueView() { KAAM_SORT = 'date'; APP.kaamViewMode = 'tasks'; switchHomeTab('kaam'); }
 
 function renderHomeDashboardHtml() {
   const p = getCountdownParts();
@@ -806,7 +820,7 @@ function renderHomeDashboardHtml() {
         <span class="stat-num">${APP.projects.length}</span>
         <span class="stat-lbl">Projects</span>
       </div>
-      <div class="stat-card" onclick="switchHomeTab('kaam')" style="cursor:pointer;">
+      <div class="stat-card" onclick="APP.kaamViewMode='tasks'; switchHomeTab('kaam')" style="cursor:pointer;">
         <span class="stat-ic">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="9 11 12 14 22 4"></polyline>
@@ -819,7 +833,7 @@ function renderHomeDashboardHtml() {
         </span>
         <span class="stat-lbl">कुल काम</span>
       </div>
-      <div class="stat-card" onclick="switchHomeTab('kaam')" style="cursor:pointer;">
+      <div class="stat-card" onclick="APP.kaamViewMode='tasks'; switchHomeTab('kaam')" style="cursor:pointer;">
         <span class="stat-ic">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="9"></circle>
@@ -850,7 +864,18 @@ function renderHomeView() {
   if (APP.homeTab === 'home') {
     bodyHtml = renderHomeDashboardHtml();
   } else if (APP.homeTab === 'kaam') {
-    bodyHtml = renderHomeKaamHtml();
+    const isGuests = APP.kaamViewMode === 'guests';
+    const guestCnt = Array.isArray(APP.guests) ? APP.guests.length : 0;
+    const switchBar = `
+      <div class="an-filter-bar" style="margin-bottom:12px;">
+        <button type="button" class="tab-pill ${!isGuests ? 'active' : ''}" onclick="switchKaamViewMode('tasks')">सभी काम</button>
+        <button type="button" class="tab-pill ${isGuests ? 'active' : ''}" onclick="switchKaamViewMode('guests')">निमंत्रण सूची (${guestCnt})</button>
+      </div>
+    `;
+    const innerBody = isGuests
+      ? (typeof renderHomeGuestsHtml === 'function' ? renderHomeGuestsHtml() : '<div class="empty-state">लोड हो रहा है...</div>')
+      : renderHomeKaamHtml();
+    bodyHtml = switchBar + innerBody;
   } else if (APP.homeTab === 'hisaab') {
     bodyHtml = renderHomeHisaabHtml();
   } else {
