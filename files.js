@@ -36,6 +36,7 @@ async function loadProjectFiles() {
 function projectFilesFor(pid, taskId = null, paymentId = null) {
   const list = Array.isArray(APP.files) ? APP.files : [];
   return list.filter(f => {
+    if (typeof canViewProject === 'function' && f.project_id && !canViewProject(f.project_id)) return false;
     if (pid && f.project_id !== pid) return false;
     if (taskId && f.task_id !== taskId) return false;
     if (paymentId && f.payment_id !== paymentId) return false;
@@ -66,23 +67,26 @@ function formatFileShortDate(iso) {
 // ==========================================
 function openFileUploadPicker({ projectId, taskId = null, paymentId = null, defaultTitle = '', onDone = null }) {
   const pid = projectId || APP.projectId;
-  if (!pid) return showToast('पहले प्रोजेक्ट चुनें');
+  if (!pid) return showToast('Pehle project chunein');
+  if (typeof canEditProject === 'function' && !canEditProject(pid)) {
+    return showToast('Aapko file upload karne ki anumati nahi hai');
+  }
 
   openModal(`
     <div class="inv-modal-head">
-      <h3 class="modal-title" style="margin:0;">पर्ची / रसीद जोड़ें</h3>
-      <button type="button" class="inv-modal-close" onclick="closeModal()" aria-label="बंद करें">✕</button>
+      <h3 class="modal-title" style="margin:0;">Parchi / Receipt jodein</h3>
+      <button type="button" class="inv-modal-close" onclick="closeModal()" aria-label="Band karein">✕</button>
     </div>
     <div class="task-sub" style="margin-bottom:12px;">
-      फोटो चुनने के बाद आप उसे घुमा (Rotate) और काट (Crop) सकेंगे।
+      Photo chunne ke baad aap use Rotate aur Crop kar sakenge.
     </div>
     <input id="fileCamInp" type="file" accept="image/*" capture="environment" class="hidden" />
     <input id="fileGalInp" type="file" accept="image/jpeg,image/png,image/webp,image/*" class="hidden" />
     <div class="paise-grid" style="margin-top:4px;">
       <button type="button" class="btn-primary" style="padding:11px 12px;"
-        onclick="document.getElementById('fileCamInp').click()">📷 कैमरा खोलें</button>
+        onclick="document.getElementById('fileCamInp').click()">📷 Camera kholein</button>
       <button type="button" class="btn-ghost" style="padding:11px 12px;"
-        onclick="document.getElementById('fileGalInp').click()">🖼️ गैलरी से चुनें</button>
+        onclick="document.getElementById('fileGalInp').click()">🖼️ Gallery se chunein</button>
     </div>
   `);
 
@@ -116,7 +120,7 @@ function openImageCropRotateEditor({ file, projectId, taskId, paymentId, default
       };
       renderCropRotateModal();
     };
-    img.onerror = () => showToast('इमेज लोड नहीं हो पाई');
+    img.onerror = () => showToast('Image load nahi ho payi');
     img.src = reader.result;
   };
   reader.readAsDataURL(file);
@@ -127,8 +131,8 @@ function renderCropRotateModal() {
   if (!ed) return;
   openModal(`
     <div class="inv-modal-head">
-      <h3 class="modal-title" style="margin:0;">फोटो एडिट करें</h3>
-      <button type="button" class="inv-modal-close" onclick="closeFileEditor()" aria-label="बंद करें">✕</button>
+      <h3 class="modal-title" style="margin:0;">Photo edit karein</h3>
+      <button type="button" class="inv-modal-close" onclick="closeFileEditor()" aria-label="Band karein">✕</button>
     </div>
 
     <div class="fedit-stage">
@@ -137,18 +141,18 @@ function renderCropRotateModal() {
 
     <div class="fedit-tools">
       <button type="button" class="btn-ghost" style="padding:6px 12px; font-size:0.82rem;"
-        onclick="rotateEditorImage(90)">↻ 90° घुमाएं</button>
+        onclick="rotateEditorImage(90)">↻ 90° ghumayein</button>
       <button type="button" class="btn-ghost" style="padding:6px 12px; font-size:0.82rem;"
-        onclick="resetEditorCrop()">पूरा फ्रेम</button>
+        onclick="resetEditorCrop()">Poora frame</button>
     </div>
 
     <input id="feditTitleInp" class="modal-inp" style="margin-top:8px;"
-      value="${esc(ed.defaultTitle)}" placeholder="पर्ची का नाम (जैसे: हलवाई राशन लिस्ट)" />
+      value="${esc(ed.defaultTitle)}" placeholder="Parchi ka naam (jaise: Halwai ration list)" />
 
     <div class="modal-actions" style="justify-content:space-between;">
-      <button type="button" class="btn-ghost" onclick="closeFileEditor()">रद्द करें</button>
+      <button type="button" class="btn-ghost" onclick="closeFileEditor()">Radd karein</button>
       <div style="display:flex; gap:8px;">
-        <button id="feditSaveMoreBtn" type="button" class="btn-ghost" onclick="compressAndUploadEditedFile(true)">Save + 1 और</button>
+        <button id="feditSaveMoreBtn" type="button" class="btn-ghost" onclick="compressAndUploadEditedFile(true)">Save + 1 aur</button>
         <button id="feditSaveBtn" type="button" class="btn-primary" onclick="compressAndUploadEditedFile(false)">Save</button>
       </div>
     </div>
@@ -374,13 +378,13 @@ async function compressAndUploadEditedFile(addAnother = false) {
   const ed = FILES_STATE.editor;
   if (!ed) return;
   const btn = document.getElementById(addAnother ? 'feditSaveMoreBtn' : 'feditSaveBtn');
-  setBtnBusy(btn, true, 'अपलोड...');
+  setBtnBusy(btn, true, 'Upload...');
 
   try {
     const { blob, ext } = await renderCompressedBlob(ed);
     if (!blob) {
       setBtnBusy(btn, false);
-      return showToast('कम्प्रेस नहीं हो पाया');
+      return showToast('Compress nahi ho paya');
     }
 
     const file_id = 'FIL-' + Date.now().toString(36).toUpperCase();
@@ -402,7 +406,7 @@ async function compressAndUploadEditedFile(addAnother = false) {
     const typedTitle = (document.getElementById('feditTitleInp')?.value || '').trim();
     const tsk = ed.taskId ? APP.tasks.find(t => t.task_id === ed.taskId) : null;
     const pay = ed.paymentId ? (APP.payments || []).find(p => p.pay_id === ed.paymentId) : null;
-    const fallbackTitle = (tsk && tsk.kaam) || (pay && (pay.paid_to || `रसीद ${formatINR(pay.amount)}`)) || 'पर्ची / फोटो';
+    const fallbackTitle = (tsk && tsk.kaam) || (pay && (pay.paid_to || `Receipt ${formatINR(pay.amount)}`)) || 'Parchi / Photo';
     const title = typedTitle || fallbackTitle;
 
     const row = {
@@ -433,7 +437,7 @@ async function compressAndUploadEditedFile(addAnother = false) {
       logActivity({
         projectId: ed.projectId,
         actionType: 'file_add',
-        summary: `नई पर्ची/रसीद जोड़ी: ${title}`
+        summary: `Nayi parchi/receipt jodi: ${title}`
       });
     }
 
@@ -446,7 +450,7 @@ async function compressAndUploadEditedFile(addAnother = false) {
     };
 
     closeFileEditor();
-    showToast(`सेव हो गया (${Math.round(blob.size / 1024)} KB)`);
+    showToast(`Save ho gaya (${Math.round(blob.size / 1024)} KB)`);
 
     if (nextContext.onDone) nextContext.onDone(saved || row);
     else renderAll();
@@ -456,7 +460,7 @@ async function compressAndUploadEditedFile(addAnother = false) {
     }
   } catch (e) {
     setBtnBusy(btn, false);
-    showToast('अपलोड में समस्या आई');
+    showToast('Upload mein samasya aayi');
   }
 }
 
@@ -478,8 +482,9 @@ function toggleFileTitleEdit(editing) {
 async function saveFileTitle(fileId) {
   const f = (APP.files || []).find(x => x.file_id === fileId);
   if (!f) return;
+  if (typeof canEditProject === 'function' && !canEditProject(f.project_id)) return;
   const nextTitle = (document.getElementById('flbTitleInp')?.value || '').trim();
-  if (!nextTitle) return showToast('नाम लिखें');
+  if (!nextTitle) return showToast('Naam likhein');
 
   const btn = document.getElementById('flbTitleSaveBtn');
   setBtnBusy(btn, true, '');
@@ -495,11 +500,11 @@ async function saveFileTitle(fileId) {
     logActivity({
       projectId: f.project_id,
       actionType: 'file_edit',
-      summary: `पर्ची का नाम बदला: ${nextTitle}`
+      summary: `Parchi ka naam badla: ${nextTitle}`
     });
   }
   saveCache();
-  showToast('नाम अपडेट हो गया');
+  showToast('Naam update ho gaya');
   openFileLightbox(fileId);
   renderAll();
 }
@@ -509,6 +514,7 @@ function openFileLightbox(fileId) {
   if (!f) return;
   FILE_ZOOM_SCALE = 1;
 
+  const canEdit = typeof canEditProject === 'function' ? canEditProject(f.project_id) : true;
   const tsk = f.task_id ? APP.tasks.find(t => t.task_id === f.task_id) : null;
   const pay = f.payment_id ? (APP.payments || []).find(p => p.pay_id === f.payment_id) : null;
 
@@ -520,29 +526,29 @@ function openFileLightbox(fileId) {
       <button type="button" class="flb-link-card"
         onclick="closeModal(); openPaymentDetailModal('${esc(pay.pay_id)}')">
         <div class="flb-link-main">
-          <span class="flb-link-tag">हिसाब</span>
+          <span class="flb-link-tag">Hisaab</span>
           <b>${formatINR(pay.amount)}</b>
           ${pay.paid_to ? `<span>→ ${esc(pay.paid_to)}</span>` : ''}
         </div>
         <div class="flb-link-sub">
-          <span>${esc([dt, by ? 'द्वारा: ' + by : ''].filter(Boolean).join(' · '))}</span>
-          <span>खोलें ›</span>
+          <span>${esc([dt, by ? 'By: ' + by : ''].filter(Boolean).join(' · '))}</span>
+          <span>Kholein ›</span>
         </div>
       </button>
     `;
   } else if (tsk) {
     const dt = typeof formatDayMon === 'function' ? formatDayMon(tsk.tarikh) : '';
-    const st = typeof taskStage === 'function' ? taskStage(tsk) : '';
+    const st = typeof stageDisplayLabel === 'function' ? stageDisplayLabel(taskStage(tsk)) : '';
     linkedSummaryHtml = `
       <button type="button" class="flb-link-card"
         onclick="closeModal(); openTaskPage('${esc(tsk.project_id)}', '${esc(tsk.task_id)}', false)">
         <div class="flb-link-main">
-          <span class="flb-link-tag">काम</span>
+          <span class="flb-link-tag">Kaam</span>
           <b>${esc(tsk.kaam)}</b>
         </div>
         <div class="flb-link-sub">
           <span>${esc([st, dt].filter(Boolean).join(' · '))}</span>
-          <span>खोलें ›</span>
+          <span>Kholein ›</span>
         </div>
       </button>
     `;
@@ -554,22 +560,22 @@ function openFileLightbox(fileId) {
   openModal(`
     <div id="flbTitleView" class="inv-modal-head">
       <div style="display:flex; align-items:center; gap:6px; min-width:0; flex:1;">
-        <h3 class="modal-title" style="margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(f.title || 'फ़ाइल')}</h3>
-        <button type="button" class="adm-act-btn" title="नाम बदलें" onclick="toggleFileTitleEdit(true)">${editSvg}</button>
+        <h3 class="modal-title" style="margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(f.title || 'File')}</h3>
+        ${canEdit ? `<button type="button" class="adm-act-btn" title="Naam badlein" onclick="toggleFileTitleEdit(true)">${editSvg}</button>` : ''}
       </div>
-      <button type="button" class="inv-modal-close" onclick="closeModal()" aria-label="बंद करें">✕</button>
+      <button type="button" class="inv-modal-close" onclick="closeModal()" aria-label="Band karein">✕</button>
     </div>
 
     <div id="flbTitleEdit" class="dd-custom-row hidden" style="margin-top:0; margin-bottom:10px;">
       <input id="flbTitleInp" class="modal-inp" value="${esc(f.title || '')}"
         onkeydown="if(event.key==='Enter'){event.preventDefault();saveFileTitle('${esc(f.file_id)}');}"
-        placeholder="पर्ची का नाम लिखें" />
-      <button id="flbTitleSaveBtn" type="button" class="dd-ok-btn" onclick="saveFileTitle('${esc(f.file_id)}')" title="सेव करें">✓</button>
-      <button type="button" class="inv-modal-close" onclick="toggleFileTitleEdit(false)" aria-label="रद्द करें">✕</button>
+        placeholder="Parchi ka naam likhein" />
+      <button id="flbTitleSaveBtn" type="button" class="dd-ok-btn" onclick="saveFileTitle('${esc(f.file_id)}')" title="Save karein">✓</button>
+      <button type="button" class="inv-modal-close" onclick="toggleFileTitleEdit(false)" aria-label="Radd karein">✕</button>
     </div>
 
     <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
-      <span class="task-sub" style="margin:0;">${f.uploader_name ? `द्वारा: ${esc(f.uploader_name)} · ${esc(formatFileShortDate(f.created_at))}` : ''}</span>
+      <span class="task-sub" style="margin:0;">${f.uploader_name ? `By: ${esc(f.uploader_name)} · ${esc(formatFileShortDate(f.created_at))}` : ''}</span>
       <div style="display:inline-flex; align-items:center; gap:4px;">
         <button type="button" class="font-chip" style="width:28px; height:26px;" onclick="stepLightboxZoom(-0.35)" title="Zoom Out">−</button>
         <span id="flbZoomLbl" class="font-val" style="font-size:0.74rem;">100%</span>
@@ -586,11 +592,11 @@ function openFileLightbox(fileId) {
     <div class="modal-actions" style="justify-content:space-between;">
       ${canDel
         ? `<button id="flbDelBtn" type="button" class="btn-ghost" style="color:var(--no);"
-            onclick="deleteProjectFile('${esc(f.file_id)}')">डिलीट करें</button>`
+            onclick="deleteProjectFile('${esc(f.file_id)}')">Delete karein</button>`
         : '<span></span>'}
       <div style="display:flex; gap:8px;">
-        <a class="btn-ghost" style="text-decoration:none;" href="${esc(f.file_url)}" target="_blank" rel="noopener">फुल साइज ↗</a>
-        <button type="button" class="btn-primary" onclick="closeModal()">बंद करें</button>
+        <a class="btn-ghost" style="text-decoration:none;" href="${esc(f.file_url)}" target="_blank" rel="noopener">Full size ↗</a>
+        <button type="button" class="btn-primary" onclick="closeModal()">Band karein</button>
       </div>
     </div>
   `);
@@ -602,7 +608,7 @@ async function deleteProjectFile(fileId) {
   if (!f) return;
 
   const btn = document.getElementById('flbDelBtn');
-  setBtnBusy(btn, true, 'डिलीट...');
+  setBtnBusy(btn, true, 'Delete...');
 
   if (f.storage_path) {
     await sb.storage.from('project-docs').remove([f.storage_path]).catch(() => {});
@@ -616,12 +622,12 @@ async function deleteProjectFile(fileId) {
     logActivity({
       projectId: f.project_id,
       actionType: 'file_del',
-      summary: `एडमिन ने फ़ाइल हटाई: ${f.title}`
+      summary: `Admin ne file hatayi: ${f.title}`
     });
   }
   saveCache();
   closeModal();
-  showToast('फ़ाइल डिलीट हो गई');
+  showToast('File delete ho gayi');
   renderAll();
 }
 
@@ -646,22 +652,22 @@ function renderProjectFilesHtml(pid) {
     const tsk = f.task_id ? taskMap[f.task_id] : null;
     const pay = f.payment_id ? payMap[f.payment_id] : null;
 
-    let primaryTitle = f.title || 'पर्ची / फोटो';
+    let primaryTitle = f.title || 'Parchi / Photo';
     let subParts = [];
 
     if (pay) {
       const payLabel = `${formatINR(pay.amount)}${pay.paid_to ? ' · ' + pay.paid_to : ''}`;
-      if (!f.title || f.title === 'रसीद' || f.title.startsWith('रसीद ₹')) {
+      if (!f.title || f.title === 'रसीद' || f.title.startsWith('रसीद ₹') || f.title.startsWith('Receipt')) {
         primaryTitle = payLabel;
       } else {
-        subParts.push(`हिसाब: ${payLabel}`);
+        subParts.push(`Hisaab: ${payLabel}`);
       }
     } else if (tsk) {
       if (!f.title || f.title === tsk.kaam) {
         primaryTitle = tsk.kaam;
-        subParts.push('काम की पर्ची');
+        subParts.push('Kaam ki parchi');
       } else {
-        subParts.push(`काम: ${tsk.kaam}`);
+        subParts.push(`Kaam: ${tsk.kaam}`);
       }
     }
 
@@ -685,35 +691,36 @@ function renderProjectFilesHtml(pid) {
       <div class="adm-wrap">
         <div class="an-filter-bar" style="margin-bottom:12px;">
           <button type="button" class="tab-pill ${fMode === 'all' ? 'active' : ''}"
-            onclick="setFilesFilter('all')">सभी (${all.length})</button>
+            onclick="setFilesFilter('all')">Sabhi (${all.length})</button>
           <button type="button" class="tab-pill ${fMode === 'task' ? 'active' : ''}"
-            onclick="setFilesFilter('task')">काम पर्चियाँ</button>
+            onclick="setFilesFilter('task')">Kaam Parchi</button>
           <button type="button" class="tab-pill ${fMode === 'payment' ? 'active' : ''}"
-            onclick="setFilesFilter('payment')">खर्च रसीदें</button>
+            onclick="setFilesFilter('payment')">Kharch Receipts</button>
         </div>
         ${list.length
           ? `<div class="adm-list">${rows}</div>`
-          : '<div class="empty-state">अभी कोई पर्ची या रसीद अपलोड नहीं है — ऊपर "+ File" दबाएं।</div>'
+          : '<div class="empty-state">Abhi koi parchi ya receipt upload nahi hai.</div>'
         }
       </div>
     </div>
   `;
 }
 
-// Reusable 3-column square thumbnail strip with "+X See more" for Task Detail & Payment Modal
-function renderAttachedFilesStrip({ projectId, taskId = null, paymentId = null, defaultTitle = '', label = 'पर्ची / रसीद' }) {
+// Reusable 3-column square thumbnail strip with "+X See more"
+function renderAttachedFilesStrip({ projectId, taskId = null, paymentId = null, defaultTitle = '', label = 'Parchi / Receipt', readOnly = false }) {
   const list = projectFilesFor(projectId, taskId, paymentId);
   const stripKey = `${projectId}_${taskId || 'none'}_${paymentId || 'none'}`;
   const isExpanded = Boolean(EXPANDED_ATT_STRIPS[stripKey]);
   const visibleList = isExpanded ? list : list.slice(0, 3);
   const extraCount = Math.max(0, list.length - visibleList.length);
+  const canAdd = !readOnly && (typeof canEditProject !== 'function' || canEditProject(projectId));
 
   const squares = visibleList.map(f => `
     <button type="button" class="att-sq-card" onclick="openFileLightbox('${esc(f.file_id)}')">
       <div class="att-sq-img-wrap">
-        <img src="${esc(f.file_url)}" alt="${esc(f.title || 'फोटो')}" loading="lazy" />
+        <img src="${esc(f.file_url)}" alt="${esc(f.title || 'Photo')}" loading="lazy" />
       </div>
-      <div class="att-sq-cap">${esc(f.title || 'फ़ोटो')}</div>
+      <div class="att-sq-cap">${esc(f.title || 'Photo')}</div>
     </button>
   `).join('');
 
@@ -721,14 +728,16 @@ function renderAttachedFilesStrip({ projectId, taskId = null, paymentId = null, 
     <div class="att-strip">
       <div class="att-head">
         <span class="modal-lbl" style="margin:0;">📎 ${esc(label)} (${list.length})</span>
-        <button type="button" class="adm-save-btn"
-          onclick="openFileUploadPicker({ projectId: '${esc(projectId)}', taskId: ${taskId ? `'${esc(taskId)}'` : 'null'}, paymentId: ${paymentId ? `'${esc(paymentId)}'` : 'null'}, defaultTitle: '${esc(defaultTitle)}' })">+ फोटो जोड़ें</button>
+        ${canAdd ? `
+          <button type="button" class="adm-save-btn"
+            onclick="openFileUploadPicker({ projectId: '${esc(projectId)}', taskId: ${taskId ? `'${esc(taskId)}'` : 'null'}, paymentId: ${paymentId ? `'${esc(paymentId)}'` : 'null'}, defaultTitle: '${esc(defaultTitle)}' })">+ Photo jodein</button>
+        ` : ''}
       </div>
       ${visibleList.length ? `<div class="att-sq-grid">${squares}</div>` : ''}
       ${extraCount > 0 ? `
         <button type="button" class="att-more-btn" onclick="toggleAttStripExpand('${esc(stripKey)}')">+${extraCount} See more</button>
       ` : (isExpanded && list.length > 3 ? `
-        <button type="button" class="att-more-btn" onclick="toggleAttStripExpand('${esc(stripKey)}')">कम दिखाएं</button>
+        <button type="button" class="att-more-btn" onclick="toggleAttStripExpand('${esc(stripKey)}')">Kam dikhayein</button>
       ` : '')}
     </div>
   `;
