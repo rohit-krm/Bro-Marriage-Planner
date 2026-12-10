@@ -4,7 +4,7 @@ const AI_STATE = {
   credits: 10,
   loadedUid: '',
   messages: [],
-  reportCache: {} // in-memory Blob URLs per message index (auto-cleaned, never bloats localStorage)
+  reportCache: {} // in-memory Blob URLs per message index
 };
 
 const AI_RETENTION_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
@@ -44,7 +44,6 @@ function saveAiMessages() {
     const pruned = pruneOldAiMessages(AI_STATE.messages).slice(-40);
     AI_STATE.messages = pruned;
     const rawStr = JSON.stringify(pruned);
-    // Guard against storage bloat (> 450 KB)
     if (rawStr.length > 450000) {
       localStorage.setItem(aiChatKey(), JSON.stringify(pruned.slice(-16)));
     } else {
@@ -152,13 +151,11 @@ function buildAiContextText(latestQuery) {
   const prjMap = {};
   (APP.projects || []).forEach(p => { prjMap[p.project_id] = p.naam; });
 
-  // Pre-computed exact totals per project
   const prjLines = (APP.projects || []).map(p => {
     const m = projectMoneyTotals(p.project_id);
     return `- [${p.project_id}] ${p.naam} (${formatDayMon(p.tarikh) || 'no date'}): tay ${formatINR(m.budget)}, diya ${formatINR(m.paid)}, baaki ${formatINR(m.baaki)}`;
   });
 
-  // Pre-computed exact person-wise payment sums
   const paidByPerson = {};
   const paidByDate = {};
   (APP.payments || []).forEach(p => {
@@ -175,7 +172,6 @@ function buildAiContextText(latestQuery) {
     .map(([k, v]) => `${k}: ${formatINR(v)}`)
     .join(', ');
 
-  // Query-relevant prioritization for tasks, payments, files
   const tokens = q.split(/\s+/).filter(w => w.length >= 2);
   const scoreMatch = hay => {
     if (!tokens.length) return 0;
@@ -281,25 +277,25 @@ function parseAiReplyAndActions(rawText) {
 }
 
 // ==========================================
-// 3. IN-CHAT IMAGE / PDF REPORT RENDERER
+// 3. CRISP FULL-BLEED IN-CHAT IMAGE / PDF REPORT RENDERER
 // ==========================================
 function buildAiReportHtml(spec) {
   const isSquare = String(spec.shape || '').toLowerCase() === 'square';
-  const widthPx = isSquare ? 640 : 680;
-  const minHeightCss = isSquare ? 'min-height:640px;' : '';
+  const widthPx = isSquare ? 600 : 680;
+  const minHeightCss = isSquare ? 'min-height:600px;' : '';
   const metrics = Array.isArray(spec.metrics) ? spec.metrics.slice(0, 4) : [];
   const headers = Array.isArray(spec.headers) ? spec.headers : [];
   const rows = Array.isArray(spec.rows) ? spec.rows.slice(0, 14) : [];
 
   const metricCells = metrics.map(m => `
-    <div style="background:#FFF8F1; border:1px solid #EFE2D2; border-radius:10px; padding:10px 12px;">
-      <div style="font-size:11px; font-weight:700; color:#5B6270;">${esc(m.label || '')}</div>
-      <div style="font-size:16px; font-weight:800; color:#881337; margin-top:2px;">${esc(m.value || '')}</div>
+    <div style="background:#FFF8F1; border:1px solid #EBD9C5; border-radius:10px; padding:10px 12px; min-width:0;">
+      <div style="font-size:12px; font-weight:700; color:#5B6270;">${esc(m.label || '')}</div>
+      <div style="font-size:17px; font-weight:800; color:#881337; margin-top:3px; word-break:break-word;">${esc(m.value || '')}</div>
     </div>
   `).join('');
 
   const thHtml = headers.map((h, i) => `
-    <th style="padding:8px 10px; text-align:${i === headers.length - 1 ? 'right' : 'left'}; font-size:11px; font-weight:800; color:#5B6270; border-bottom:1.5px solid #E4DFD7; background:#FAF8F5;">${esc(h)}</th>
+    <th style="padding:9px 11px; text-align:${i === headers.length - 1 ? 'right' : 'left'}; font-size:12px; font-weight:800; color:#5B6270; border-bottom:1.5px solid #E4DFD7; background:#FAF8F5;">${esc(h)}</th>
   `).join('');
 
   const trHtml = rows.map(r => {
@@ -307,23 +303,23 @@ function buildAiReportHtml(spec) {
     return `
       <tr>
         ${cells.map((c, i) => `
-          <td style="padding:8px 10px; text-align:${i === cells.length - 1 ? 'right' : 'left'}; font-size:12px; font-weight:${i === cells.length - 1 ? '800' : '600'}; color:#18181B; border-bottom:1px solid #EFECE6;">${esc(c)}</td>
+          <td style="padding:9px 11px; text-align:${i === cells.length - 1 ? 'right' : 'left'}; font-size:13px; font-weight:${i === cells.length - 1 ? '800' : '600'}; color:#18181B; border-bottom:1px solid #EFECE6;">${esc(c)}</td>
         `).join('')}
       </tr>
     `;
   }).join('');
 
   return `
-    <div id="aiRepRenderRoot" style="width:${widthPx}px; ${minHeightCss} background:#FFFFFF; color:#18181B; font-family:'Plus Jakarta Sans',sans-serif; padding:24px; box-sizing:border-box; display:flex; flex-direction:column; justify-content:space-between; border:2px solid #881337;">
+    <div id="aiRepRenderRoot" style="width:${widthPx}px; ${minHeightCss} margin:0; background:#FFFFFF; color:#18181B; font-family:'Plus Jakarta Sans',system-ui,sans-serif; padding:22px; box-sizing:border-box; display:flex; flex-direction:column; justify-content:space-between; border:2px solid #881337;">
       <div>
-        <div style="background:linear-gradient(135deg,#680D28 0%,#9E1F3B 60%,#C97A16 100%); color:#FFF; border-radius:14px; padding:16px 18px; margin-bottom:14px;">
-          <div style="font-size:11px; font-weight:700; opacity:0.88; letter-spacing:0.04em;">${esc(APP.appName || 'VIVAH 2027')} · AI SAATHI REPORT</div>
-          <div style="font-size:20px; font-weight:800; margin-top:4px; line-height:1.25;">${esc(spec.title || 'Summary Report')}</div>
-          ${spec.subtitle ? `<div style="font-size:12px; opacity:0.9; margin-top:4px;">${esc(spec.subtitle)}</div>` : ''}
+        <div style="background:linear-gradient(135deg,#680D28 0%,#9E1F3B 60%,#C97A16 100%); color:#FFFFFF; border-radius:14px; padding:16px 18px; margin-bottom:14px;">
+          <div style="font-size:11px; font-weight:700; opacity:0.9; letter-spacing:0.04em;">${esc(APP.appName || 'VIVAH 2027')} · AI SAATHI</div>
+          <div style="font-size:21px; font-weight:800; margin-top:4px; line-height:1.25;">${esc(spec.title || 'Summary Report')}</div>
+          ${spec.subtitle ? `<div style="font-size:13px; opacity:0.92; margin-top:4px;">${esc(spec.subtitle)}</div>` : ''}
         </div>
 
         ${metrics.length ? `
-          <div style="display:grid; grid-template-columns:repeat(${Math.min(4, metrics.length)}, 1fr); gap:8px; margin-bottom:14px;">
+          <div style="display:grid; grid-template-columns:repeat(${Math.min(3, metrics.length)}, 1fr); gap:8px; margin-bottom:14px;">
             ${metricCells}
           </div>
         ` : ''}
@@ -336,7 +332,7 @@ function buildAiReportHtml(spec) {
         ` : ''}
       </div>
 
-      <div style="margin-top:16px; padding-top:10px; border-top:1px dashed #E4DFD7; display:flex; justify-content:space-between; font-size:11px; color:#5B6270; font-weight:700;">
+      <div style="margin-top:16px; padding-top:10px; border-top:1px dashed #E4DFD7; display:flex; justify-content:space-between; font-size:12px; color:#5B6270; font-weight:700;">
         <span>${esc(spec.footer || 'Vivah 2027 · Family Planner')}</span>
         <span>${esc(formatDateIN(todayIstKey()))}</span>
       </div>
@@ -356,22 +352,27 @@ async function generateAiReportAsset(msgIdx, spec) {
   let host = null;
   try {
     const html2pdf = await loadHtml2PdfLib();
+    const isPdf = String(spec.format || '').toLowerCase() === 'pdf';
+    const isSquare = String(spec.shape || '').toLowerCase() === 'square';
+    const widthPx = isSquare ? 600 : 680;
+
+    // Place at (0,0) behind app UI so html2canvas captures exact full width with zero left-offset clipping
     host = document.createElement('div');
-    host.style.cssText = 'position:fixed; left:-9999px; top:0; z-index:-1;';
+    host.style.cssText = `position:fixed; left:0; top:0; width:${widthPx}px; margin:0; padding:0; z-index:-1; pointer-events:none; background:#FFFFFF;`;
     host.innerHTML = buildAiReportHtml(spec);
     document.body.appendChild(host);
 
     const rootEl = host.querySelector('#aiRepRenderRoot');
-    const isPdf = String(spec.format || '').toLowerCase() === 'pdf';
-    const isSquare = String(spec.shape || '').toLowerCase() === 'square';
-    const widthPx = isSquare ? 640 : 680;
 
     if (isPdf) {
       const pdfBlob = await html2pdf().set({
         margin: [8, 8, 8, 8],
         filename: 'report.pdf',
-        image: { type: 'jpeg', quality: 0.95 },
-        html2canvas: { scale: 2, width: widthPx, windowWidth: widthPx, useCORS: true, logging: false },
+        image: { type: 'jpeg', quality: 0.96 },
+        html2canvas: {
+          scale: 2, x: 0, y: 0, scrollX: 0, scrollY: 0,
+          width: widthPx, windowWidth: widthPx, useCORS: true, logging: false, backgroundColor: '#FFFFFF'
+        },
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
       }).from(rootEl).outputPdf('blob');
 
@@ -386,7 +387,10 @@ async function generateAiReportAsset(msgIdx, spec) {
       };
     } else {
       const canvas = await html2pdf().set({
-        html2canvas: { scale: 2, width: widthPx, windowWidth: widthPx, useCORS: true, logging: false, backgroundColor: '#FFFFFF' }
+        html2canvas: {
+          scale: 2, x: 0, y: 0, scrollX: 0, scrollY: 0,
+          width: widthPx, windowWidth: widthPx, useCORS: true, logging: false, backgroundColor: '#FFFFFF'
+        }
       }).from(rootEl).toCanvas().get('canvas');
 
       const pngBlob = await new Promise(res => canvas.toBlob(b => res(b), 'image/png'));
@@ -401,7 +405,17 @@ async function generateAiReportAsset(msgIdx, spec) {
       };
     }
 
-    if (AI_STATE.open) renderAll();
+    if (AI_STATE.open) {
+      const aiBox = document.getElementById('aiScroll');
+      const prevTop = aiBox ? aiBox.scrollTop : 0;
+      renderAll();
+      // Preserve exact scroll position on the newly generated card without jumping back up
+      const nextBox = document.getElementById('aiScroll');
+      if (nextBox) {
+        if (msgIdx === AI_STATE.messages.length - 1) scrollAiToLatestAnswerTop();
+        else nextBox.scrollTop = prevTop;
+      }
+    }
   } catch (e) {
     if (host) host.remove();
     AI_STATE.reportCache[msgIdx] = { error: true };
@@ -435,7 +449,7 @@ async function downloadOrShareAiReport(msgIdx, shareMode) {
 }
 
 // ==========================================
-// 4. SAVE AI CONCLUSION AS PROJECT NOTE
+// 4. SAVE AI CONCLUSION AS PROJECT NOTE (WITHOUT JUMPING SCROLL)
 // ==========================================
 async function saveAiSuggestedNote(msgIdx) {
   const m = AI_STATE.messages[msgIdx];
@@ -474,7 +488,14 @@ async function saveAiSuggestedNote(msgIdx) {
   m.noteSavedPrj = prj ? prj.naam : pid;
   saveAiMessages();
   saveCache();
+
+  // Preserve current scroll position so chat does not jump to earlier messages
+  const box = document.getElementById('aiScroll');
+  const savedScroll = box ? box.scrollTop : 0;
   renderAll();
+  const nextBox = document.getElementById('aiScroll');
+  if (nextBox) nextBox.scrollTop = savedScroll;
+
   showToast(`"${prj ? prj.naam : pid}" ke Notes mein save ho gaya`);
 }
 
@@ -635,6 +656,14 @@ function sendIconSvg() {
   </svg>`;
 }
 
+function downloadIconSvg() {
+  return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+    <polyline points="7 10 12 15 17 10"></polyline>
+    <line x1="12" y1="15" x2="12" y2="3"></line>
+  </svg>`;
+}
+
 function renderAiReportCardHtml(idx, spec) {
   if (!spec) return '';
   const cached = AI_STATE.reportCache[idx];
@@ -649,14 +678,15 @@ function renderAiReportCardHtml(idx, spec) {
     return `<div class="ai-rep-box" style="color:var(--no);">Report generate nahi ho payi.</div>`;
   }
 
+  const shareSvg = typeof shareIconSvg === 'function' ? shareIconSvg() : '↗';
   return `
     <div class="ai-rep-card">
       ${cached.isPdf
         ? `<div class="ai-rep-pdf-badge">📄 ${esc(spec.title || 'Report.pdf')} (A4 PDF)</div>`
         : `<img src="${esc(cached.url)}" alt="${esc(spec.title || 'Report')}" class="ai-rep-img" onclick="window.open('${esc(cached.url)}','_blank')" />`}
       <div class="ai-rep-actions">
-        <button type="button" class="ai-act-chip" onclick="downloadOrShareAiReport(${idx}, false)">⬇ Download</button>
-        <button type="button" class="ai-act-chip" onclick="downloadOrShareAiReport(${idx}, true)">📤 Share</button>
+        <button type="button" class="ai-rep-ic-btn" onclick="downloadOrShareAiReport(${idx}, false)" title="Download" aria-label="Download">${downloadIconSvg()}</button>
+        <button type="button" class="ai-rep-ic-btn" onclick="downloadOrShareAiReport(${idx}, true)" title="Share" aria-label="Share">${shareSvg}</button>
       </div>
     </div>
   `;
@@ -784,6 +814,23 @@ function handleAiKey(ev) {
   }
 }
 
+async function getFreshAccessToken() {
+  if (!sb) return (APP.session && APP.session.access_token) || '';
+  try {
+    const { data } = await sb.auth.getSession();
+    if (data && data.session && data.session.access_token) {
+      APP.session = data.session;
+      return data.session.access_token;
+    }
+    const { data: ref } = await sb.auth.refreshSession();
+    if (ref && ref.session && ref.session.access_token) {
+      APP.session = ref.session;
+      return ref.session.access_token;
+    }
+  } catch (e) {}
+  return (APP.session && APP.session.access_token) || '';
+}
+
 async function sendAiMessage() {
   ensureAiMessagesLoaded();
   if (AI_STATE.busy) return;
@@ -804,19 +851,39 @@ async function sendAiMessage() {
 
   let gotReply = false;
   try {
-    const token = APP.session && APP.session.access_token;
-    const res = await fetch('/api/ai', {
+    let token = await getFreshAccessToken();
+    const payloadStr = JSON.stringify({
+      history: AI_STATE.messages.slice(-6),
+      summary: buildEarlierChatSummary(),
+      context: buildAiContextText(text)
+    });
+
+    let res = await fetch('/api/ai', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${token || ''}`
+        Authorization: `Bearer ${token}`
       },
-      body: JSON.stringify({
-        history: AI_STATE.messages.slice(-6),
-        summary: buildEarlierChatSummary(),
-        context: buildAiContextText(text)
-      })
+      body: payloadStr
     });
+
+    // Auto-refresh token once on 401 so user never sees "Session expire ho gaya" unexpectedly
+    if (res.status === 401 && sb) {
+      const { data: ref } = await sb.auth.refreshSession();
+      if (ref && ref.session && ref.session.access_token) {
+        APP.session = ref.session;
+        token = ref.session.access_token;
+        res = await fetch('/api/ai', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: payloadStr
+        });
+      }
+    }
+
     const data = await res.json().catch(() => ({}));
     if (typeof data.credits === 'number') AI_STATE.credits = Math.max(0, data.credits);
 
