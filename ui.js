@@ -6,6 +6,11 @@ if (INITIAL_CLEAN_PATH === 'activity' && typeof ACTIVITY_STATE !== 'undefined') 
   ACTIVITY_STATE.open = true;
 }
 
+function canEditInviteStudio() {
+  if (typeof isAdminUser === 'function' && isAdminUser()) return true;
+  return Boolean(APP.profile && APP.profile.can_edit_invite);
+}
+
 function applyFontSize(px) {
   APP.fontPx = Math.min(18, Math.max(14, px));
   document.documentElement.style.setProperty('--fs', APP.fontPx + 'px');
@@ -19,7 +24,27 @@ function toggleProfileMenu() { document.getElementById('profileMenu').classList.
 function closeProfileMenu() { document.getElementById('profileMenu').classList.add('hidden'); }
 
 function editBtnHtml(label) {
-  return `${editIconSvg()}<span>${esc(label || 'लिखें')}</span>`;
+  return `${editIconSvg()}<span>${esc(label || 'Likhein')}</span>`;
+}
+
+function ensureInviteStudioMenuItem() {
+  const syncBtn = document.getElementById('pmSyncBtn');
+  if (!syncBtn) return null;
+  let btn = document.getElementById('pmInviteStudioBtn');
+  if (!btn) {
+    btn = document.createElement('button');
+    btn.id = 'pmInviteStudioBtn';
+    btn.className = 'pm-item hidden';
+    btn.innerText = 'Invite Studio';
+    btn.onclick = ev => {
+      ev.stopPropagation();
+      closeProfileMenu();
+      if (typeof openInviteStudio === 'function') openInviteStudio();
+      else showToast('Invite Studio jald hi khulega');
+    };
+    syncBtn.insertAdjacentElement('beforebegin', btn);
+  }
+  return btn;
 }
 
 function ensureCsvMenuItem() {
@@ -30,7 +55,7 @@ function ensureCsvMenuItem() {
     btn = document.createElement('button');
     btn.id = 'pmCsvBtn';
     btn.className = 'pm-item hidden';
-    btn.innerText = 'रिपोर्ट एक्सपोर्ट';
+    btn.innerText = 'Report Export';
     btn.onclick = ev => {
       ev.stopPropagation();
       closeProfileMenu();
@@ -46,16 +71,23 @@ function updateProfileUi() {
   const img = document.getElementById('profileImg');
   const init = document.getElementById('profileInitial');
   const loggedIn = Boolean(APP.session && APP.profile);
+  const limited = typeof isLimitedUser === 'function' && isLimitedUser();
+
   document.getElementById('pmLogoutBtn').classList.toggle('hidden', !loggedIn);
   document.getElementById('pmSyncBtn').classList.toggle('hidden', !loggedIn);
 
   if (typeof ensureAiMenuItem === 'function') {
     const aiBtn = ensureAiMenuItem();
-    if (aiBtn) aiBtn.classList.toggle('hidden', APP.authState !== 'ready');
+    if (aiBtn) aiBtn.classList.toggle('hidden', APP.authState !== 'ready' || limited);
     const pill = document.getElementById('pmAiCredits');
     if (pill && typeof AI_STATE !== 'undefined') {
       pill.innerText = String(AI_STATE.credits);
     }
+  }
+
+  const invStudioBtn = ensureInviteStudioMenuItem();
+  if (invStudioBtn) {
+    invStudioBtn.classList.toggle('hidden', APP.authState !== 'ready' || !canEditInviteStudio());
   }
 
   if (typeof ensureAdminMenuItem === 'function') {
@@ -68,7 +100,7 @@ function updateProfileUi() {
 
   if (typeof ensureActivityMenuItem === 'function') {
     const actBtn = ensureActivityMenuItem();
-    if (actBtn) actBtn.classList.toggle('hidden', APP.authState !== 'ready');
+    if (actBtn) actBtn.classList.toggle('hidden', APP.authState !== 'ready' || limited);
   }
 
   if (loggedIn && APP.profile.dp) {
@@ -81,7 +113,7 @@ function updateProfileUi() {
     init.innerText = loggedIn ? (firstName(APP.profile.name)[0] || 'M').toUpperCase() : 'V';
   }
   document.getElementById('pmName').innerText = loggedIn ? APP.profile.name : 'Vivah 2027';
-  document.getElementById('pmEmail').innerText = loggedIn ? APP.profile.email : 'लॉगिन ज़रूरी है';
+  document.getElementById('pmEmail').innerText = loggedIn ? APP.profile.email : 'Login zaroori hai';
   updateOnlineUi();
 }
 
@@ -143,20 +175,23 @@ function setBtnBusy(btn, busy, busyLabel) {
 
 async function manualRefresh() {
   const btn = document.getElementById('pmSyncBtn');
-  if (btn) btn.innerHTML = '<span>रिफ्रेश हो रहा है...</span><span class="mini-spin"></span>';
+  if (btn) btn.innerHTML = '<span>Refresh ho raha hai...</span><span class="mini-spin"></span>';
   try {
     if (APP.session) await bootSession(APP.session, false);
     if (typeof refreshAiCredits === 'function') await refreshAiCredits();
     closeProfileMenu();
-    showToast('अपडेट हो गया');
+    showToast('Update ho gaya');
   } catch (e) {
-    showToast('सिंक नहीं हो पाया');
+    showToast('Sync nahi ho paya');
   } finally {
-    if (btn) btn.innerHTML = '<span>रिफ्रेश करें</span>';
+    if (btn) btn.innerHTML = '<span>Refresh karein</span>';
   }
 }
 
-function getActiveProject() { return APP.projects.find(p => p.project_id === APP.projectId) || null; }
+function getActiveProject() {
+  const list = typeof visibleProjectsList === 'function' ? visibleProjectsList() : APP.projects;
+  return list.find(p => p.project_id === APP.projectId) || null;
+}
 
 function goHome() {
   if (APP.authState !== 'ready') return;
@@ -188,6 +223,9 @@ function goHome() {
 }
 
 function openProject(pid, tab, taskId) {
+  if (typeof canViewProject === 'function' && !canViewProject(pid)) {
+    return showToast('Aapko is project ki anumati nahi hai');
+  }
   if (typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open) {
     if (typeof stopAdminPreviewAudio === 'function') stopAdminPreviewAudio();
     ADMIN_STATE.open = false;
@@ -205,15 +243,20 @@ function openProject(pid, tab, taskId) {
 }
 
 function openTaskPage(pid, taskId, openMoney, focusOwner) {
+  if (typeof canViewProject === 'function' && !canViewProject(pid)) {
+    return showToast('Aapko is project ki anumati nahi hai');
+  }
   if (typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open) {
     if (typeof stopAdminPreviewAudio === 'function') stopAdminPreviewAudio();
     ADMIN_STATE.open = false;
   }
   if (typeof ACTIVITY_STATE !== 'undefined') ACTIVITY_STATE.open = false;
   if (typeof AI_STATE !== 'undefined') AI_STATE.open = false;
+  const editable = typeof canEditProject === 'function' ? canEditProject(pid) : true;
   TASK_PAGE_MONEY_OPEN = Boolean(openMoney);
-  TASK_PAGE_FOCUS_OWNER = Boolean(focusOwner);
-  TASK_PAGE_EDIT_MODE = Boolean(focusOwner);
+  TASK_PAGE_FOCUS_OWNER = Boolean(focusOwner && editable);
+  TASK_PAGE_EDIT_MODE = Boolean(focusOwner && editable);
+  if (typeof TASK_NOTE_EXPANDED !== 'undefined') TASK_NOTE_EXPANDED = false;
   APP.projectId = pid;
   APP.subTab = 'task';
   APP.focusTaskId = taskId;
@@ -248,14 +291,18 @@ function switchHomeTab(tab) {
   }
   if (typeof ACTIVITY_STATE !== 'undefined') ACTIVITY_STATE.open = false;
   if (typeof AI_STATE !== 'undefined') AI_STATE.open = false;
-  APP.homeTab = ['home', 'projects', 'kaam', 'hisaab'].includes(tab) ? tab : 'home';
+  const limited = typeof isLimitedUser === 'function' && isLimitedUser();
+  let next = ['home', 'projects', 'kaam', 'hisaab'].includes(tab) ? tab : 'home';
+  if (limited && next === 'hisaab') next = 'projects';
+  APP.homeTab = next;
   syncUrl(false);
   syncHeaderMode(null);
   renderHomeView();
 }
 
 function switchKaamViewMode(mode) {
-  APP.kaamViewMode = mode === 'guests' ? 'guests' : 'tasks';
+  const limited = typeof isLimitedUser === 'function' && isLimitedUser();
+  APP.kaamViewMode = (!limited && mode === 'guests') ? 'guests' : 'tasks';
   syncHeaderMode(null);
   renderHomeView();
 }
@@ -314,7 +361,7 @@ function clipText(s, max) {
 
 function rootHeaderTitle() {
   if (APP.homeTab === 'projects') return 'Projects';
-  if (APP.homeTab === 'kaam') return APP.kaamViewMode === 'guests' ? 'निमंत्रण सूची' : 'Kaam';
+  if (APP.homeTab === 'kaam') return APP.kaamViewMode === 'guests' ? 'Nimantran List' : 'Kaam';
   if (APP.homeTab === 'hisaab') return 'Hisaab';
   return APP.appName;
 }
@@ -347,29 +394,33 @@ function syncHeaderAction(prj) {
     return;
   }
 
-  // Inside a project: show context '+ Add' button in top-right (replaces Share)
+  const limited = typeof isLimitedUser === 'function' && isLimitedUser();
+  const canEditAny = typeof canEditAnyProject === 'function' ? canEditAnyProject() : true;
+
+  // Inside a project: show '+ Add' only if user has edit rights on this project
   if (prj) {
+    const canEditPrj = typeof canEditProject === 'function' ? canEditProject(prj.project_id) : true;
     const focused = APP.subTab === 'task' && APP.focusTaskId;
-    if (focused || APP.subTab === 'chat') {
+    if (focused || APP.subTab === 'chat' || !canEditPrj) {
       btn.classList.add('hidden');
       return;
     }
     btn.classList.remove('hidden');
     if (APP.subTab === 'task') {
       btn.innerHTML = '<span>+ Kaam</span>';
-      btn.title = 'नया काम जोड़ें';
+      btn.title = 'Naya kaam jodein';
       btn.onclick = () => openAddTaskModal();
     } else if (APP.subTab === 'notes') {
       btn.innerHTML = '<span>+ Note</span>';
-      btn.title = 'नया नोट लिखें';
+      btn.title = 'Naya note likhein';
       btn.onclick = () => openNoteEditor();
     } else if (APP.subTab === 'hisaab') {
-      btn.innerHTML = '<span>+ खर्च</span>';
-      btn.title = 'नया खर्च जोड़ें';
+      btn.innerHTML = '<span>+ Kharch</span>';
+      btn.title = 'Naya kharch jodein';
       btn.onclick = () => openAddPaymentModal(prj.project_id, '');
     } else if (APP.subTab === 'files') {
       btn.innerHTML = '<span>+ File</span>';
-      btn.title = 'पर्ची / रसीद अपलोड करें';
+      btn.title = 'Parchi / receipt upload karein';
       btn.onclick = () => {
         if (typeof openFileUploadPicker === 'function') {
           openFileUploadPicker({ projectId: prj.project_id });
@@ -381,33 +432,37 @@ function syncHeaderAction(prj) {
     return;
   }
 
-  // Sub-pages (Admin / Activity): Back button is now uniform on top-left
+  // Sub-pages (Admin / Activity)
   if ((typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open) ||
       (typeof ACTIVITY_STATE !== 'undefined' && ACTIVITY_STATE.open)) {
     btn.classList.add('hidden');
     return;
   }
 
-  // AI Saathi page: Back button is on top-left; show credits pill on top-right
+  // AI Saathi page
   if (typeof AI_STATE !== 'undefined' && AI_STATE.open) {
     btn.classList.remove('hidden');
     btn.innerHTML = `<span>${AI_STATE.credits} credits</span>`;
-    btn.title = 'बचे क्रेडिट';
+    btn.title = 'Bache credits';
     btn.onclick = () => {
       if (AI_STATE.credits <= 0) {
-        showToast('आपका क्रेडिट ख़त्म हो चुका है, कृपया कल दुबारा ट्राई करें।');
+        showToast('Aapka credit khatam ho chuka hai, kripya kal dubara try karein.');
       } else {
-        showToast(`${AI_STATE.credits} credits बाकी हैं`);
+        showToast(`${AI_STATE.credits} credits baaki hain`);
       }
     };
     return;
   }
 
-  // Home Dashboard: show quick '✦ AI' launcher pill next to DP
+  // Home Dashboard: show '✦ AI' launcher pill for full-access users (hide for Limited)
   if (APP.homeTab === 'home') {
+    if (limited) {
+      btn.classList.add('hidden');
+      return;
+    }
     btn.classList.remove('hidden');
     btn.innerHTML = '<span>✦ AI</span>';
-    btn.title = 'AI Saathi खोलें';
+    btn.title = 'AI Saathi kholein';
     btn.onclick = () => {
       if (typeof openAiSaathi === 'function') openAiSaathi();
     };
@@ -415,32 +470,47 @@ function syncHeaderAction(prj) {
   }
 
   if (APP.homeTab === 'projects') {
+    if (!canEditAny || limited) {
+      btn.classList.add('hidden');
+      return;
+    }
     btn.classList.remove('hidden');
-    btn.innerHTML = '<span>+ प्रोजेक्ट जोड़ें</span>';
-    btn.title = 'नया प्रोजेक्ट';
+    btn.innerHTML = '<span>+ Project jodein</span>';
+    btn.title = 'Naya project';
     btn.onclick = () => openAddProjectModal();
     return;
   }
+
   if (APP.homeTab === 'kaam') {
-    btn.classList.remove('hidden');
-    if (APP.kaamViewMode === 'guests') {
-      btn.innerHTML = '<span>+ नाम जोड़ें</span>';
-      btn.title = 'नया अतिथि जोड़ें';
+    if (APP.kaamViewMode === 'guests' && !limited) {
+      if (!canEditAny) {
+        btn.classList.add('hidden');
+        return;
+      }
+      btn.classList.remove('hidden');
+      btn.innerHTML = '<span>+ Naam jodein</span>';
+      btn.title = 'Naya atithi jodein';
       btn.onclick = () => {
         if (typeof openGuestFormModal === 'function') openGuestFormModal('');
       };
       return;
     }
-    const lbl = KAAM_SORT === 'me_first' ? 'मेरा पहले' : 'तारीख़';
+    btn.classList.remove('hidden');
+    const lbl = KAAM_SORT === 'me_first' ? 'Mera pehle' : 'Tarikh';
     btn.innerHTML = `${filterIconSvg()}<span>${lbl}</span>`;
-    btn.title = 'क्रम बदलें';
+    btn.title = 'Kram badlein';
     btn.onclick = () => openKaamSortModal();
     return;
   }
+
   if (APP.homeTab === 'hisaab') {
+    if (!canEditAny || limited) {
+      btn.classList.add('hidden');
+      return;
+    }
     btn.classList.remove('hidden');
-    btn.innerHTML = '<span>+ खर्च जोड़ें</span>';
-    btn.title = 'नया खर्च';
+    btn.innerHTML = '<span>+ Kharch jodein</span>';
+    btn.title = 'Naya kharch';
     btn.onclick = () => openAddPaymentModal('', '');
     return;
   }
@@ -455,12 +525,11 @@ function syncHeaderMode(prj) {
 
   if (shareBtn) shareBtn.classList.add('hidden');
 
-  // Uniform circular '<' Back button for Admin Portal, Activity Log, and AI Saathi
   if (typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open && APP.authState === 'ready') {
     bar.classList.add('in-project');
     brand.classList.add('hidden');
     slot.classList.remove('hidden');
-    document.getElementById('hdrPrjTitle').innerText = 'एडमिन पोर्टल';
+    document.getElementById('hdrPrjTitle').innerText = 'Admin Portal';
     document.getElementById('hdrPrjSub').innerText = APP.appName;
     syncHeaderAction(null);
     return;
@@ -470,7 +539,7 @@ function syncHeaderMode(prj) {
     bar.classList.add('in-project');
     brand.classList.add('hidden');
     slot.classList.remove('hidden');
-    document.getElementById('hdrPrjTitle').innerText = 'एक्टिविटी लॉग';
+    document.getElementById('hdrPrjTitle').innerText = 'Activity Log';
     document.getElementById('hdrPrjSub').innerText = APP.appName;
     syncHeaderAction(null);
     return;
@@ -525,7 +594,7 @@ function weddingRingsHtml() {
 function renderGateView() {
   const gate = document.getElementById('gateView');
   if (APP.authState === 'checking') {
-    gate.innerHTML = `<div class="gate-card">${weddingRingsHtml()}<h2 class="gate-title">तैयारी हो रही है...</h2><p class="gate-sub">खाता जांचा जा रहा है</p></div>`;
+    gate.innerHTML = `<div class="gate-card">${weddingRingsHtml()}<h2 class="gate-title">Taiyari ho rahi hai...</h2><p class="gate-sub">Khata jancha ja raha hai</p></div>`;
     return;
   }
   if (APP.authState === 'pending') {
@@ -538,10 +607,10 @@ function renderGateView() {
             <line class="clock-hand-min" x1="12" y1="12" x2="16" y2="12"></line>
           </svg>
         </div>
-        <h2 class="gate-title">अप्रूवल पेंडिंग है</h2>
-        <p class="gate-sub">1–2 घंटे में पेज रिफ्रेश करें — मंजूरी मिलते ही खुल जाएगा।</p>
+        <h2 class="gate-title">Approval pending hai</h2>
+        <p class="gate-sub">1–2 ghante mein page refresh karein — manzoori milte hi khul jayega.</p>
         <div class="gate-actions">
-          <button class="btn-primary" onclick="bootSession(APP.session, true)">रिफ्रेश करें</button>
+          <button class="btn-primary" onclick="bootSession(APP.session, true)">Refresh karein</button>
           <button class="btn-ghost" onclick="logoutAccount()">Sign out</button>
         </div>
       </div>
@@ -552,8 +621,8 @@ function renderGateView() {
     <div class="gate-card">
       ${weddingRingsHtml()}
       <h2 class="gate-title">Vivah 2027</h2>
-      <p class="gate-sub">सिर्फ परिवार के लिए — आगे बढ़ने के लिए लॉगिन करें।</p>
-      <button class="btn-primary" onclick="loginWithGoogle()">Google से लॉगिन</button>
+      <p class="gate-sub">Sirf parivar ke liye — aage badhne ke liye login karein.</p>
+      <button class="btn-primary" onclick="loginWithGoogle()">Google se login</button>
     </div>
   `;
 }
@@ -568,7 +637,11 @@ function syncBottomNav(show) {
     document.body.appendChild(nav);
   }
   const due7 = next7DaysPakkaCount();
+  const limited = typeof isLimitedUser === 'function' && isLimitedUser();
+
   nav.classList.remove('hidden');
+  nav.style.gridTemplateColumns = limited ? 'repeat(3, 1fr)' : 'repeat(4, 1fr)';
+
   nav.innerHTML = `
     <button class="bnav-btn ${APP.homeTab === 'home' ? 'active' : ''}" onclick="switchHomeTab('home')">
       <span class="bnav-ic">
@@ -597,16 +670,18 @@ function syncBottomNav(show) {
       </span>
       <span>Kaam</span>
     </button>
-    <button class="bnav-btn ${APP.homeTab === 'hisaab' ? 'active' : ''}" onclick="switchHomeTab('hisaab')">
-      <span class="bnav-ic">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M6 4h12"></path>
-          <path d="M6 9h12"></path>
-          <path d="M9 4c3 0 5 2 5 5s-2 5-5 5H6l9 7"></path>
-        </svg>
-      </span>
-      <span>Hisaab</span>
-    </button>
+    ${!limited ? `
+      <button class="bnav-btn ${APP.homeTab === 'hisaab' ? 'active' : ''}" onclick="switchHomeTab('hisaab')">
+        <span class="bnav-ic">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 4h12"></path>
+            <path d="M6 9h12"></path>
+            <path d="M9 4c3 0 5 2 5 5s-2 5-5 5H6l9 7"></path>
+          </svg>
+        </span>
+        <span>Hisaab</span>
+      </button>
+    ` : ''}
   `;
 }
 
@@ -630,7 +705,7 @@ function renderAll() {
       openAdminPortal(true);
       return;
     }
-    if (typeof ACTIVITY_STATE !== 'undefined' && ACTIVITY_STATE.open) {
+    if (typeof ACTIVITY_STATE !== 'undefined' && ACTIVITY_STATE.open && !(typeof isLimitedUser === 'function' && isLimitedUser())) {
       openActivityLog(true);
       return;
     }
@@ -750,7 +825,7 @@ function renderInviteStripHtml() {
         ${externalLinkIconSvg()}
         <span>Invite Link</span>
       </a>
-      <button type="button" class="invite-strip-share" onclick="shareInviteLink()" title="लिंक शेयर करें">
+      <button type="button" class="invite-strip-share" onclick="shareInviteLink()" title="Link share karein">
         ${shareIconSvg()}
         <span>Share</span>
       </button>
@@ -763,13 +838,13 @@ function openInviteQrModal() {
   const svg = buildInviteQrSvg(url);
   openModal(`
     <div class="inv-modal-head">
-      <h3 class="modal-title" style="margin:0;">शादी निमंत्रण QR</h3>
-      <button type="button" class="inv-modal-close" onclick="closeModal()" aria-label="बंद करें">✕</button>
+      <h3 class="modal-title" style="margin:0;">Shaadi Nimantran QR</h3>
+      <button type="button" class="inv-modal-close" onclick="closeModal()" aria-label="Band karein">✕</button>
     </div>
-    <div class="invite-qr-box">${svg || '<div class="empty-state">QR लोड नहीं हुआ</div>'}</div>
+    <div class="invite-qr-box">${svg || '<div class="empty-state">QR load nahi hua</div>'}</div>
     <div class="inv-modal-foot">
       <a class="inv-url-pill" href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>
-      <button type="button" class="invite-strip-share" onclick="shareInviteLink()" title="लिंक शेयर करें">
+      <button type="button" class="invite-strip-share" onclick="shareInviteLink()" title="Link share karein">
         ${shareIconSvg()}
         <span>Share</span>
       </button>
@@ -779,14 +854,14 @@ function openInviteQrModal() {
 
 async function shareInviteLink() {
   const url = getPublicInviteUrl();
-  const title = 'विवाह निमंत्रण · 05 मई 2027';
+  const title = 'Vivah Nimantran · 05 May 2027';
   if (navigator.share) {
     try { await navigator.share({ title, url }); return; } catch (e) {}
   }
   if (navigator.clipboard && navigator.clipboard.writeText) {
     try {
       await navigator.clipboard.writeText(url);
-      showToast('लिंक कॉपी हो गया');
+      showToast('Link copy ho gaya');
       return;
     } catch (e) {}
   }
@@ -798,13 +873,42 @@ function openOverdueView() { KAAM_SORT = 'date'; APP.kaamViewMode = 'tasks'; swi
 function renderHomeDashboardHtml() {
   const p = getCountdownParts();
   const tot = overallMoneyTotals();
+  const visPrjs = typeof visibleProjectsList === 'function' ? visibleProjectsList() : APP.projects;
+  const visTsks = typeof visibleTasksList === 'function' ? visibleTasksList() : APP.tasks;
+  const limited = typeof isLimitedUser === 'function' && isLimitedUser();
+  const canEditAny = typeof canEditAnyProject === 'function' ? canEditAnyProject() : true;
+
   const pakkaPending = approvedPendingTasks().length;
-  const raayCount = APP.tasks.filter(t => taskStage(t) === 'Raay').length;
+  const undecidedCount = visTsks.filter(t => taskStage(t) === 'Raay').length;
   const due7 = next7DaysPakkaCount();
   const overdueN = overduePakkaTasks().length;
   const overdueHtml = overdueN > 0
-    ? `<button class="overdue-bar" onclick="openOverdueView()"><span>${overdueN} काम की तारीख़ निकल गई</span><span>देखें ›</span></button>`
+    ? `<button class="overdue-bar overdue-blink" onclick="openOverdueView()"><span>⚠ ${overdueN} kaam ki tarikh nikal gayi (Overdue)</span><span>Dekhein ›</span></button>`
     : '';
+
+  const moneyRowHtml = !limited ? `
+    <div class="home-stats" onclick="switchHomeTab('hisaab')" style="cursor:pointer;">
+      <div class="stat-card stat-bud">
+        <span class="stat-lbl">Tay</span>
+        <span class="stat-num">${formatINR(tot.budget)}</span>
+      </div>
+      <div class="stat-card stat-paid">
+        <span class="stat-lbl">Diya</span>
+        <span class="stat-num">${formatINR(tot.paid)}</span>
+      </div>
+      <div class="stat-card stat-due">
+        <span class="stat-lbl">Baaki</span>
+        <span class="stat-num">${formatINR(tot.baaki)}</span>
+      </div>
+    </div>
+  ` : '';
+
+  const quickRowHtml = canEditAny ? `
+    <div class="quick-row" style="${limited ? 'grid-template-columns:1fr;' : ''}">
+      <button type="button" class="quick-btn" onclick="openQuickTaskModal()">+ Kaam</button>
+      ${!limited ? `<button type="button" class="quick-btn" onclick="openAddPaymentModal('', '')">+ Kharch</button>` : ''}
+    </div>
+  ` : '';
 
   return `
     <div class="hero-cd">
@@ -814,20 +918,7 @@ function renderHomeDashboardHtml() {
     </div>
     ${renderInviteStripHtml()}
     ${overdueHtml}
-    <div class="home-stats" onclick="switchHomeTab('hisaab')" style="cursor:pointer;">
-      <div class="stat-card stat-bud">
-        <span class="stat-lbl">तय</span>
-        <span class="stat-num">${formatINR(tot.budget)}</span>
-      </div>
-      <div class="stat-card stat-paid">
-        <span class="stat-lbl">दिया</span>
-        <span class="stat-num">${formatINR(tot.paid)}</span>
-      </div>
-      <div class="stat-card stat-due">
-        <span class="stat-lbl">बाकी</span>
-        <span class="stat-num">${formatINR(tot.baaki)}</span>
-      </div>
-    </div>
+    ${moneyRowHtml}
     <div class="home-stats">
       <div class="stat-card" onclick="switchHomeTab('projects')" style="cursor:pointer;">
         <span class="stat-ic">
@@ -835,7 +926,7 @@ function renderHomeDashboardHtml() {
             <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
           </svg>
         </span>
-        <span class="stat-num">${APP.projects.length}</span>
+        <span class="stat-num">${visPrjs.length}</span>
         <span class="stat-lbl">Projects</span>
       </div>
       <div class="stat-card" onclick="APP.kaamViewMode='tasks'; switchHomeTab('kaam')" style="cursor:pointer;">
@@ -847,9 +938,9 @@ function renderHomeDashboardHtml() {
         </span>
         <span class="stat-inline">
           <span class="stat-num">${pakkaPending}</span>
-          ${raayCount > 0 ? `<span class="stat-sub-it">${raayCount} तय बाकी</span>` : ''}
+          ${undecidedCount > 0 ? `<span class="stat-sub-it">${undecidedCount} undecided</span>` : ''}
         </span>
-        <span class="stat-lbl">कुल काम</span>
+        <span class="stat-lbl">Kul Kaam</span>
       </div>
       <div class="stat-card" onclick="APP.kaamViewMode='tasks'; switchHomeTab('kaam')" style="cursor:pointer;">
         <span class="stat-ic">
@@ -859,13 +950,10 @@ function renderHomeDashboardHtml() {
           </svg>
         </span>
         <span class="stat-num">${due7}</span>
-        <span class="stat-lbl">इस हफ़्ते काम</span>
+        <span class="stat-lbl">Is hafte kaam</span>
       </div>
     </div>
-    <div class="quick-row">
-      <button type="button" class="quick-btn" onclick="openQuickTaskModal()">+ काम</button>
-      <button type="button" class="quick-btn" onclick="openAddPaymentModal('', '')">+ खर्च</button>
-    </div>
+    ${quickRowHtml}
   `;
 }
 
@@ -878,41 +966,49 @@ function renderHomeView() {
   syncBottomNav(true);
   syncHeaderMode(null);
 
+  const limited = typeof isLimitedUser === 'function' && isLimitedUser();
+  const visPrjs = typeof visibleProjectsList === 'function' ? visibleProjectsList() : APP.projects;
+  const visTsks = typeof visibleTasksList === 'function' ? visibleTasksList() : APP.tasks;
+
   let bodyHtml = '';
   if (APP.homeTab === 'home') {
     bodyHtml = renderHomeDashboardHtml();
   } else if (APP.homeTab === 'kaam') {
-    const isGuests = APP.kaamViewMode === 'guests';
-    const guestCnt = Array.isArray(APP.guests) ? APP.guests.length : 0;
-    const switchBar = `
-      <div class="an-filter-bar" style="margin-bottom:12px;">
-        <button type="button" class="tab-pill ${!isGuests ? 'active' : ''}" onclick="switchKaamViewMode('tasks')">सभी काम</button>
-        <button type="button" class="tab-pill ${isGuests ? 'active' : ''}" onclick="switchKaamViewMode('guests')">निमंत्रण सूची (${guestCnt})</button>
-      </div>
-    `;
-    const innerBody = isGuests
-      ? (typeof renderHomeGuestsHtml === 'function' ? renderHomeGuestsHtml() : '<div class="empty-state">लोड हो रहा है...</div>')
-      : renderHomeKaamHtml();
-    bodyHtml = switchBar + innerBody;
-  } else if (APP.homeTab === 'hisaab') {
+    if (limited) {
+      bodyHtml = renderHomeKaamHtml();
+    } else {
+      const isGuests = APP.kaamViewMode === 'guests';
+      const guestCnt = Array.isArray(APP.guests) ? APP.guests.length : 0;
+      const switchBar = `
+        <div class="an-filter-bar" style="margin-bottom:12px;">
+          <button type="button" class="tab-pill ${!isGuests ? 'active' : ''}" onclick="switchKaamViewMode('tasks')">Sabhi Kaam</button>
+          <button type="button" class="tab-pill ${isGuests ? 'active' : ''}" onclick="switchKaamViewMode('guests')">Nimantran List (${guestCnt})</button>
+        </div>
+      `;
+      const innerBody = isGuests
+        ? (typeof renderHomeGuestsHtml === 'function' ? renderHomeGuestsHtml() : '<div class="empty-state">Load ho raha hai...</div>')
+        : renderHomeKaamHtml();
+      bodyHtml = switchBar + innerBody;
+    }
+  } else if (APP.homeTab === 'hisaab' && !limited) {
     bodyHtml = renderHomeHisaabHtml();
   } else {
-    const rows = APP.projects.map((pr, idx) => {
+    const rows = visPrjs.map((pr, idx) => {
       const seq = projectSeqLabel(pr.project_id, idx);
       const dateShort = formatDayMon(pr.tarikh);
       const money = projectMoneyTotals(pr.project_id);
       const noteText = String(pr.note || '').trim();
-      const raayN = APP.tasks.filter(t => t.project_id === pr.project_id && taskStage(t) === 'Raay').length;
+      const undecidedN = visTsks.filter(t => t.project_id === pr.project_id && taskStage(t) === 'Raay').length;
 
       const sideMeta = money.hasMoney
         ? `<span class="prj-money-chip">${esc(shortRupee(money.paid))} / ${esc(shortRupee(money.budget))}</span>`
         : (noteText ? `<span class="task-meta-note-inline">${esc(noteText)}</span>` : '');
 
-      const raayChip = raayN > 0 ? `<span class="prj-raay-chip">${raayN} राय</span>` : '';
+      const pendingChip = undecidedN > 0 ? `<span class="prj-raay-chip">${undecidedN} pending</span>` : '';
       const ringClass = money.pct >= 100 ? 'prj-ring full' : 'prj-ring';
       const rightHtml = money.hasMoney
-        ? `${raayChip}<div class="${ringClass}" style="--pct:${money.pct}%"><span class="prj-ring-in">${money.pct}%</span></div>`
-        : `${raayChip}<span class="rec-chev">›</span>`;
+        ? `${pendingChip}<div class="${ringClass}" style="--pct:${money.pct}%"><span class="prj-ring-in">${money.pct}%</span></div>`
+        : `${pendingChip}<span class="rec-chev">›</span>`;
 
       return `
         <button class="rec-row" onclick="openProject('${pr.project_id}', 'task')">
@@ -974,7 +1070,7 @@ function renderProjectView() {
   else if (APP.subTab === 'files') {
     body = typeof renderProjectFilesHtml === 'function'
       ? renderProjectFilesHtml(prj.project_id)
-      : '<div class="empty-state">Files लोड हो रहा है...</div>';
+      : '<div class="empty-state">Files load ho raha hai...</div>';
   } else {
     body = renderChatHtml(prj.project_id);
   }
@@ -1004,25 +1100,33 @@ function renderProjectView() {
 }
 
 function openAddProjectModal() {
+  const limited = typeof isLimitedUser === 'function' && isLimitedUser();
+  const canEditAny = typeof canEditAnyProject === 'function' ? canEditAnyProject() : true;
+  if (limited || !canEditAny) {
+    return showToast('Aapko naya project banane ki anumati nahi hai');
+  }
   openModal(`
     <h3 class="modal-title">Naya Project</h3>
     <input id="mPrjName" class="modal-inp" placeholder="Naam (jaise Baarat, Card)" />
     <input id="mPrjDate" type="date" class="modal-inp" />
-    <textarea id="mPrjNote" class="modal-inp" rows="2" placeholder="नोट (ज़रूरी हो तो)"></textarea>
+    <textarea id="mPrjNote" class="modal-inp" rows="2" placeholder="Note (zaroori ho to)"></textarea>
     <div class="modal-actions">
-      <button class="btn-ghost" onclick="closeModal()">बंद करें</button>
+      <button class="btn-ghost" onclick="closeModal()">Band karein</button>
       <button id="saveNewPrjBtn" class="btn-primary" onclick="saveNewProject()">Save</button>
     </div>
   `);
 }
 
 async function saveNewProject() {
+  const limited = typeof isLimitedUser === 'function' && isLimitedUser();
+  const canEditAny = typeof canEditAnyProject === 'function' ? canEditAnyProject() : true;
+  if (limited || !canEditAny) return;
   const naam = document.getElementById('mPrjName').value.trim();
   const tarikh = document.getElementById('mPrjDate').value || null;
   const note = (document.getElementById('mPrjNote').value || '').trim();
   if (!naam) return;
   const btn = document.getElementById('saveNewPrjBtn');
-  setBtnBusy(btn, true, 'सेव...');
+  setBtnBusy(btn, true, 'Save...');
   const project_id = nextCode(APP.projects, 'project_id', 'PRJ-', 2);
   const row = { project_id, naam, tarikh, note, status: 'Active' };
   const { error } = await sb.from('projects').insert(row);
@@ -1030,7 +1134,7 @@ async function saveNewProject() {
   if (error) return showToast('Project save nahi hua');
   APP.projects.push(row);
   if (typeof logActivity === 'function') {
-    logActivity({ projectId: project_id, projectName: naam, actionType: 'project_add', summary: `नया प्रोजेक्ट जोड़ा: ${naam}` });
+    logActivity({ projectId: project_id, projectName: naam, actionType: 'project_add', summary: `Naya project joda: ${naam}` });
   }
   saveCache();
   closeModal();
@@ -1082,11 +1186,11 @@ function armHomeGuard() {
 }
 function openExitConfirm() {
   openModal(`
-    <h3 class="modal-title">ऐप बंद करें?</h3>
-    <div class="task-sub">क्या आप सच में बंद करना चाहते हैं?</div>
+    <h3 class="modal-title">App band karein?</h3>
+    <div class="task-sub">Kya aap sach mein band karna chahte hain?</div>
     <div class="modal-actions">
-      <button class="btn-ghost" onclick="closeModal()">नहीं</button>
-      <button class="btn-primary" onclick="confirmExitApp()">हाँ</button>
+      <button class="btn-ghost" onclick="closeModal()">Nahi</button>
+      <button class="btn-primary" onclick="confirmExitApp()">Haan</button>
     </div>
   `);
 }
@@ -1110,7 +1214,7 @@ window.addEventListener('popstate', () => {
     closeAdminPortal(false);
     return;
   }
-  if (clean === 'activity' && typeof ACTIVITY_STATE !== 'undefined') {
+  if (clean === 'activity' && typeof ACTIVITY_STATE !== 'undefined' && !(typeof isLimitedUser === 'function' && isLimitedUser())) {
     openActivityLog(false);
     return;
   }
