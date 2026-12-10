@@ -77,7 +77,7 @@ function renderExportModal() {
 
     <div class="modal-actions" style="justify-content:space-between; margin-top:14px;">
       <button type="button" class="btn-ghost" onclick="closeModal(); exportTasksCsv();">CSV डाउनलोड</button>
-      <button id="runPdfExportBtn" type="button" class="btn-primary" onclick="generatePdfReport()">PDF डाउनलोड / प्रिंट</button>
+      <button id="runPdfExportBtn" type="button" class="btn-primary" onclick="generatePdfReport()">PDF डाउनलोड करें</button>
     </div>
   `);
 }
@@ -86,6 +86,24 @@ function expShortText(str, max) {
   const clean = String(str || '').replace(/\s+/g, ' ').trim();
   if (!clean) return '';
   return clean.length > max ? clean.slice(0, max - 1) + '…' : clean;
+}
+
+function loadHtml2PdfLib() {
+  if (window.html2pdf) return Promise.resolve(window.html2pdf);
+  return new Promise((resolve, reject) => {
+    const existing = document.getElementById('html2pdfCdnScript');
+    if (existing) {
+      existing.addEventListener('load', () => resolve(window.html2pdf));
+      existing.addEventListener('error', reject);
+      return;
+    }
+    const s = document.createElement('script');
+    s.id = 'html2pdfCdnScript';
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
+    s.onload = () => resolve(window.html2pdf);
+    s.onerror = () => reject(new Error('PDF इंजन लोड नहीं हो पाया'));
+    document.head.appendChild(s);
+  });
 }
 
 function buildProjectSectionHtml(prj) {
@@ -124,7 +142,7 @@ function buildProjectSectionHtml(prj) {
     const moneyTxt = hasB
       ? `${formatINR(paidT)} / ${formatINR(t.budget)}`
       : (paidT > 0 ? formatINR(paidT) : '—');
-    const noteClip = expShortText(t.note, 42);
+    const noteClip = expShortText(t.note, 44);
     const fCount = typeof projectFilesFor === 'function' ? projectFilesFor(pid, t.task_id).length : 0;
 
     return `
@@ -163,15 +181,18 @@ function buildProjectSectionHtml(prj) {
     <div class="thumb-grid">
       ${files.map(f => `
         <div class="thumb-item">
-          <img src="${esc(f.file_url)}" alt="" />
+          <img src="${esc(f.file_url)}" crossorigin="anonymous" alt="" />
           <div class="thumb-cap">${esc(expShortText(f.title || 'फ़ाइल', 22))}</div>
         </div>
       `).join('')}
     </div>
   ` : '';
 
+  // Keep a project block together on one page unless it is very long (>14 combined rows)
+  const isCompactProject = (tasks.length + payments.length) <= 14;
+
   return `
-    <section class="prj-sec">
+    <section class="prj-sec ${isCompactProject ? 'keep-one-page' : ''}">
       <div class="prj-head">
         <div>
           <h2>${esc(prj.naam)}</h2>
@@ -194,12 +215,12 @@ function buildProjectSectionHtml(prj) {
         <table>
           <thead>
             <tr>
-              <th style="width:26px;">#</th>
+              <th style="width:28px;">#</th>
               <th>काम</th>
-              <th style="width:68px;">स्थिति</th>
-              <th style="width:64px;">तारीख़</th>
-              <th style="width:86px;">ज़िम्मेदार</th>
-              <th class="num" style="width:105px;">राशि</th>
+              <th style="width:74px;">स्थिति</th>
+              <th style="width:68px;">तारीख़</th>
+              <th style="width:92px;">ज़िम्मेदार</th>
+              <th class="num" style="width:118px;">राशि</th>
             </tr>
           </thead>
           <tbody>${taskRows}</tbody>
@@ -210,11 +231,11 @@ function buildProjectSectionHtml(prj) {
         <table>
           <thead>
             <tr>
-              <th style="width:26px;">#</th>
-              <th style="width:64px;">तारीख़</th>
+              <th style="width:28px;">#</th>
+              <th style="width:68px;">तारीख़</th>
               <th>विवरण</th>
-              <th style="width:86px;">किसने</th>
-              <th class="num" style="width:88px;">रकम</th>
+              <th style="width:92px;">किसने</th>
+              <th class="num" style="width:96px;">रकम</th>
             </tr>
           </thead>
           <tbody>${payRows}</tbody>
@@ -279,12 +300,12 @@ function buildKaamOnlyHtml() {
         <table>
           <thead>
             <tr>
-              <th style="width:26px;">#</th>
-              <th style="width:64px;">तारीख़</th>
+              <th style="width:28px;">#</th>
+              <th style="width:68px;">तारीख़</th>
               <th>काम व प्रोजेक्ट</th>
-              <th style="width:68px;">स्थिति</th>
-              <th style="width:86px;">ज़िम्मेदार</th>
-              <th class="num" style="width:105px;">राशि</th>
+              <th style="width:74px;">स्थिति</th>
+              <th style="width:92px;">ज़िम्मेदार</th>
+              <th class="num" style="width:118px;">राशि</th>
             </tr>
           </thead>
           <tbody>${rows}</tbody>
@@ -337,11 +358,11 @@ function buildHisaabOnlyHtml() {
         <table>
           <thead>
             <tr>
-              <th style="width:26px;">#</th>
-              <th style="width:64px;">तारीख़</th>
+              <th style="width:28px;">#</th>
+              <th style="width:68px;">तारीख़</th>
               <th>विवरण</th>
-              <th style="width:90px;">किसने</th>
-              <th class="num" style="width:92px;">रकम</th>
+              <th style="width:96px;">किसने</th>
+              <th class="num" style="width:100px;">रकम</th>
             </tr>
           </thead>
           <tbody>${rows}</tbody>
@@ -350,29 +371,34 @@ function buildHisaabOnlyHtml() {
   `;
 }
 
-function generatePdfReport() {
+async function generatePdfReport() {
   const sc = EXPORT_STATE.scope;
   let reportTitle = 'संपूर्ण विवाह योजना रिपोर्ट';
+  let fileSlug = 'Vivah-2027-Sampoorna-Report';
   let bodyHtml = '';
 
   if (sc === 'all_projects') {
     reportTitle = `${APP.appName} — संपूर्ण रिपोर्ट`;
+    fileSlug = 'Vivah-2027-Sampoorna-Report';
     bodyHtml = (APP.projects || []).map(p => buildProjectSectionHtml(p)).join('') || '<div class="empty-line">कोई प्रोजेक्ट नहीं है।</div>';
   } else if (sc === 'single_project') {
     const pid = document.getElementById('expPrjSel')?.value || EXPORT_STATE.projectId;
     const prj = (APP.projects || []).find(p => p.project_id === pid);
     if (!prj) return showToast('प्रोजेक्ट चुनें');
     reportTitle = `${prj.naam} — प्रोजेक्ट रिपोर्ट`;
+    fileSlug = `${prj.naam.replace(/[^\w\u0900-\u097F-]+/g, '-')}-Report`;
     bodyHtml = buildProjectSectionHtml(prj);
   } else if (sc === 'kaam_only') {
     reportTitle = `${APP.appName} — काम रिपोर्ट`;
+    fileSlug = 'Vivah-2027-Kaam-Report';
     bodyHtml = buildKaamOnlyHtml();
   } else {
     reportTitle = `${APP.appName} — हिसाब रिपोर्ट`;
+    fileSlug = 'Vivah-2027-Hisaab-Report';
     bodyHtml = buildHisaabOnlyHtml();
   }
 
-  const genTime = new Intl.DateTimeFormat('en-IN', {
+  const downloadedAt = new Intl.DateTimeFormat('en-IN', {
     timeZone: IST,
     day: '2-digit',
     month: 'short',
@@ -382,190 +408,197 @@ function generatePdfReport() {
     hour12: true
   }).format(new Date());
 
-  const win = window.open('', '_blank');
-  if (!win) return showToast('पॉप-अप ब्लॉक है, कृपया अनुमति दें');
+  const downloadedBy = (APP.profile && APP.profile.name) ? APP.profile.name : 'Member';
 
-  const docHtml = `<!doctype html>
-<html lang="hi">
-<head>
-  <meta charset="utf-8" />
-  <title>${esc(reportTitle)}</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <style>
-    @page { size: A4 portrait; margin: 12mm; }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      padding: 16px;
-      color: #18181B;
-      background: #FFF;
-      font-family: 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
-      font-size: 11.5px;
-      line-height: 1.4;
-      -webkit-print-color-adjust: exact;
-      print-color-adjust: exact;
-    }
-    .doc-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-end;
-      border-bottom: 2px solid #881337;
-      padding-bottom: 8px;
-      margin-bottom: 14px;
-    }
-    .doc-top h1 { margin: 0; font-size: 17px; color: #881337; font-weight: 800; }
-    .doc-meta { font-size: 10px; color: #5B6270; text-align: right; }
-    .prj-sec {
-      border: 1px solid #E4DFD7;
-      border-radius: 10px;
-      padding: 12px;
-      margin-bottom: 16px;
-      page-break-inside: avoid;
-    }
-    .prj-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 8px;
-    }
-    .prj-head h2 { margin: 0; font-size: 14.5px; font-weight: 800; color: #18181B; }
-    .prj-dt { font-size: 10px; color: #5B6270; }
-    .prj-code {
-      font-size: 10px;
-      font-weight: 800;
-      color: #881337;
-      background: #FDF2F4;
-      border: 1px solid #FBCFE8;
-      padding: 2px 8px;
-      border-radius: 999px;
-    }
-    .sum-strip {
-      display: grid;
-      grid-template-columns: repeat(6, 1fr);
-      gap: 6px;
-      margin-bottom: 10px;
-    }
-    .sum-cell {
-      background: #FAF8F5;
-      border: 1px solid #E4DFD7;
-      border-radius: 7px;
-      padding: 6px 7px;
-    }
-    .sum-cell span { display: block; font-size: 9.5px; color: #5B6270; font-weight: 600; }
-    .sum-cell b { display: block; font-size: 11.5px; color: #18181B; margin-top: 1px; }
-    .sum-cell b.ok { color: #15803D; }
-    .sum-cell b.due { color: #DC2626; }
-    .sub-hd {
-      font-size: 11px;
-      font-weight: 800;
-      color: #881337;
-      margin: 10px 0 5px;
-    }
-    table { width: 100%; border-collapse: collapse; font-size: 10.8px; }
-    th {
-      background: #F6F4F0;
-      color: #5B6270;
-      font-weight: 800;
-      text-align: left;
-      padding: 5px 6px;
-      border-bottom: 1px solid #D6D1C9;
-    }
-    td {
-      padding: 5px 6px;
-      border-bottom: 1px solid #EFEAE2;
-      vertical-align: top;
-    }
-    tr:last-child td { border-bottom: none; }
-    .c-num { color: #71717A; text-align: center; }
-    .num { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
-    .nowrap { white-space: nowrap; }
-    .t-main { font-weight: 700; color: #18181B; }
-    .t-note { font-size: 9.5px; color: #71717A; font-style: italic; margin-top: 1px; }
-    .att-ic { font-size: 9.5px; color: #881337; font-weight: 700; }
-    .st-pill {
-      display: inline-block;
-      font-size: 9px;
-      font-weight: 800;
-      padding: 1px 6px;
-      border-radius: 999px;
-      background: #F4F4F5;
-      color: #3F3F46;
-    }
-    .st-pakka { background: #FDF2F4; color: #881337; }
-    .st-hogaya { background: #DCFCE7; color: #15803D; }
-    .st-raay { background: #FEF3C7; color: #92400E; }
-    .thumb-grid {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 8px;
-      margin-top: 4px;
-    }
-    .thumb-item {
-      border: 1px solid #E4DFD7;
-      border-radius: 8px;
-      padding: 4px;
-      background: #FAF8F5;
-      text-align: center;
-    }
-    .thumb-item img {
-      width: 100%;
-      height: 76px;
-      object-fit: cover;
-      border-radius: 6px;
-      display: block;
-    }
-    .thumb-cap {
-      font-size: 9px;
-      font-weight: 700;
-      color: #3F3F46;
-      margin-top: 3px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .empty-line { font-size: 10px; color: #71717A; padding: 4px 0; }
-    @media print {
-      body { padding: 0; }
-      .no-print { display: none !important; }
-    }
-  </style>
-</head>
-<body>
-  <div class="no-print" style="background:#FDF2F4; border:1px solid #FBCFE8; padding:8px 12px; border-radius:8px; margin-bottom:12px; display:flex; justify-content:space-between; align-items:center;">
-    <span style="font-size:12px; font-weight:700; color:#881337;">A4 PDF तैयार है — "Save as PDF" चुनें</span>
-    <button onclick="window.print()" style="background:#881337; color:#FFF; border:none; border-radius:999px; padding:6px 14px; font-weight:700; cursor:pointer;">PDF सेव / प्रिंट</button>
-  </div>
-  <div class="doc-top">
-    <div>
-      <h1>${esc(reportTitle)}</h1>
-      <div style="font-size:10.5px; color:#5B6270;">विवाह तिथि: ${esc(formatDateIN(APP.weddingDate) || '05-05-2027')}</div>
-    </div>
-    <div class="doc-meta">तैयार: ${esc(genTime)}</div>
-  </div>
-  ${bodyHtml}
-  <script>
-    window.addEventListener('load', function () {
-      var imgs = Array.prototype.slice.call(document.images || []);
-      if (!imgs.length) { setTimeout(function () { window.print(); }, 250); return; }
-      var done = 0;
-      function check() {
-        done++;
-        if (done >= imgs.length) setTimeout(function () { window.print(); }, 300);
-      }
-      imgs.forEach(function (im) {
-        if (im.complete) check();
-        else { im.onload = check; im.onerror = check; }
-      });
-      setTimeout(function () { window.print(); }, 2500);
-    });
-  </script>
-</body>
-</html>`;
+  const btn = document.getElementById('runPdfExportBtn');
+  setBtnBusy(btn, true, 'PDF बन रहा है...');
 
-  win.document.open();
-  win.document.write(docHtml);
-  win.document.close();
-  closeModal();
+  try {
+    const html2pdf = await loadHtml2PdfLib();
+
+    const host = document.createElement('div');
+    host.style.cssText = 'position:fixed; left:-9999px; top:0; width:794px; background:#FFF; z-index:-1;';
+    host.innerHTML = `
+      <div id="pdfRenderRoot" class="pdf-sheet">
+        <style>
+          .pdf-sheet {
+            width: 794px;
+            padding: 24px 28px;
+            color: #18181B;
+            background: #FFFFFF;
+            font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+            font-size: 13px;
+            line-height: 1.48;
+          }
+          .pdf-sheet * { box-sizing: border-box; }
+          .pdf-sheet .doc-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 12px;
+            border-bottom: 2.5px solid #881337;
+            padding-bottom: 10px;
+            margin-bottom: 16px;
+          }
+          .pdf-sheet .doc-top h1 { margin: 0; font-size: 19px; color: #881337; font-weight: 800; }
+          .pdf-sheet .doc-wed { font-size: 12px; color: #5B6270; margin-top: 2px; font-weight: 600; }
+          .pdf-sheet .doc-meta { font-size: 11px; color: #3F3F46; text-align: right; line-height: 1.45; }
+          .pdf-sheet .prj-sec {
+            border: 1px solid #E4DFD7;
+            border-radius: 12px;
+            padding: 14px;
+            margin-bottom: 18px;
+          }
+          .pdf-sheet .keep-one-page {
+            break-inside: avoid;
+            page-break-inside: avoid;
+          }
+          .pdf-sheet .prj-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+          }
+          .pdf-sheet .prj-head h2 { margin: 0; font-size: 16px; font-weight: 800; color: #18181B; }
+          .pdf-sheet .prj-dt { font-size: 11.5px; color: #5B6270; margin-top: 1px; }
+          .pdf-sheet .prj-code {
+            font-size: 11px;
+            font-weight: 800;
+            color: #881337;
+            background: #FDF2F4;
+            border: 1px solid #FBCFE8;
+            padding: 3px 10px;
+            border-radius: 999px;
+          }
+          .pdf-sheet .sum-strip {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 7px;
+            margin-bottom: 12px;
+          }
+          .pdf-sheet .sum-cell {
+            background: #FAF8F5;
+            border: 1px solid #E4DFD7;
+            border-radius: 8px;
+            padding: 7px 8px;
+          }
+          .pdf-sheet .sum-cell span { display: block; font-size: 10.5px; color: #5B6270; font-weight: 700; }
+          .pdf-sheet .sum-cell b { display: block; font-size: 13px; color: #18181B; margin-top: 2px; }
+          .pdf-sheet .sum-cell b.ok { color: #15803D; }
+          .pdf-sheet .sum-cell b.due { color: #DC2626; }
+          .pdf-sheet .sub-hd {
+            font-size: 12.5px;
+            font-weight: 800;
+            color: #881337;
+            margin: 12px 0 6px;
+          }
+          .pdf-sheet table { width: 100%; border-collapse: collapse; font-size: 12px; }
+          .pdf-sheet tr { break-inside: avoid; page-break-inside: avoid; }
+          .pdf-sheet th {
+            background: #F6F4F0;
+            color: #5B6270;
+            font-weight: 800;
+            text-align: left;
+            padding: 6px 7px;
+            border-bottom: 1.5px solid #D6D1C9;
+          }
+          .pdf-sheet td {
+            padding: 6px 7px;
+            border-bottom: 1px solid #EFEAE2;
+            vertical-align: top;
+          }
+          .pdf-sheet tr:last-child td { border-bottom: none; }
+          .pdf-sheet .c-num { color: #71717A; text-align: center; }
+          .pdf-sheet .num { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
+          .pdf-sheet .nowrap { white-space: nowrap; }
+          .pdf-sheet .t-main { font-weight: 700; color: #18181B; }
+          .pdf-sheet .t-note { font-size: 10.8px; color: #71717A; font-style: italic; margin-top: 2px; }
+          .pdf-sheet .att-ic { font-size: 10.5px; color: #881337; font-weight: 700; }
+          .pdf-sheet .st-pill {
+            display: inline-block;
+            font-size: 10px;
+            font-weight: 800;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: #F4F4F5;
+            color: #3F3F46;
+          }
+          .pdf-sheet .st-pakka { background: #FDF2F4; color: #881337; }
+          .pdf-sheet .st-hogaya { background: #DCFCE7; color: #15803D; }
+          .pdf-sheet .st-raay { background: #FEF3C7; color: #92400E; }
+          .pdf-sheet .thumb-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+            margin-top: 6px;
+            break-inside: avoid;
+          }
+          .pdf-sheet .thumb-item {
+            border: 1px solid #E4DFD7;
+            border-radius: 8px;
+            padding: 5px;
+            background: #FAF8F5;
+            text-align: center;
+          }
+          .pdf-sheet .thumb-item img {
+            width: 100%;
+            height: 82px;
+            object-fit: cover;
+            border-radius: 6px;
+            display: block;
+          }
+          .pdf-sheet .thumb-cap {
+            font-size: 10px;
+            font-weight: 700;
+            color: #3F3F46;
+            margin-top: 4px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          }
+          .pdf-sheet .empty-line { font-size: 11.5px; color: #71717A; padding: 4px 0; }
+        </style>
+
+        <div class="doc-top">
+          <div>
+            <h1>${esc(reportTitle)}</h1>
+            <div class="doc-wed">विवाह तिथि: ${esc(formatDateIN(APP.weddingDate) || '05-05-2027')}</div>
+          </div>
+          <div class="doc-meta">
+            <div><b>डाउनलोडेड बाय:</b> ${esc(downloadedBy)}</div>
+            <div><b>डाउनलोडेड ऐट:</b> ${esc(downloadedAt)}</div>
+          </div>
+        </div>
+        ${bodyHtml}
+      </div>
+    `;
+    document.body.appendChild(host);
+
+    const rootEl = host.querySelector('#pdfRenderRoot');
+    const imgs = Array.from(rootEl.querySelectorAll('img'));
+    await Promise.all(imgs.map(im => new Promise(res => {
+      if (im.complete) return res();
+      im.onload = res;
+      im.onerror = res;
+      setTimeout(res, 2000);
+    })));
+
+    const opt = {
+      margin: [8, 6, 8, 6],
+      filename: `${fileSlug}.pdf`,
+      image: { type: 'jpeg', quality: 0.94 },
+      html2canvas: { scale: 2, useCORS: true, logging: false, backgroundColor: '#FFFFFF' },
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+      pagebreak: { mode: ['css', 'legacy'], avoid: ['.keep-one-page', 'tr', '.thumb-item'] }
+    };
+
+    await html2pdf().set(opt).from(rootEl).save();
+    host.remove();
+    setBtnBusy(btn, false);
+    closeModal();
+    showToast('A4 PDF डाउनलोड हो गया');
+  } catch (e) {
+    setBtnBusy(btn, false);
+    showToast('PDF डाउनलोड नहीं हो पाया');
+  }
 }
