@@ -756,7 +756,7 @@ button, input, textarea, select { font-family: inherit; }
 .msg-sender { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
 .msg-who { font-size: 0.84rem; font-weight: 800; color: var(--accent); }
 .msg-text { font-size: 1rem; word-break: break-word; white-space: pre-wrap; }
-.msg-time { font-size: 0.84rem; color: #556068; text-align: right; margin-top: 3px; font-variant-numeric: tabular-nums; }
+.msg-time { font-size: 0.68rem; color: #556068; text-align: right; margin-top: 3px; font-variant-numeric: tabular-nums; }
 .msg-chev {
   position: absolute;
   top: 6px;
@@ -1207,18 +1207,23 @@ button, input, textarea, select { font-family: inherit; }
   line-height: 1.52;
   word-break: break-word;
 }
-.ai-row.user .ai-bubble {
-  background: var(--accent);
-  color: #FFF;
-  border-bottom-right-radius: 4px;
+.ai-row.user .ai-bubble,
+.ai-bubble.user-card {
+  background: #FEF6E7;
+  color: var(--ink);
+  border: 1px solid #F3E4C6;
+  border-radius: 16px 16px 4px 16px;
+  box-shadow: 0 2px 8px rgba(24, 24, 27, 0.04);
 }
-.ai-row.bot .ai-bubble {
-  background: var(--surface);
+.ai-row.bot .ai-bubble,
+.ai-bubble.bot-card {
+  background: #FFFFFF;
   color: var(--ink);
   border: 1px solid var(--line);
-  border-bottom-left-radius: 4px;
+  border-radius: 16px 16px 16px 4px;
+  box-shadow: 0 2px 10px rgba(24, 24, 27, 0.05);
 }
-.ai-typing { display: inline-flex; align-items: center; gap: 5px; padding: 14px 16px; }
+.ai-typing { display: inline-flex; align-items: center; gap: 5px; padding: 10px 12px; }
 .ai-typing span {
   width: 7px;
   height: 7px;
@@ -1732,13 +1737,15 @@ button, input, textarea, select { font-family: inherit; }
   45% { transform: scale(0.86); color: #DC2626; }
   100% { transform: scale(1); }
 }
+
 /* Project Files, Crop/Rotate Editor & Lightbox */
 .sub-bar .tab-pills {
+  gap: 5px;
   flex-wrap: nowrap;
 }
 .sub-bar .tab-pill {
-  padding: 6px 12px;
-  font-size: 0.84rem;
+  padding: 6px 10px;
+  font-size: 0.8rem;
   white-space: nowrap;
 }
 
@@ -1762,56 +1769,6 @@ button, input, textarea, select { font-family: inherit; }
   justify-content: center;
   gap: 8px;
   margin-top: 8px;
-}
-
-.file-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 10px;
-}
-@media (min-width: 640px) {
-  .file-grid { grid-template-columns: repeat(3, 1fr); }
-}
-.file-card {
-  border: 1px solid var(--line);
-  background: var(--surface);
-  border-radius: 14px;
-  overflow: hidden;
-  padding: 0;
-  text-align: left;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-}
-.file-card:hover { border-color: #FBCFE8; }
-.file-thumb-wrap {
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  background: #F4F1EA;
-  overflow: hidden;
-}
-.file-thumb {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-.file-meta { padding: 8px 10px; }
-.file-title {
-  font-size: 0.86rem;
-  font-weight: 800;
-  color: var(--ink);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.file-sub {
-  font-size: 0.72rem;
-  color: var(--muted);
-  margin-top: 2px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .flb-box {
@@ -1843,47 +1800,60 @@ button, input, textarea, select { font-family: inherit; }
   justify-content: space-between;
   gap: 8px;
 }
-.att-row {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
+
+/* Square Parchi Grid (3 per row + See more) */
+.att-sq-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
   margin-top: 8px;
 }
-.mini-file-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 9px 4px 4px;
+.att-sq-card {
   border: 1px solid var(--line);
-  background: #FFF;
-  border-radius: 999px;
-  font-size: 0.76rem;
+  background: #FFFFFF;
+  border-radius: 10px;
+  padding: 4px;
+  text-align: center;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+}
+.att-sq-card:hover {
+  border-color: var(--accent);
+}
+.att-sq-img-wrap {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 7px;
+  background: #F4F1EA;
+  overflow: hidden;
+}
+.att-sq-img-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.att-sq-cap {
+  font-size: 0.7rem;
   font-weight: 700;
   color: var(--ink);
-  max-width: 180px;
-  cursor: pointer;
-}
-.mini-file-chip img {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  object-fit: cover;
-  flex-shrink: 0;
-}
-.mini-file-chip span {
+  margin-top: 4px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Compact 5-tab bar so all tabs fit cleanly */
-.sub-bar .tab-pills {
-  gap: 5px;
-  flex-wrap: nowrap;
-}
-.sub-bar .tab-pill {
-  padding: 6px 10px;
-  font-size: 0.8rem;
-  white-space: nowrap;
+.att-more-btn {
+  width: 100%;
+  margin-top: 7px;
+  padding: 6px;
+  border: 1px dashed #FBCFE8;
+  border-radius: 9px;
+  background: #FFFFFF;
+  color: var(--accent);
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
 }
 
 /* Files List View Row (Title left + small square preview right) */
@@ -1973,6 +1943,7 @@ button, input, textarea, select { font-family: inherit; }
   color: var(--muted);
   margin-top: 3px;
 }
+
 /* Home Kaam tab: Owner chip top-right + clipped project name below */
 .kaam-home-right {
   display: flex;
@@ -1993,6 +1964,7 @@ button, input, textarea, select { font-family: inherit; }
   text-overflow: ellipsis;
   max-width: 100%;
 }
+
 /* Report Export Modal */
 .exp-opt-list {
   display: flex;
@@ -2025,6 +1997,7 @@ button, input, textarea, select { font-family: inherit; }
   color: var(--muted);
   margin-top: 2px;
 }
+
 /* Guest / Invitation Tracker Status Pills */
 .gst-right {
   display: flex;
@@ -2055,8 +2028,8 @@ button, input, textarea, select { font-family: inherit; }
   color: #15803D;
   border-color: #BBF7D0;
 }
+
 /* Enhanced Saarthi-style Chat & AI Saathi Bubbles */
-.ai-bubble.user-card,
 .msg-bubble.mine-card {
   background: #FEF6E7;
   color: var(--ink);
@@ -2064,7 +2037,6 @@ button, input, textarea, select { font-family: inherit; }
   border-radius: 16px 16px 4px 16px;
   box-shadow: 0 2px 8px rgba(24, 24, 27, 0.04);
 }
-.ai-bubble.bot-card,
 .msg-bubble.other-card {
   background: #FFFFFF;
   color: var(--ink);
@@ -2112,9 +2084,10 @@ button, input, textarea, select { font-family: inherit; }
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
-  font-size: 0.7rem;
-  color: var(--muted);
-  margin-top: 6px;
+  font-size: 0.68rem;
+  color: #6B7280;
+  margin-top: 5px;
+  line-height: 1.1;
 }
 .ai-b-foot.bot-foot {
   justify-content: space-between;
@@ -2137,8 +2110,12 @@ button, input, textarea, select { font-family: inherit; }
   align-items: center;
   justify-content: flex-end;
   gap: 4px;
+  font-size: 0.68rem;
+  color: #6B7280;
+  line-height: 1.1;
 }
-/* Batch 1: Send Icon Button + Member Chips + Single-line Chat Input */
+
+/* Send Icon Button + Member Chips + Single-line Chat Input + Magical AI Pill */
 .chat-inp {
   white-space: nowrap;
   overflow-x: hidden;
@@ -2157,6 +2134,17 @@ button, input, textarea, select { font-family: inherit; }
   flex-shrink: 0;
 }
 
+#hdrCtxBtn {
+  height: 31px;
+  padding: 0 11px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  border-color: #FBCFE8;
+  background: linear-gradient(135deg, #FDF2F4 0%, #FEF3C7 100%);
+  color: var(--accent);
+  box-shadow: 0 2px 8px rgba(136, 19, 55, 0.12);
+}
+
 .mem-name-chip {
   display: inline-flex;
   align-items: center;
@@ -2171,7 +2159,8 @@ button, input, textarea, select { font-family: inherit; }
 .mem-chip-c2 { background: #ECFDF5; color: #047857; }
 .mem-chip-c3 { background: #FEF3C7; color: #92400E; }
 .mem-chip-c4 { background: #F3E8FF; color: #6D28D9; }
-/* Batch 2: Task Read-Only Summary Card + Integrated Hisaab Section */
+
+/* Task Read-Only Summary Card + 1-line Money + Clamped Note + Hisaab Section */
 .tsk-sum-head {
   display: flex;
   justify-content: space-between;
@@ -2222,6 +2211,24 @@ button, input, textarea, select { font-family: inherit; }
   color: var(--ink);
   line-height: 1.48;
   white-space: pre-wrap;
+  cursor: pointer;
+}
+.tsk-note-box.clamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.money-ro-grid.three-cols {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.money-ro-grid.three-cols .money-ro {
+  padding: 7px 8px;
+}
+.money-ro-grid.three-cols .money-ro-val {
+  font-size: 0.88rem;
 }
 
 .tsk-hisaab-sec {
@@ -2239,4 +2246,3 @@ button, input, textarea, select { font-family: inherit; }
   font-size: 0.95rem;
   color: var(--ink);
 }
-
