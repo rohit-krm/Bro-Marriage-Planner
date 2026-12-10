@@ -2316,3 +2316,63 @@ button, input, textarea, select { font-family: inherit; }
   font-weight: 800;
   animation: overdueBadgeBlink 1.2s ease-in-out infinite;
 }
+
+/* In-Chat AI Report Card & Save-as-Note Chip */
+.ai-rep-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px dashed var(--line);
+  background: #FAF8F5;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.ai-rep-card {
+  margin-top: 10px;
+  padding: 8px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: #FAF8F5;
+}
+.ai-rep-img {
+  width: 100%;
+  max-width: 340px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  display: block;
+  cursor: zoom-in;
+}
+.ai-rep-pdf-badge {
+  padding: 12px;
+  border-radius: 10px;
+  background: #FFFFFF;
+  border: 1px solid var(--line);
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--accent);
+}
+.ai-rep-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.ai-note-save-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid #FDE68A;
+  background: #FFFBEB;
+  color: #92400E;
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.ai-note-save-chip:hover {
+  background: #FEF3C7;
+}
