@@ -1,3 +1,10 @@
+function canUseAiSaathi() {
+  if (typeof isAdminUser === 'function' && isAdminUser()) return true;
+  const role = String((APP.profile && (APP.profile.status || APP.profile.role)) || '').trim().toLowerCase();
+  if (role === 'member') return true;
+  return Boolean(APP.profile && APP.profile.can_use_ai);
+}
+
 const INITIAL_CLEAN_PATH = location.pathname.replace(/^\/+|\/+$/g, '');
 if (INITIAL_CLEAN_PATH === 'admin' && typeof ADMIN_STATE !== 'undefined') {
   ADMIN_STATE.open = true;
@@ -78,7 +85,7 @@ function updateProfileUi() {
 
   if (typeof ensureAiMenuItem === 'function') {
     const aiBtn = ensureAiMenuItem();
-    if (aiBtn) aiBtn.classList.toggle('hidden', APP.authState !== 'ready' || limited);
+    if (aiBtn) aiBtn.classList.toggle('hidden', APP.authState !== 'ready' || !canUseAiSaathi());
     const pill = document.getElementById('pmAiCredits');
     if (pill && typeof AI_STATE !== 'undefined') {
       pill.innerText = String(AI_STATE.credits);
@@ -454,9 +461,9 @@ function syncHeaderAction(prj) {
     return;
   }
 
-  // Home Dashboard: show '✦ AI' launcher pill for full-access users (hide for Limited)
+  // Home Dashboard: show '✦ AI' launcher pill only for users with AI access
   if (APP.homeTab === 'home') {
-    if (limited) {
+    if (!canUseAiSaathi()) {
       btn.classList.add('hidden');
       return;
     }
