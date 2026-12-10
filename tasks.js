@@ -2,6 +2,7 @@ const MON_TITLE = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep'
 
 let TASK_PAGE_MONEY_OPEN = false;
 let TASK_PAGE_FOCUS_OWNER = false;
+let TASK_PAGE_EDIT_MODE = false;
 let KAAM_SORT = 'date';
 let KAAM_LIMIT = 10;
 
@@ -204,7 +205,7 @@ function buildTaskRowHtml(t, prjName) {
   const fileCount = typeof projectFilesFor === 'function' ? projectFilesFor(t.project_id, t.task_id).length : 0;
   const isHomeKaamList = Boolean(prjName);
 
-  // Home Kaam tab: clean compact card (no ₹ / edit icon; owner top-right + clipped project name below)
+  // Home Kaam tab: clean compact card
   if (isHomeKaamList) {
     const leadHtml = `<button type="button" class="task-chk ${st === 'Ho gaya' ? 'checked' : ''}" style="margin-top:0;"
       onclick="toggleTaskDoneCheck('${t.task_id}')" title="हो गया">${st === 'Ho gaya' ? '✓' : ''}</button>`;
@@ -240,7 +241,7 @@ function buildTaskRowHtml(t, prjName) {
     `;
   }
 
-  // Inside Project -> Kaam tab (tap row to edit task; keep ₹ icon for quick money transactions)
+  // Inside Project -> Kaam tab
   const metaParts = [];
   if (dateShort) metaParts.push(`<span class="task-meta-date-short">${esc(dateShort)}</span>`);
   if (moneyShort) metaParts.push(`<span class="money-chip">${esc(moneyShort)}</span>`);
@@ -527,18 +528,25 @@ function updateTaskPageBaaki(paidSum) {
   if (el) el.innerText = formatINR(Math.max(0, bVal - paidSum));
 }
 
+function setTaskPageEditMode(editing) {
+  TASK_PAGE_EDIT_MODE = Boolean(editing);
+  renderProjectView();
+}
+
 function renderTaskDetailPageHtml(prj, t) {
   const st = taskStage(t);
   const paidSum = taskPaidSum(t.task_id);
-  const payList = (APP.payments || []).filter(p => p.task_id === t.task_id);
-  initPickers(t);
+  const payList = (APP.payments || [])
+    .filter(p => p.task_id === t.task_id)
+    .slice()
+    .sort((a, b) => {
+      const d = String(b.paid_on || '').localeCompare(String(a.paid_on || ''));
+      return d !== 0 ? d : String(b.created_at || '').localeCompare(String(a.created_at || ''));
+    });
 
-  const payRows = payList.map(p => `
-    <tr onclick="openPaymentDetailModal('${p.pay_id}')">
-      <td class="ht-date">${esc(formatDayMon(p.paid_on) || formatDateIN(p.paid_on))}</td>
-      <td>${esc(resolvePersonName(p.paid_by, p.paid_by_name) || '—')}${p.paid_to ? ' → ' + esc(p.paid_to) : ''}</td>
-      <td class="pay-tbl-amt">${formatINR(p.amount)}</td>
-    </tr>`).join('');
+  if (TASK_PAGE_FOCUS_OWNER) {
+    TASK_PAGE_EDIT_MODE = true;
+  }
 
   const filesStripHtml = typeof renderAttachedFilesStrip === 'function'
     ? renderAttachedFilesStrip({
@@ -549,11 +557,126 @@ function renderTaskDetailPageHtml(prj, t) {
       })
     : '';
 
+  // ==========================================
+  // VIEW 1: CLEAN READ-ONLY SUMMARY + HISAAB TABLE
+  // ==========================================
+  if (!TASK_PAGE_EDIT_MODE) {
+    const ownerNm = resolvePersonName(t.owner_id, t.owner_name) || '—';
+    const dateTxt = t.tarikh ? (formatDayMon(t.tarikh) || formatDateIN(t.tarikh)) : 'तारीख़ तय नहीं';
+    const budgetNum = t.budget != null && t.budget !== '' ? Number(t.budget) : 0;
+    const baakiNum = Math.max(0, budgetNum - paidSum);
+    const hasMoneyInfo = budgetNum > 0 || paidSum > 0 || payList.length > 0;
+
+    const stBadgeCls = st === 'Ho gaya'
+      ? 'tsk-st-done'
+      : (st === 'Pakka' ? 'tsk-st-pakka' : (st === 'Archive' ? 'tsk-st-arch' : 'tsk-st-raay'));
+
+    const payTableRows = payList.map(p => {
+      const dt = formatDayMon(p.paid_on) || formatDateIN(p.paid_on) || '—';
+      const by = resolvePersonName(p.paid_by, p.paid_by_name) || '—';
+      const hasRec = typeof projectFilesFor === 'function' && projectFilesFor(prj.project_id, null, p.pay_id).length > 0;
+      return `
+        <tr onclick="openPaymentDetailModal('${esc(p.pay_id)}')">
+          <td class="ht-date">${esc(dt)}</td>
+          <td class="ht-desc">${esc(by)}${p.paid_to ? ` → ${esc(p.paid_to)}` : ''}${hasRec ? ' 📎' : ''}</td>
+          <td class="ht-amt">${formatINR(p.amount)}</td>
+        </tr>
+      `;
+    }).join('');
+
+    return `
+      <div class="ws-body">
+        <div class="task-page">
+          <div class="task-page-card">
+            <div class="tsk-sum-head">
+              <div>
+                <div class="task-page-prj">Project: ${esc(prj.naam)}</div>
+                <h2 class="tsk-sum-title">${esc(t.kaam)}</h2>
+              </div>
+              <button type="button" class="btn-ghost btn-ic" style="padding:7px 12px; font-size:0.82rem; flex-shrink:0;"
+                onclick="setTaskPageEditMode(true)">${editBtnHtml('Edit')}</button>
+            </div>
+
+            <div class="tsk-meta-chips">
+              <span class="tsk-st-chip ${stBadgeCls}">${esc(st)}</span>
+              <span class="tsk-info-chip">📅 ${esc(dateTxt)}</span>
+              <span class="tsk-info-chip">👤 ${esc(ownerNm)}</span>
+            </div>
+
+            ${t.note ? `
+              <div class="tsk-note-box">${esc(t.note)}</div>
+            ` : ''}
+
+            ${hasMoneyInfo ? `
+              <div class="money-ro-grid" style="margin-top:12px;">
+                <div class="money-ro">
+                  <div class="money-ro-lbl">तय</div>
+                  <div class="money-ro-val">${formatINR(budgetNum)}</div>
+                </div>
+                <div class="money-ro">
+                  <div class="money-ro-lbl">दिया</div>
+                  <div class="money-ro-val" style="color:var(--ok);">${formatINR(paidSum)}</div>
+                </div>
+                <div class="money-ro">
+                  <div class="money-ro-lbl">बाकी</div>
+                  <div class="money-ro-val" style="color:${baakiNum > 0 ? 'var(--no)' : 'var(--ink)'};">${formatINR(baakiNum)}</div>
+                </div>
+              </div>
+            ` : ''}
+
+            ${filesStripHtml}
+          </div>
+
+          <!-- Integrated Hisaab / Transaction Section below Task Card -->
+          <div class="tsk-hisaab-sec">
+            <div class="tsk-hisaab-head">
+              <b>इस काम का हिसाब (${payList.length})</b>
+              <button type="button" class="hdr-act-btn" style="padding:6px 12px; font-size:0.8rem;"
+                onclick="openAddPaymentModal('${esc(t.project_id)}', '${esc(t.task_id)}')">+ भुगतान जोड़ें</button>
+            </div>
+
+            <div class="hisaab-tbl-wrap">
+              <div class="recycler">
+                ${payTableRows ? `
+                  <table class="hisaab-tbl">
+                    <thead>
+                      <tr>
+                        <th>तारीख़</th>
+                        <th>किसने / किसको</th>
+                        <th class="ht-amt">रकम</th>
+                      </tr>
+                    </thead>
+                    <tbody>${payTableRows}</tbody>
+                  </table>
+                ` : '<div class="empty-state" style="padding:18px 12px;">इस काम में अभी कोई भुगतान दर्ज नहीं है।</div>'}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // ==========================================
+  // VIEW 2: EDIT FORM MODE
+  // ==========================================
+  initPickers(t);
+  const payRows = payList.map(p => `
+    <tr onclick="openPaymentDetailModal('${p.pay_id}')">
+      <td class="ht-date">${esc(formatDayMon(p.paid_on) || formatDateIN(p.paid_on))}</td>
+      <td>${esc(resolvePersonName(p.paid_by, p.paid_by_name) || '—')}${p.paid_to ? ' → ' + esc(p.paid_to) : ''}</td>
+      <td class="pay-tbl-amt">${formatINR(p.amount)}</td>
+    </tr>`).join('');
+
   return `
     <div class="ws-body">
       <div class="task-page">
         <div class="task-page-card">
-          <div class="task-page-prj" style="margin-bottom:8px;">Project: ${esc(prj.naam)}</div>
+          <div class="tsk-sum-head" style="margin-bottom:8px;">
+            <div class="task-page-prj">Project: ${esc(prj.naam)}</div>
+            <button type="button" class="btn-ghost" style="padding:5px 11px; font-size:0.8rem;"
+              onclick="setTaskPageEditMode(false)">Cancel</button>
+          </div>
           <input id="eTskTitle" class="modal-inp" style="font-size:1.08rem; font-weight:800;" value="${esc(t.kaam)}" placeholder="काम" />
           <div class="notion-meta">
             <div>
@@ -606,6 +729,7 @@ function renderTaskDetailPageHtml(prj, t) {
           <textarea id="eTskNote" class="notion-note" placeholder="इस काम से जुड़ी बात लिखें...">${esc(t.note || '')}</textarea>
           ${filesStripHtml}
           <div class="modal-actions">
+            <button type="button" class="btn-ghost" onclick="setTaskPageEditMode(false)">बंद करें</button>
             <button id="saveTaskPageBtn" type="button" class="btn-primary" onclick="saveEditedTask('${t.task_id}')">Save</button>
           </div>
         </div>
@@ -771,5 +895,6 @@ async function saveEditedTask(taskId) {
   }
   saveCache();
   showToast('Saved');
-  closeTaskPage();
+  TASK_PAGE_EDIT_MODE = false;
+  renderProjectView();
 }
