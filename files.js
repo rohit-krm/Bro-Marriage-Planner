@@ -3,6 +3,26 @@ const FILES_STATE = {
   editor: null
 };
 
+let FILE_ZOOM_SCALE = 1;
+const EXPANDED_ATT_STRIPS = {};
+
+function toggleAttStripExpand(key) {
+  EXPANDED_ATT_STRIPS[key] = !EXPANDED_ATT_STRIPS[key];
+  if (APP.projectId) renderProjectView();
+  else renderHomeView();
+}
+
+function stepLightboxZoom(delta) {
+  FILE_ZOOM_SCALE = Math.min(3, Math.max(1, +(FILE_ZOOM_SCALE + delta).toFixed(2)));
+  const img = document.getElementById('flbZoomImg');
+  const lbl = document.getElementById('flbZoomLbl');
+  if (img) {
+    img.style.transform = `scale(${FILE_ZOOM_SCALE})`;
+    img.style.transformOrigin = 'center top';
+  }
+  if (lbl) lbl.innerText = Math.round(FILE_ZOOM_SCALE * 100) + '%';
+}
+
 async function loadProjectFiles() {
   const { data } = await sb
     .from('project_files')
@@ -441,7 +461,7 @@ async function compressAndUploadEditedFile(addAnother = false) {
 }
 
 // ==========================================
-// 3. VIEWER + TITLE EDIT + LINKED SUMMARY + ADMIN DELETE
+// 3. VIEWER + ZOOM + TITLE EDIT + LINKED SUMMARY + ADMIN DELETE
 // ==========================================
 function toggleFileTitleEdit(editing) {
   const viewBox = document.getElementById('flbTitleView');
@@ -487,6 +507,7 @@ async function saveFileTitle(fileId) {
 function openFileLightbox(fileId) {
   const f = (APP.files || []).find(x => x.file_id === fileId);
   if (!f) return;
+  FILE_ZOOM_SCALE = 1;
 
   const tsk = f.task_id ? APP.tasks.find(t => t.task_id === f.task_id) : null;
   const pay = f.payment_id ? (APP.payments || []).find(p => p.pay_id === f.payment_id) : null;
@@ -547,10 +568,17 @@ function openFileLightbox(fileId) {
       <button type="button" class="inv-modal-close" onclick="toggleFileTitleEdit(false)" aria-label="रद्द करें">✕</button>
     </div>
 
-    ${f.uploader_name ? `<div class="task-sub" style="margin-bottom:8px;">द्वारा: ${esc(f.uploader_name)} · ${esc(formatFileShortDate(f.created_at))}</div>` : ''}
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+      <span class="task-sub" style="margin:0;">${f.uploader_name ? `द्वारा: ${esc(f.uploader_name)} · ${esc(formatFileShortDate(f.created_at))}` : ''}</span>
+      <div style="display:inline-flex; align-items:center; gap:4px;">
+        <button type="button" class="font-chip" style="width:28px; height:26px;" onclick="stepLightboxZoom(-0.35)" title="Zoom Out">−</button>
+        <span id="flbZoomLbl" class="font-val" style="font-size:0.74rem;">100%</span>
+        <button type="button" class="font-chip" style="width:28px; height:26px;" onclick="stepLightboxZoom(0.35)" title="Zoom In">+</button>
+      </div>
+    </div>
 
     <div class="flb-box">
-      <img src="${esc(f.file_url)}" alt="${esc(f.title)}" class="flb-img" />
+      <img id="flbZoomImg" src="${esc(f.file_url)}" alt="${esc(f.title)}" class="flb-img" style="transition:transform 0.18s ease;" />
     </div>
 
     ${linkedSummaryHtml}
@@ -618,7 +646,6 @@ function renderProjectFilesHtml(pid) {
     const tsk = f.task_id ? taskMap[f.task_id] : null;
     const pay = f.payment_id ? payMap[f.payment_id] : null;
 
-    // Show linked Task or Payment title prominently, with file caption/meta underneath
     let primaryTitle = f.title || 'पर्ची / फोटो';
     let subParts = [];
 
@@ -673,13 +700,20 @@ function renderProjectFilesHtml(pid) {
   `;
 }
 
-// Reusable compact strip for Task Detail Page & Payment Modal
+// Reusable 3-column square thumbnail strip with "+X See more" for Task Detail & Payment Modal
 function renderAttachedFilesStrip({ projectId, taskId = null, paymentId = null, defaultTitle = '', label = 'पर्ची / रसीद' }) {
   const list = projectFilesFor(projectId, taskId, paymentId);
-  const thumbs = list.map(f => `
-    <button type="button" class="mini-file-chip" onclick="openFileLightbox('${esc(f.file_id)}')">
-      <img src="${esc(f.file_url)}" alt="" />
-      <span>${esc(f.title || 'फोटो')}</span>
+  const stripKey = `${projectId}_${taskId || 'none'}_${paymentId || 'none'}`;
+  const isExpanded = Boolean(EXPANDED_ATT_STRIPS[stripKey]);
+  const visibleList = isExpanded ? list : list.slice(0, 3);
+  const extraCount = Math.max(0, list.length - visibleList.length);
+
+  const squares = visibleList.map(f => `
+    <button type="button" class="att-sq-card" onclick="openFileLightbox('${esc(f.file_id)}')">
+      <div class="att-sq-img-wrap">
+        <img src="${esc(f.file_url)}" alt="${esc(f.title || 'फोटो')}" loading="lazy" />
+      </div>
+      <div class="att-sq-cap">${esc(f.title || 'फ़ोटो')}</div>
     </button>
   `).join('');
 
@@ -690,7 +724,12 @@ function renderAttachedFilesStrip({ projectId, taskId = null, paymentId = null, 
         <button type="button" class="adm-save-btn"
           onclick="openFileUploadPicker({ projectId: '${esc(projectId)}', taskId: ${taskId ? `'${esc(taskId)}'` : 'null'}, paymentId: ${paymentId ? `'${esc(paymentId)}'` : 'null'}, defaultTitle: '${esc(defaultTitle)}' })">+ फोटो जोड़ें</button>
       </div>
-      ${thumbs ? `<div class="att-row">${thumbs}</div>` : ''}
+      ${visibleList.length ? `<div class="att-sq-grid">${squares}</div>` : ''}
+      ${extraCount > 0 ? `
+        <button type="button" class="att-more-btn" onclick="toggleAttStripExpand('${esc(stripKey)}')">+${extraCount} See more</button>
+      ` : (isExpanded && list.length > 3 ? `
+        <button type="button" class="att-more-btn" onclick="toggleAttStripExpand('${esc(stripKey)}')">कम दिखाएं</button>
+      ` : '')}
     </div>
   `;
 }
