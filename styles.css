@@ -2055,3 +2055,86 @@ button, input, textarea, select { font-family: inherit; }
   color: #15803D;
   border-color: #BBF7D0;
 }
+/* Enhanced Saarthi-style Chat & AI Saathi Bubbles */
+.ai-bubble.user-card,
+.msg-bubble.mine-card {
+  background: #FEF6E7;
+  color: var(--ink);
+  border: 1px solid #F3E4C6;
+  border-radius: 16px 16px 4px 16px;
+  box-shadow: 0 2px 8px rgba(24, 24, 27, 0.04);
+}
+.ai-bubble.bot-card,
+.msg-bubble.other-card {
+  background: #FFFFFF;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 16px 16px 16px 4px;
+  box-shadow: 0 2px 10px rgba(24, 24, 27, 0.05);
+}
+.ai-bot-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid #FBCFE8;
+  padding: 2px 8px;
+  border-radius: 999px;
+  margin-bottom: 6px;
+}
+.ai-act-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.ai-act-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid #FBCFE8;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.ai-act-chip:hover {
+  background: #FCE7F3;
+}
+.ai-b-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  font-size: 0.7rem;
+  color: var(--muted);
+  margin-top: 6px;
+}
+.ai-b-foot.bot-foot {
+  justify-content: space-between;
+  border-top: 1px solid #F4F1EA;
+  padding-top: 6px;
+  margin-top: 8px;
+}
+.ai-copy-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+.ai-copy-btn:hover { color: var(--accent); }
+.msg-bubble .msg-time {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
