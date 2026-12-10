@@ -41,7 +41,7 @@ function renderExportModal() {
           <b>संपूर्ण रिपोर्ट (सभी प्रोजेक्ट्स)</b>
           <span>${sc === 'all_projects' ? '●' : '○'}</span>
         </div>
-        <div class="exp-opt-sub">हर प्रोजेक्ट की समरी, काम, हिसाब और पर्चियों के थंबनेल</div>
+        <div class="exp-opt-sub">हर प्रोजेक्ट की समरी, काम, हिसाब और पर्चियों का प्रीव्यू</div>
       </button>
 
       <button type="button" class="exp-opt ${sc === 'single_project' ? 'active' : ''}" onclick="setExportScope('single_project')">
@@ -142,7 +142,7 @@ function buildProjectSectionHtml(prj) {
     const moneyTxt = hasB
       ? `${formatINR(paidT)} / ${formatINR(t.budget)}`
       : (paidT > 0 ? formatINR(paidT) : '—');
-    const noteClip = expShortText(t.note, 44);
+    const noteClip = expShortText(t.note, 42);
     const fCount = typeof projectFilesFor === 'function' ? projectFilesFor(pid, t.task_id).length : 0;
 
     return `
@@ -176,20 +176,25 @@ function buildProjectSectionHtml(prj) {
     `;
   }).join('');
 
+  // Show max 4 images in a single row (full uncropped preview); note remaining count below
+  const shownFiles = files.slice(0, 4);
+  const extraFilesCount = Math.max(0, files.length - shownFiles.length);
   const filesGrid = files.length ? `
     <div class="sub-hd">संलग्न पर्चियाँ / रसीदें (${files.length})</div>
     <div class="thumb-grid">
-      ${files.map(f => `
+      ${shownFiles.map(f => `
         <div class="thumb-item">
-          <img src="${esc(f.file_url)}" crossorigin="anonymous" alt="" />
-          <div class="thumb-cap">${esc(expShortText(f.title || 'फ़ाइल', 22))}</div>
+          <div class="thumb-img-box">
+            <img src="${esc(f.file_url)}" crossorigin="anonymous" alt="" />
+          </div>
+          <div class="thumb-cap">${esc(expShortText(f.title || 'फ़ाइल', 20))}</div>
         </div>
       `).join('')}
     </div>
+    ${extraFilesCount > 0 ? `<div class="more-files-note">+${extraFilesCount} और पर्चियाँ ऐप के Files टैब में उपलब्ध हैं।</div>` : ''}
   ` : '';
 
-  // Keep a project block together on one page unless it is very long (>14 combined rows)
-  const isCompactProject = (tasks.length + payments.length) <= 14;
+  const isCompactProject = (tasks.length + payments.length) <= 13;
 
   return `
     <section class="prj-sec ${isCompactProject ? 'keep-one-page' : ''}">
@@ -215,12 +220,12 @@ function buildProjectSectionHtml(prj) {
         <table>
           <thead>
             <tr>
-              <th style="width:28px;">#</th>
+              <th style="width:24px;">#</th>
               <th>काम</th>
-              <th style="width:74px;">स्थिति</th>
-              <th style="width:68px;">तारीख़</th>
-              <th style="width:92px;">ज़िम्मेदार</th>
-              <th class="num" style="width:118px;">राशि</th>
+              <th style="width:66px;">स्थिति</th>
+              <th style="width:60px;">तारीख़</th>
+              <th style="width:76px;">ज़िम्मेदार</th>
+              <th class="num" style="width:104px;">राशि</th>
             </tr>
           </thead>
           <tbody>${taskRows}</tbody>
@@ -231,11 +236,11 @@ function buildProjectSectionHtml(prj) {
         <table>
           <thead>
             <tr>
-              <th style="width:28px;">#</th>
-              <th style="width:68px;">तारीख़</th>
+              <th style="width:24px;">#</th>
+              <th style="width:60px;">तारीख़</th>
               <th>विवरण</th>
-              <th style="width:92px;">किसने</th>
-              <th class="num" style="width:96px;">रकम</th>
+              <th style="width:78px;">किसने</th>
+              <th class="num" style="width:86px;">रकम</th>
             </tr>
           </thead>
           <tbody>${payRows}</tbody>
@@ -300,12 +305,12 @@ function buildKaamOnlyHtml() {
         <table>
           <thead>
             <tr>
-              <th style="width:28px;">#</th>
-              <th style="width:68px;">तारीख़</th>
+              <th style="width:24px;">#</th>
+              <th style="width:60px;">तारीख़</th>
               <th>काम व प्रोजेक्ट</th>
-              <th style="width:74px;">स्थिति</th>
-              <th style="width:92px;">ज़िम्मेदार</th>
-              <th class="num" style="width:118px;">राशि</th>
+              <th style="width:66px;">स्थिति</th>
+              <th style="width:78px;">ज़िम्मेदार</th>
+              <th class="num" style="width:104px;">राशि</th>
             </tr>
           </thead>
           <tbody>${rows}</tbody>
@@ -358,11 +363,11 @@ function buildHisaabOnlyHtml() {
         <table>
           <thead>
             <tr>
-              <th style="width:28px;">#</th>
-              <th style="width:68px;">तारीख़</th>
+              <th style="width:24px;">#</th>
+              <th style="width:60px;">तारीख़</th>
               <th>विवरण</th>
-              <th style="width:96px;">किसने</th>
-              <th class="num" style="width:100px;">रकम</th>
+              <th style="width:82px;">किसने</th>
+              <th class="num" style="width:90px;">रकम</th>
             </tr>
           </thead>
           <tbody>${rows}</tbody>
@@ -416,38 +421,42 @@ async function generatePdfReport() {
   try {
     const html2pdf = await loadHtml2PdfLib();
 
+    // Exact printable A4 width (700px inside 12mm left/right margins) so nothing clips on the right
     const host = document.createElement('div');
-    host.style.cssText = 'position:fixed; left:-9999px; top:0; width:794px; background:#FFF; z-index:-1;';
+    host.style.cssText = 'position:fixed; left:-10000px; top:0; width:700px; background:#FFF; z-index:-1;';
     host.innerHTML = `
       <div id="pdfRenderRoot" class="pdf-sheet">
         <style>
           .pdf-sheet {
-            width: 794px;
-            padding: 24px 28px;
+            width: 700px;
+            margin: 0 auto;
+            padding: 8px 4px;
             color: #18181B;
             background: #FFFFFF;
             font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
-            font-size: 13px;
-            line-height: 1.48;
+            font-size: 12px;
+            line-height: 1.45;
           }
           .pdf-sheet * { box-sizing: border-box; }
           .pdf-sheet .doc-top {
             display: flex;
             justify-content: space-between;
             align-items: flex-end;
-            gap: 12px;
-            border-bottom: 2.5px solid #881337;
-            padding-bottom: 10px;
-            margin-bottom: 16px;
+            gap: 10px;
+            border-bottom: 2px solid #881337;
+            padding-bottom: 8px;
+            margin-bottom: 14px;
           }
-          .pdf-sheet .doc-top h1 { margin: 0; font-size: 19px; color: #881337; font-weight: 800; }
-          .pdf-sheet .doc-wed { font-size: 12px; color: #5B6270; margin-top: 2px; font-weight: 600; }
-          .pdf-sheet .doc-meta { font-size: 11px; color: #3F3F46; text-align: right; line-height: 1.45; }
+          .pdf-sheet .doc-top h1 { margin: 0; font-size: 17px; color: #881337; font-weight: 800; }
+          .pdf-sheet .doc-wed { font-size: 11px; color: #5B6270; margin-top: 2px; font-weight: 600; }
+          .pdf-sheet .doc-meta { font-size: 10.5px; color: #3F3F46; text-align: right; line-height: 1.4; flex-shrink: 0; }
           .pdf-sheet .prj-sec {
-            border: 1px solid #E4DFD7;
-            border-radius: 12px;
-            padding: 14px;
-            margin-bottom: 18px;
+            width: 100%;
+            border: 1px solid #D6D1C9;
+            border-radius: 10px;
+            padding: 12px;
+            margin-bottom: 14px;
+            background: #FFFFFF;
           }
           .pdf-sheet .keep-one-page {
             break-inside: avoid;
@@ -457,68 +466,69 @@ async function generatePdfReport() {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 10px;
+            margin-bottom: 8px;
           }
-          .pdf-sheet .prj-head h2 { margin: 0; font-size: 16px; font-weight: 800; color: #18181B; }
-          .pdf-sheet .prj-dt { font-size: 11.5px; color: #5B6270; margin-top: 1px; }
+          .pdf-sheet .prj-head h2 { margin: 0; font-size: 14.5px; font-weight: 800; color: #18181B; }
+          .pdf-sheet .prj-dt { font-size: 10.5px; color: #5B6270; margin-top: 1px; }
           .pdf-sheet .prj-code {
-            font-size: 11px;
+            font-size: 10px;
             font-weight: 800;
             color: #881337;
             background: #FDF2F4;
             border: 1px solid #FBCFE8;
-            padding: 3px 10px;
+            padding: 2px 9px;
             border-radius: 999px;
           }
           .pdf-sheet .sum-strip {
             display: grid;
             grid-template-columns: repeat(6, 1fr);
-            gap: 7px;
-            margin-bottom: 12px;
+            gap: 6px;
+            margin-bottom: 10px;
           }
           .pdf-sheet .sum-cell {
             background: #FAF8F5;
             border: 1px solid #E4DFD7;
-            border-radius: 8px;
-            padding: 7px 8px;
+            border-radius: 7px;
+            padding: 6px 7px;
           }
-          .pdf-sheet .sum-cell span { display: block; font-size: 10.5px; color: #5B6270; font-weight: 700; }
-          .pdf-sheet .sum-cell b { display: block; font-size: 13px; color: #18181B; margin-top: 2px; }
+          .pdf-sheet .sum-cell span { display: block; font-size: 9.8px; color: #5B6270; font-weight: 700; }
+          .pdf-sheet .sum-cell b { display: block; font-size: 12px; color: #18181B; margin-top: 2px; }
           .pdf-sheet .sum-cell b.ok { color: #15803D; }
           .pdf-sheet .sum-cell b.due { color: #DC2626; }
           .pdf-sheet .sub-hd {
-            font-size: 12.5px;
+            font-size: 11.5px;
             font-weight: 800;
             color: #881337;
-            margin: 12px 0 6px;
+            margin: 10px 0 5px;
           }
-          .pdf-sheet table { width: 100%; border-collapse: collapse; font-size: 12px; }
+          .pdf-sheet table { width: 100%; border-collapse: collapse; font-size: 11.2px; table-layout: fixed; }
           .pdf-sheet tr { break-inside: avoid; page-break-inside: avoid; }
           .pdf-sheet th {
             background: #F6F4F0;
             color: #5B6270;
             font-weight: 800;
             text-align: left;
-            padding: 6px 7px;
+            padding: 5px 6px;
             border-bottom: 1.5px solid #D6D1C9;
           }
           .pdf-sheet td {
-            padding: 6px 7px;
+            padding: 5px 6px;
             border-bottom: 1px solid #EFEAE2;
             vertical-align: top;
+            word-wrap: break-word;
           }
           .pdf-sheet tr:last-child td { border-bottom: none; }
           .pdf-sheet .c-num { color: #71717A; text-align: center; }
           .pdf-sheet .num { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
           .pdf-sheet .nowrap { white-space: nowrap; }
           .pdf-sheet .t-main { font-weight: 700; color: #18181B; }
-          .pdf-sheet .t-note { font-size: 10.8px; color: #71717A; font-style: italic; margin-top: 2px; }
-          .pdf-sheet .att-ic { font-size: 10.5px; color: #881337; font-weight: 700; }
+          .pdf-sheet .t-note { font-size: 10px; color: #71717A; font-style: italic; margin-top: 1px; }
+          .pdf-sheet .att-ic { font-size: 10px; color: #881337; font-weight: 700; }
           .pdf-sheet .st-pill {
             display: inline-block;
-            font-size: 10px;
+            font-size: 9.5px;
             font-weight: 800;
-            padding: 2px 7px;
+            padding: 1.5px 6px;
             border-radius: 999px;
             background: #F4F4F5;
             color: #3F3F46;
@@ -530,7 +540,7 @@ async function generatePdfReport() {
             display: grid;
             grid-template-columns: repeat(4, 1fr);
             gap: 8px;
-            margin-top: 6px;
+            margin-top: 5px;
             break-inside: avoid;
           }
           .pdf-sheet .thumb-item {
@@ -540,15 +550,26 @@ async function generatePdfReport() {
             background: #FAF8F5;
             text-align: center;
           }
-          .pdf-sheet .thumb-item img {
+          .pdf-sheet .thumb-img-box {
             width: 100%;
-            height: 82px;
-            object-fit: cover;
+            height: 110px;
+            background: #FFFFFF;
             border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+          }
+          .pdf-sheet .thumb-img-box img {
+            max-width: 100%;
+            max-height: 100%;
+            width: auto;
+            height: auto;
+            object-fit: contain;
             display: block;
           }
           .pdf-sheet .thumb-cap {
-            font-size: 10px;
+            font-size: 9.5px;
             font-weight: 700;
             color: #3F3F46;
             margin-top: 4px;
@@ -556,7 +577,14 @@ async function generatePdfReport() {
             overflow: hidden;
             text-overflow: ellipsis;
           }
-          .pdf-sheet .empty-line { font-size: 11.5px; color: #71717A; padding: 4px 0; }
+          .pdf-sheet .more-files-note {
+            font-size: 10px;
+            font-weight: 700;
+            color: #881337;
+            margin-top: 5px;
+            text-align: right;
+          }
+          .pdf-sheet .empty-line { font-size: 10.5px; color: #71717A; padding: 4px 0; }
         </style>
 
         <div class="doc-top">
@@ -584,10 +612,17 @@ async function generatePdfReport() {
     })));
 
     const opt = {
-      margin: [8, 6, 8, 6],
+      margin: [10, 12, 10, 12],
       filename: `${fileSlug}.pdf`,
       image: { type: 'jpeg', quality: 0.94 },
-      html2canvas: { scale: 2, useCORS: true, logging: false, backgroundColor: '#FFFFFF' },
+      html2canvas: {
+        scale: 2,
+        width: 700,
+        windowWidth: 700,
+        useCORS: true,
+        logging: false,
+        backgroundColor: '#FFFFFF'
+      },
       jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
       pagebreak: { mode: ['css', 'legacy'], avoid: ['.keep-one-page', 'tr', '.thumb-item'] }
     };
