@@ -2376,3 +2376,25 @@ button, input, textarea, select { font-family: inherit; }
 .ai-note-save-chip:hover {
   background: #FEF3C7;
 }
+
+/* Compact Icon-Only Download & Share Buttons for AI Report Card */
+.ai-rep-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+.ai-rep-ic-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid #FBCFE8;
+  background: var(--accent-soft);
+  color: var(--accent);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+}
+.ai-rep-ic-btn:hover {
+  background: #FCE7F3;
+}
