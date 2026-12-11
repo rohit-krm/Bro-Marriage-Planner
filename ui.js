@@ -1,3 +1,15 @@
+function sortProjectsList(list) {
+  return (Array.isArray(list) ? list : []).slice().sort((a, b) => {
+    const oa = a.sort_order != null ? Number(a.sort_order) : 9999;
+    const ob = b.sort_order != null ? Number(b.sort_order) : 9999;
+    if (oa !== ob) return oa - ob;
+    const da = String(a.tarikh || '9999-99-99').slice(0, 10);
+    const db = String(b.tarikh || '9999-99-99').slice(0, 10);
+    if (da !== db) return da.localeCompare(db);
+    return String(a.project_id || '').localeCompare(String(b.project_id || ''));
+  });
+}
+
 function isRestrictedReadOnlyRole() {
   const r = String((APP.profile && (APP.profile.status || APP.profile.role)) || '').trim().toLowerCase();
   return r === 'viewer' || r === 'limited';
@@ -258,6 +270,22 @@ function goHome(forceHomeTab = false) {
     closeActivityLog(true);
     return;
   }
+  if (typeof INVITE_STUDIO_STATE !== 'undefined' && INVITE_STUDIO_STATE.open) {
+    closeInviteStudio();
+    return;
+  }
+  if (typeof INVITE_STUDIO_STATE !== 'undefined' && INVITE_STUDIO_STATE.open) {
+    syncHeaderMode(null);
+    syncBottomNav(false);
+    prjView.classList.add('hidden');
+    home.classList.remove('hidden', 'has-bnav');
+    home.style.padding = '0';
+    home.style.display = 'flex';
+    home.style.flexDirection = 'column';
+    home.innerHTML = renderInviteStudioView();
+    return;
+  }
+
   if (typeof AI_STATE !== 'undefined' && AI_STATE.open) {
     closeAiSaathi();
     return;
@@ -493,14 +521,27 @@ function syncHeaderAction(prj) {
     return;
   }
 
-  // Sub-pages (Admin / Activity)
+  // Sub-pages (Admin / Activity / Invite Studio)
   if ((typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open) ||
-      (typeof ACTIVITY_STATE !== 'undefined' && ACTIVITY_STATE.open)) {
+      (typeof ACTIVITY_STATE !== 'undefined' && ACTIVITY_STATE.open) ||
+      (typeof INVITE_STUDIO_STATE !== 'undefined' && INVITE_STUDIO_STATE.open)) {
     btn.classList.add('hidden');
     return;
   }
 
   // AI Saathi page
+  if (typeof INVITE_STUDIO_STATE !== 'undefined' && INVITE_STUDIO_STATE.open) {
+    syncHeaderMode(null);
+    syncBottomNav(false);
+    prjView.classList.add('hidden');
+    home.classList.remove('hidden', 'has-bnav');
+    home.style.padding = '0';
+    home.style.display = 'flex';
+    home.style.flexDirection = 'column';
+    home.innerHTML = renderInviteStudioView();
+    return;
+  }
+
   if (typeof AI_STATE !== 'undefined' && AI_STATE.open) {
     btn.classList.remove('hidden');
     btn.innerHTML = `<span>${AI_STATE.credits} credits</span>`;
@@ -591,6 +632,16 @@ function syncHeaderMode(prj) {
     brand.classList.add('hidden');
     slot.classList.remove('hidden');
     document.getElementById('hdrPrjTitle').innerText = 'Admin Portal';
+    document.getElementById('hdrPrjSub').innerText = APP.appName;
+    syncHeaderAction(null);
+    return;
+  }
+
+  if (typeof INVITE_STUDIO_STATE !== 'undefined' && INVITE_STUDIO_STATE.open && APP.authState === 'ready') {
+    bar.classList.add('in-project');
+    brand.classList.add('hidden');
+    slot.classList.remove('hidden');
+    document.getElementById('hdrPrjTitle').innerText = 'Invite Studio';
     document.getElementById('hdrPrjSub').innerText = APP.appName;
     syncHeaderAction(null);
     return;
@@ -813,6 +864,18 @@ function renderAll() {
     return;
   }
 
+  if (typeof INVITE_STUDIO_STATE !== 'undefined' && INVITE_STUDIO_STATE.open) {
+    syncHeaderMode(null);
+    syncBottomNav(false);
+    prjView.classList.add('hidden');
+    home.classList.remove('hidden', 'has-bnav');
+    home.style.padding = '0';
+    home.style.display = 'flex';
+    home.style.flexDirection = 'column';
+    home.innerHTML = renderInviteStudioView();
+    return;
+  }
+
   if (typeof AI_STATE !== 'undefined' && AI_STATE.open) {
     syncHeaderMode(null);
     syncBottomNav(false);
@@ -941,7 +1004,7 @@ function openOverdueView() { KAAM_SORT = 'date'; APP.kaamViewMode = 'tasks'; swi
 function renderHomeDashboardHtml() {
   const p = getCountdownParts();
   const tot = overallMoneyTotals();
-  const visPrjs = typeof visibleProjectsList === 'function' ? visibleProjectsList() : APP.projects;
+  const visPrjs = sortProjectsList(typeof visibleProjectsList === 'function' ? visibleProjectsList() : APP.projects);
   const visTsks = typeof visibleTasksList === 'function' ? visibleTasksList() : APP.tasks;
   const limited = typeof isLimitedUser === 'function' && isLimitedUser();
   const canEditAny = typeof canEditAnyProject === 'function' ? canEditAnyProject() : true;
@@ -1035,7 +1098,7 @@ function renderHomeView() {
   syncHeaderMode(null);
 
   const limited = typeof isLimitedUser === 'function' && isLimitedUser();
-  const visPrjs = typeof visibleProjectsList === 'function' ? visibleProjectsList() : APP.projects;
+  const visPrjs = sortProjectsList(typeof visibleProjectsList === 'function' ? visibleProjectsList() : APP.projects);
   const visTsks = typeof visibleTasksList === 'function' ? visibleTasksList() : APP.tasks;
 
   let bodyHtml = '';
@@ -1248,6 +1311,18 @@ function syncVisualViewport() {
   if (!window.visualViewport) return;
   document.documentElement.style.setProperty('--vvh', window.visualViewport.height + 'px');
   window.scrollTo(0, 0);
+  if (typeof INVITE_STUDIO_STATE !== 'undefined' && INVITE_STUDIO_STATE.open) {
+    syncHeaderMode(null);
+    syncBottomNav(false);
+    prjView.classList.add('hidden');
+    home.classList.remove('hidden', 'has-bnav');
+    home.style.padding = '0';
+    home.style.display = 'flex';
+    home.style.flexDirection = 'column';
+    home.innerHTML = renderInviteStudioView();
+    return;
+  }
+
   if (typeof AI_STATE !== 'undefined' && AI_STATE.open) {
     const aiBox = document.getElementById('aiScroll');
     if (aiBox) aiBox.scrollTop = aiBox.scrollHeight;

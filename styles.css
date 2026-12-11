@@ -2569,3 +2569,45 @@ button, input, textarea, select { font-family: inherit; }
   vertical-align: middle;
   font-variant-numeric: tabular-nums;
 }
+
+/* 4-Column Clickable Filter Stat Boxes (Kaam & Nimantran Tabs) */
+.four-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+}
+.stat-box-btn {
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+  border-radius: 13px;
+  padding: 9px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.15s, background 0.15s;
+}
+.stat-box-btn.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.stat-box-btn .stat-lbl {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+.stat-box-btn.active .stat-lbl {
+  color: var(--accent);
+}
+.stat-box-btn .stat-num {
+  font-size: 1.08rem;
+  font-weight: 800;
+}
+.gst-wa-pending {
+  background: #F4F4F5;
+  color: #52525B;
+  border-color: #E4E4E7;
+}

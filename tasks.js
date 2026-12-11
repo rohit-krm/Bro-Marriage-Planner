@@ -1,3 +1,18 @@
+let KAAM_FILTER = 'all'; // 'all' | 'todo' | 'undecided' | 'done'
+let KAAM_QUERY = '';
+
+function setKaamFilter(f) {
+  KAAM_FILTER = ['all', 'todo', 'undecided', 'done'].includes(f) ? f : 'all';
+  KAAM_LIMIT = 15;
+  renderHomeView();
+}
+
+function setKaamQuery(val) {
+  KAAM_QUERY = val || '';
+  const mount = document.getElementById('kaamListMount');
+  if (mount) mount.innerHTML = renderKaamFilteredListHtml();
+}
+
 const MON_TITLE = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 let TASK_PAGE_MONEY_OPEN = false;
@@ -451,37 +466,81 @@ function seeMoreKaam() {
   renderHomeView();
 }
 
-function renderHomeKaamHtml() {
+function renderKaamFilteredListHtml() {
   const prjMap = {};
   visibleProjectsList().forEach(p => { prjMap[p.project_id] = p.naam; });
   const me = myUid();
+  const q = KAAM_QUERY.trim().toLowerCase();
+  const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
 
-  const sorted = visibleTasksList()
-    .filter(t => {
-      const st = taskStage(t);
-      return st === 'Pakka' || st === 'Ho gaya';
-    })
-    .slice()
-    .sort((a, b) => {
-      const da = taskStage(a) === 'Ho gaya' ? 1 : 0;
-      const db = taskStage(b) === 'Ho gaya' ? 1 : 0;
-      if (da !== db) return da - db;
-      if (KAAM_SORT === 'me_first') {
-        const ma = a.owner_id === me ? 0 : 1;
-        const mb = b.owner_id === me ? 0 : 1;
-        if (ma !== mb) return ma - mb;
-      }
-      return compareByDateAsc(a, b);
-    });
+  const nonArchived = visibleTasksList().filter(t => taskStage(t) !== 'Archive');
+  const filtered = nonArchived.filter(t => {
+    const st = taskStage(t);
+    if (KAAM_FILTER === 'todo' && st !== 'Pakka') return false;
+    if (KAAM_FILTER === 'undecided' && st !== 'Raay') return false;
+    if (KAAM_FILTER === 'done' && st !== 'Ho gaya') return false;
+    if (!tokens.length) return true;
+    const who = resolvePersonName(t.owner_id, t.owner_name);
+    const hay = [t.kaam, prjMap[t.project_id], who, t.note].filter(Boolean).join(' ').toLowerCase();
+    return tokens.every(w => hay.includes(w));
+  });
 
-  if (!sorted.length) return '<div class="empty-state">Abhi koi To Do kaam nahi hai.</div>';
+  const sorted = filtered.slice().sort((a, b) => {
+    const da = taskStage(a) === 'Ho gaya' ? 1 : 0;
+    const db = taskStage(b) === 'Ho gaya' ? 1 : 0;
+    if (da !== db) return da - db;
+    if (KAAM_SORT === 'me_first') {
+      const ma = a.owner_id === me ? 0 : 1;
+      const mb = b.owner_id === me ? 0 : 1;
+      if (ma !== mb) return ma - mb;
+    }
+    return compareByDateAsc(a, b);
+  });
+
+  if (!sorted.length) return '<div class="empty-state">Is filter mein koi kaam nahi mila.</div>';
   const shown = sorted.slice(0, KAAM_LIMIT);
   const rows = shown.map(t => buildTaskRowHtml(t, prjMap[t.project_id] || t.project_id)).join('');
-  const moreHtml = sorted.length > KAAM_LIMIT
-    ? `<div class="more-wrap"><button type="button" class="more-btn" onclick="seeMoreKaam()">See more</button></div>`
+  const rem = Math.max(0, sorted.length - KAAM_LIMIT);
+  const moreHtml = rem > 0
+    ? `<div class="more-wrap"><button type="button" class="more-btn" onclick="seeMoreKaam()">See more (${rem} aur)</button></div>`
     : '';
 
   return `<div class="task-list flat-list">${rows}</div>${moreHtml}`;
+}
+
+function renderHomeKaamHtml() {
+  const nonArchived = visibleTasksList().filter(t => taskStage(t) !== 'Archive');
+  const totalN = nonArchived.length;
+  const todoN = nonArchived.filter(t => taskStage(t) === 'Pakka').length;
+  const undN = nonArchived.filter(t => taskStage(t) === 'Raay').length;
+  const doneN = nonArchived.filter(t => taskStage(t) === 'Ho gaya').length;
+  const f = KAAM_FILTER;
+
+  return `
+    <div class="four-stat-grid" style="margin-bottom:10px;">
+      <button type="button" class="stat-box-btn ${f === 'all' ? 'active' : ''}" onclick="setKaamFilter('all')">
+        <span class="stat-lbl">Kul Kaam</span>
+        <span class="stat-num">${totalN}</span>
+      </button>
+      <button type="button" class="stat-box-btn ${f === 'todo' ? 'active' : ''}" onclick="setKaamFilter('todo')">
+        <span class="stat-lbl">To Do</span>
+        <span class="stat-num" style="color:var(--accent);">${todoN}</span>
+      </button>
+      <button type="button" class="stat-box-btn ${f === 'undecided' ? 'active' : ''}" onclick="setKaamFilter('undecided')">
+        <span class="stat-lbl">Undecided</span>
+        <span class="stat-num" style="color:var(--no);">${undN}</span>
+      </button>
+      <button type="button" class="stat-box-btn ${f === 'done' ? 'active' : ''}" onclick="setKaamFilter('done')">
+        <span class="stat-lbl">Done</span>
+        <span class="stat-num" style="color:var(--ok);">${doneN}</span>
+      </button>
+    </div>
+
+    <input class="modal-inp adm-search" value="${esc(KAAM_QUERY)}"
+      oninput="setKaamQuery(this.value)" placeholder="Kaam, project ya zimmedar khojein..." />
+
+    <div id="kaamListMount">${renderKaamFilteredListHtml()}</div>
+  `;
 }
 
 function renderTasksHtml(pid) {

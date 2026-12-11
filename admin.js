@@ -1,3 +1,26 @@
+
+async function moveAdminProjectOrder(pid, dir) {
+  const sorted = typeof sortProjectsList === 'function' ? sortProjectsList(APP.projects) : APP.projects.slice();
+  const idx = sorted.findIndex(p => p.project_id === pid);
+  const targetIdx = idx + dir;
+  if (idx < 0 || targetIdx < 0 || targetIdx >= sorted.length) return;
+
+  const tmp = sorted[idx];
+  sorted[idx] = sorted[targetIdx];
+  sorted[targetIdx] = tmp;
+
+  sorted.forEach((p, i) => { p.sort_order = i + 1; });
+  APP.projects = sorted;
+  saveCache();
+  const mount = document.getElementById('admListMount');
+  if (mount) mount.innerHTML = renderAdminTabBody();
+
+  await Promise.all(sorted.map((p, i) =>
+    sb.from('projects').update({ sort_order: i + 1 }).eq('project_id', p.project_id)
+  ));
+  showToast('Project order save ho gaya');
+}
+
 const ADMIN_STATE = {
   open: false,
   tab: 'projects',
@@ -1030,6 +1053,9 @@ function renderAdminInviteEditor() {
       <label class="modal-lbl">विशेष संदेश / नोट</label>
       <textarea id="admInvNote" class="modal-inp" rows="3" placeholder="सपरिवार पधारकर...">${esc(d.note_text || '')}</textarea>
 
+      <label class="modal-lbl">WhatsApp निमंत्रण संदेश टेम्पलेट ({name} और {link} यूज़ करें)</label>
+      <textarea id="admInvWaTpl" class="modal-inp" rows="4" placeholder="सस्नेह निमंत्रण 🙏&#10;आदरणीय {name} जी...&#10;{link}">${esc(d.whatsapp_template || '')}</textarea>
+
       <div class="paise-grid">
         <div>
           <label class="modal-lbl">संपर्क व्यक्ति</label>
@@ -1064,11 +1090,23 @@ function renderAdminTabBody() {
   APP.tasks.forEach(t => { taskMap[t.task_id] = t; });
 
   if (ADMIN_STATE.tab === 'projects') {
-    const rows = APP.projects
-      .filter(p => matchAll([p.naam, p.project_id]))
-      .map(p => admRowHtml('project', p.project_id, p.naam, formatDayMon(p.tarikh)))
-      .join('');
-    return `<div class="adm-list">${rows || '<div class="empty-state">कुछ नहीं मिला।</div>'}</div>`;
+    const sorted = typeof sortProjectsList === 'function' ? sortProjectsList(APP.projects) : APP.projects;
+    const list = sorted.filter(p => matchAll([p.naam, p.project_id]));
+    const rows = list.map((p, i) => `
+      <div class="adm-row" onclick="openAdminItemMenu('project', '${esc(p.project_id)}')">
+        <span class="adm-title">${esc(p.naam)}</span>
+        <span class="adm-right">
+          ${p.tarikh ? `<span class="adm-meta">${esc(formatDayMon(p.tarikh))}</span>` : ''}
+          <button type="button" class="adm-act-btn" title="Upar karein" ${i === 0 ? 'disabled style="opacity:0.3;"' : ''}
+            onclick="event.stopPropagation(); moveAdminProjectOrder('${esc(p.project_id)}', -1)">↑</button>
+          <button type="button" class="adm-act-btn" title="Neeche karein" ${i === list.length - 1 ? 'disabled style="opacity:0.3;"' : ''}
+            onclick="event.stopPropagation(); moveAdminProjectOrder('${esc(p.project_id)}', 1)">↓</button>
+          <button type="button" class="adm-act-btn" aria-label="Vikalp"
+            onclick="event.stopPropagation(); openAdminItemMenu('project', '${esc(p.project_id)}')">⋮</button>
+        </span>
+      </div>
+    `).join('');
+    return `<div class="adm-list">${rows || '<div class="empty-state">Kuch nahi mila.</div>'}</div>`;
   }
 
   if (ADMIN_STATE.tab === 'tasks') {
@@ -1459,6 +1497,7 @@ async function saveAdminInvite(successMsg) {
     map_url: (document.getElementById('admInvMap')?.value || '').trim(),
     music_url: (document.getElementById('admInvMusic')?.value || '').trim(),
     note_text: (document.getElementById('admInvNote')?.value || '').trim(),
+    whatsapp_template: (document.getElementById('admInvWaTpl')?.value || '').trim(),
     contact_name: (document.getElementById('admInvCName')?.value || '').trim(),
     contact_phone: (document.getElementById('admInvCPhone')?.value || '').trim(),
     updated_at: new Date().toISOString()

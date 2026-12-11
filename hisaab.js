@@ -178,23 +178,51 @@ function renderPaymentsTableHtml(list) {
 }
 
 let HISAAB_LIMIT = 15;
+let HISAAB_QUERY = '';
+
+function setHisaabQuery(val) {
+  HISAAB_QUERY = val || '';
+  const mount = document.getElementById('hisaabTableMount');
+  if (mount) mount.innerHTML = renderFilteredHomeHisaabTable();
+}
 
 function advanceHisaabStep() {
   HISAAB_LIMIT += 15;
   renderHomeView();
 }
 
-function renderHomeHisaabHtml() {
-  const tot = overallMoneyTotals();
+function renderFilteredHomeHisaabTable() {
   const limited = typeof isLimitedUser === 'function' && isLimitedUser();
   const visPrjIds = new Set((typeof visibleProjectsList === 'function' ? visibleProjectsList() : APP.projects).map(p => p.project_id));
   const visTskIds = new Set((typeof visibleTasksList === 'function' ? visibleTasksList() : APP.tasks).map(t => t.task_id));
+
+  const prjMap = {};
+  APP.projects.forEach(p => { prjMap[p.project_id] = p.naam; });
+  const taskMap = {};
+  APP.tasks.forEach(t => { taskMap[t.task_id] = t.kaam; });
+
+  const q = HISAAB_QUERY.trim().toLowerCase();
+  const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
 
   const baseList = limited
     ? (APP.payments || []).filter(p => (p.project_id && visPrjIds.has(p.project_id)) || (p.task_id && visTskIds.has(p.task_id)))
     : (APP.payments || []);
 
-  const all = baseList.slice().sort((a, b) => {
+  const filtered = baseList.filter(p => {
+    if (!tokens.length) return true;
+    const by = resolvePersonName(p.paid_by, p.paid_by_name);
+    const hay = [
+      p.paid_to,
+      by,
+      p.project_id ? prjMap[p.project_id] : '',
+      p.task_id ? taskMap[p.task_id] : '',
+      p.note,
+      p.amount
+    ].filter(Boolean).join(' ').toLowerCase();
+    return tokens.every(w => hay.includes(w));
+  });
+
+  const all = filtered.slice().sort((a, b) => {
     const d = String(b.paid_on || '').localeCompare(String(a.paid_on || ''));
     return d !== 0 ? d : String(b.created_at || '').localeCompare(String(a.created_at || ''));
   });
@@ -204,23 +232,29 @@ function renderHomeHisaabHtml() {
     ? `<div class="more-wrap"><button type="button" class="more-btn" onclick="advanceHisaabStep()">See more (${rem} aur)</button></div>`
     : '';
 
+  return `${renderPaymentsTableHtml(shown)}${moreHtml}`;
+}
+
+function renderHomeHisaabHtml() {
+  const tot = overallMoneyTotals();
   return `
-    <div class="hisaab-summary">
-      <div class="hisaab-box">
-        <div class="hisaab-lbl">Tay</div>
-        <div class="hisaab-val">${formatINR(tot.budget)}</div>
+    <div class="home-stats" style="margin-bottom:12px;">
+      <div class="stat-card stat-bud">
+        <span class="stat-lbl">Tay</span>
+        <span class="stat-num">${formatINR(tot.budget)}</span>
       </div>
-      <div class="hisaab-box">
-        <div class="hisaab-lbl">Diya</div>
-        <div class="hisaab-val">${formatINR(tot.paid)}</div>
+      <div class="stat-card stat-paid">
+        <span class="stat-lbl">Diya</span>
+        <span class="stat-num">${formatINR(tot.paid)}</span>
       </div>
-      <div class="hisaab-box">
-        <div class="hisaab-lbl">Baaki</div>
-        <div class="hisaab-val">${formatINR(tot.baaki)}</div>
+      <div class="stat-card stat-due">
+        <span class="stat-lbl">Baaki</span>
+        <span class="stat-num">${formatINR(tot.baaki)}</span>
       </div>
     </div>
-    ${renderPaymentsTableHtml(shown)}
-    ${moreHtml}
+    <input class="modal-inp adm-search" value="${esc(HISAAB_QUERY)}"
+      oninput="setHisaabQuery(this.value)" placeholder="Kaam, project, kisko ya kisne diya khojein..." />
+    <div id="hisaabTableMount">${renderFilteredHomeHisaabTable()}</div>
   `;
 }
 
