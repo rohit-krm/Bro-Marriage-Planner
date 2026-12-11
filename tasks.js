@@ -20,7 +20,7 @@ let TASK_PAGE_FOCUS_OWNER = false;
 let TASK_PAGE_EDIT_MODE = false;
 let TASK_NOTE_EXPANDED = false;
 let KAAM_SORT = 'date';
-let KAAM_LIMIT = 10;
+let KAAM_LIMIT = 15;
 
 const PICK = {
   ownerOpen: false,
@@ -336,8 +336,10 @@ function buildTaskRowHtml(t, prjName) {
 
   // Home Kaam tab: clean compact card
   if (isHomeKaamList) {
-    const leadHtml = `<button type="button" class="task-chk ${st === 'Ho gaya' ? 'checked' : ''}" style="margin-top:0; ${canEdit ? '' : 'opacity:0.55; cursor:default;'}"
-      ${canEdit ? `onclick="toggleTaskDoneCheck('${t.task_id}')"` : 'disabled'} title="${canEdit ? 'Status badlein' : 'View Only'}">${st === 'Ho gaya' ? '✓' : ''}</button>`;
+    const leadHtml = st === 'Raay'
+      ? `<span class="stage-pill stage-raay">${esc(stLbl)}</span>`
+      : `<button type="button" class="task-chk ${st === 'Ho gaya' ? 'checked' : ''}" style="margin-top:0; ${canEdit ? '' : 'opacity:0.55; cursor:default;'}"
+          ${canEdit ? `onclick="toggleTaskDoneCheck('${t.task_id}')"` : 'disabled'} title="${canEdit ? 'Status badlein' : 'View Only'}">${st === 'Ho gaya' ? '✓' : ''}</button>`;
 
     const subParts = [];
     if (dateTagHtml) subParts.push(dateTagHtml);
@@ -356,7 +358,7 @@ function buildTaskRowHtml(t, prjName) {
     const clippedPrj = clipText(prjName, 14);
 
     return `
-      <div class="task-row ${st === 'Ho gaya' ? 'stage-done' : 'pakka'} ${overdue ? 'row-overdue' : ''}">
+      <div class="task-row ${st === 'Ho gaya' ? 'stage-done' : (st === 'Raay' ? 'stage-raay' : 'pakka')} ${overdue ? 'row-overdue' : ''}">
         <div class="task-grid-row">
           <div class="task-lead-slot">${leadHtml}</div>
           <div class="task-main-col" style="cursor:pointer;" onclick="openTaskPage('${t.project_id}', '${t.task_id}', false)">
@@ -462,7 +464,7 @@ function setKaamSort(mode) {
 }
 
 function seeMoreKaam() {
-  KAAM_LIMIT += 10;
+  KAAM_LIMIT += 15;
   renderHomeView();
 }
 
@@ -486,9 +488,10 @@ function renderKaamFilteredListHtml() {
   });
 
   const sorted = filtered.slice().sort((a, b) => {
-    const da = taskStage(a) === 'Ho gaya' ? 1 : 0;
-    const db = taskStage(b) === 'Ho gaya' ? 1 : 0;
-    if (da !== db) return da - db;
+    // Stage priority: Pending (Raay = 0) -> To Do (Pakka = 1) -> Done (Ho gaya = 2)
+    const sa = stageOrder(taskStage(a));
+    const sbStage = stageOrder(taskStage(b));
+    if (sa !== sbStage) return sa - sbStage;
     if (KAAM_SORT === 'me_first') {
       const ma = a.owner_id === me ? 0 : 1;
       const mb = b.owner_id === me ? 0 : 1;
