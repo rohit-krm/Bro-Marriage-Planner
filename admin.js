@@ -1,4 +1,31 @@
 
+function confirmClearProjectChat(pid) {
+  const p = APP.projects.find(x => x.project_id === pid);
+  const title = (p && p.naam) || pid;
+  openModal(`
+    <h3 class="modal-title">प्रोजेक्ट चैट साफ़ करें?</h3>
+    <div class="task-sub" style="margin-bottom:12px;"><b>${esc(title)}</b> की सभी पुरानी चैट्स स्थायी रूप से डिलीट हो जाएंगी।</div>
+    <div class="modal-actions">
+      <button type="button" class="btn-ghost" onclick="openAdminItemMenu('project', '${esc(pid)}')">नहीं</button>
+      <button id="admClearChatBtn" type="button" class="btn-primary adm-del-btn" onclick="execClearProjectChat('${esc(pid)}')">हाँ, साफ़ करें</button>
+    </div>
+  `);
+}
+
+async function execClearProjectChat(pid) {
+  const btn = document.getElementById('admClearChatBtn');
+  setBtnBusy(btn, true, 'साफ़...');
+  const { error } = await sb.from('chat').delete().eq('project_id', pid);
+  setBtnBusy(btn, false);
+  if (error) return showToast('Clear chat fail: ' + (error.message || 'error'));
+
+  APP.chatByProject[pid] = [];
+  saveCache();
+  closeModal();
+  showToast('प्रोजेक्ट चैट साफ़ हो गई');
+}
+
+
 async function moveAdminProjectOrder(pid, dir) {
   const sorted = typeof sortProjectsList === 'function' ? sortProjectsList(APP.projects) : APP.projects.slice();
   const idx = sorted.findIndex(p => p.project_id === pid);
@@ -25,6 +52,7 @@ const ADMIN_STATE = {
   open: false,
   tab: 'projects',
   query: '',
+  listLimit: 10,
   usersLoaded: false,
   inviteEditors: new Set(),
   inviteEditorsDirty: false,
@@ -243,6 +271,7 @@ function switchAdminTab(tab) {
   stopAdminLiveMonitor();
   ADMIN_STATE.tab = ['projects', 'tasks', 'hisaab', 'users', 'invite', 'analytics', 'prompt'].includes(tab) ? tab : 'projects';
   ADMIN_STATE.query = '';
+  ADMIN_STATE.listLimit = 10;
   renderAll();
   if (ADMIN_STATE.tab === 'users') loadAdminUsers().then(() => { if (ADMIN_STATE.open) renderAll(); });
   if (ADMIN_STATE.tab === 'prompt') {
@@ -258,6 +287,13 @@ function switchAdminTab(tab) {
 
 function setAdminQuery(val) {
   ADMIN_STATE.query = val;
+  ADMIN_STATE.listLimit = 10;
+  const mount = document.getElementById('admListMount');
+  if (mount) mount.innerHTML = renderAdminTabBody();
+}
+
+function seeMoreAdminList() {
+  ADMIN_STATE.listLimit += 10;
   const mount = document.getElementById('admListMount');
   if (mount) mount.innerHTML = renderAdminTabBody();
 }
@@ -374,7 +410,7 @@ function renderStackedGeoHtml(geoMap, emptyMsg) {
       return { name, unique, repeat, total };
     })
     .sort((a, b) => b.total - a.total)
-    .slice(0, 8);
+    .slice(0, 5);
 
   if (!entries.length) {
     return `<div class="empty-state" style="padding:14px;">${esc(emptyMsg)}</div>`;
@@ -539,7 +575,7 @@ function renderAdminAnalyticsView() {
 
     <div class="task-page-card" style="margin-bottom:12px;">
       <div class="modal-title" style="margin-bottom:10px;">डेली व्यूज़ (/invite)</div>
-      <div class="an-chart" style="grid-template-columns:repeat(${Math.max(1, bars.length)}, 1fr);">${barsHtml}</div>
+      <div class="an-chart compact" style="height:105px; grid-template-columns:repeat(${Math.max(1, bars.length)}, 1fr);">${barsHtml}</div>
     </div>
 
     <div class="geo-legend">
@@ -1110,41 +1146,36 @@ function renderAdminTabBody() {
   }
 
   if (ADMIN_STATE.tab === 'tasks') {
-    const rows = APP.tasks
-      .filter(t => matchAll([t.kaam, t.task_id, t.project_id, prjMap[t.project_id]]))
-      .map(t => {
-        const pName = prjMap[t.project_id];
-        const meta = tokens.length && pName ? `${pName} · ${taskStage(t)}` : taskStage(t);
-        return admRowHtml('task', t.task_id, t.kaam, meta);
-      })
-      .join('');
-    return `<div class="adm-list">${rows || '<div class="empty-state">कुछ नहीं मिला।</div>'}</div>`;
+    const allMatched = APP.tasks.filter(t => matchAll([t.kaam, t.task_id, t.project_id, prjMap[t.project_id]]));
+    const shown = allMatched.slice(0, ADMIN_STATE.listLimit);
+    const rem = Math.max(0, allMatched.length - ADMIN_STATE.listLimit);
+    const rows = shown.map(t => {
+      const pName = prjMap[t.project_id];
+      const meta = tokens.length && pName ? `${pName} · ${taskStage(t)}` : taskStage(t);
+      return admRowHtml('task', t.task_id, t.kaam, meta);
+    }).join('');
+    const moreBtn = rem > 0 ? `<div class="more-wrap"><button type="button" class="more-btn" onclick="seeMoreAdminList()">+ See more (${rem} aur)</button></div>` : '';
+    return `<div class="adm-list">${rows || '<div class="empty-state">कुछ नहीं मिला।</div>'}</div>${moreBtn}`;
   }
 
   if (ADMIN_STATE.tab === 'hisaab') {
-    const rows = (APP.payments || [])
-      .filter(p => {
-        const tsk = p.task_id ? taskMap[p.task_id] : null;
-        const pid = p.project_id || (tsk && tsk.project_id) || '';
-        return matchAll([
-          tsk && tsk.kaam,
-          prjMap[pid],
-          pid,
-          p.paid_to,
-          p.pay_id,
-          p.amount
-        ]);
-      })
-      .map(p => {
-        const tsk = p.task_id ? taskMap[p.task_id] : null;
-        const pid = p.project_id || (tsk && tsk.project_id) || '';
-        const lbl = (tsk && tsk.kaam) || p.paid_to || prjMap[pid] || 'खर्च';
-        const pName = prjMap[pid];
-        const meta = tokens.length && pName ? `${pName} · ${formatINR(p.amount)}` : formatINR(p.amount);
-        return admRowHtml('payment', p.pay_id, lbl, meta);
-      })
-      .join('');
-    return `<div class="adm-list">${rows || '<div class="empty-state">कुछ नहीं मिला।</div>'}</div>`;
+    const allMatched = (APP.payments || []).filter(p => {
+      const tsk = p.task_id ? taskMap[p.task_id] : null;
+      const pid = p.project_id || (tsk && tsk.project_id) || '';
+      return matchAll([tsk && tsk.kaam, prjMap[pid], pid, p.paid_to, p.pay_id, p.amount]);
+    });
+    const shown = allMatched.slice(0, ADMIN_STATE.listLimit);
+    const rem = Math.max(0, allMatched.length - ADMIN_STATE.listLimit);
+    const rows = shown.map(p => {
+      const tsk = p.task_id ? taskMap[p.task_id] : null;
+      const pid = p.project_id || (tsk && tsk.project_id) || '';
+      const lbl = (tsk && tsk.kaam) || p.paid_to || prjMap[pid] || 'खर्च';
+      const pName = prjMap[pid];
+      const meta = tokens.length && pName ? `${pName} · ${formatINR(p.amount)}` : formatINR(p.amount);
+      return admRowHtml('payment', p.pay_id, lbl, meta);
+    }).join('');
+    const moreBtn = rem > 0 ? `<div class="more-wrap"><button type="button" class="more-btn" onclick="seeMoreAdminList()">+ See more (${rem} aur)</button></div>` : '';
+    return `<div class="adm-list">${rows || '<div class="empty-state">कुछ नहीं मिला।</div>'}</div>${moreBtn}`;
   }
 
   if (ADMIN_STATE.tab === 'users') {
@@ -1265,8 +1296,14 @@ function openAdminItemMenu(kind, id) {
     title = p ? `${formatINR(p.amount)} · ${p.paid_to || 'खर्च'}` : id;
   }
 
+  const clearChatBtn = kind === 'project'
+    ? `<button type="button" class="btn-ghost" style="color:#B45309; border-color:#FDE68A; background:#FFFBEB;"
+        onclick="confirmClearProjectChat('${esc(id)}')">🧹 Clear Chat</button>`
+    : '';
+
   openModal(`
     <h3 class="modal-title">${esc(title)}</h3>
+    ${clearChatBtn ? `<div style="margin:8px 0 4px;">${clearChatBtn}</div>` : ''}
     <div class="modal-actions" style="justify-content:space-between;">
       <button type="button" class="btn-ghost" style="color:var(--no);"
         onclick="confirmAdminDelete('${kind}', '${esc(id)}')">डिलीट करें</button>

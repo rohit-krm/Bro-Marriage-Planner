@@ -1,8 +1,13 @@
+const EXPORT_STATE = {
+  open: location.pathname.replace(/^\/+|\/+$/g, '') === 'export',
+  selectedType: 'full'
+};
+
 const EXPORT_TYPES = [
   {
     id: 'full',
     title: 'Sampoorna Vivah Report',
-    sub: 'Projects + Kaam + Hisaab + Nimantran sab ek saath'
+    sub: 'Project-Wise + Kaam-Wise Hisaab ek hi report mein'
   },
   {
     id: 'prj_hisaab',
@@ -15,13 +20,18 @@ const EXPORT_TYPES = [
     sub: 'Har kaam ka Tay, Diya, Baaki aur total sum'
   },
   {
+    id: 'guests',
+    title: 'Nimantran (Guest) List Report',
+    sub: 'Samuh-wise (Gaon / Rishtedar / Shahar) poori atithi soochi'
+  },
+  {
     id: 'projects',
     title: 'Projects Summary Report',
     sub: 'Har project ki tarikh, progress aur kaam ki ginti'
   },
   {
     id: 'tasks',
-    title: 'Kaam (Tasks) Report',
+    title: 'Sabhi Kaam (Tasks) Report',
     sub: 'To Do, Pending aur Done kaam ki poori list'
   },
   {
@@ -31,47 +41,75 @@ const EXPORT_TYPES = [
   }
 ];
 
-let SELECTED_EXPORT_TYPE = 'full';
-
-function openExportModal() {
+async function openExportModal(pushUrl = true, presetType = '') {
   if (typeof isRestrictedReadOnlyRole === 'function' && isRestrictedReadOnlyRole()) {
     return showToast('Aapko Report Export ki anumati nahi hai');
   }
-  const optsHtml = EXPORT_TYPES.map(o => `
-    <button type="button" class="exp-opt ${SELECTED_EXPORT_TYPE === o.id ? 'active' : ''}"
-      data-exp-id="${o.id}" onclick="selectExportType('${o.id}')">
-      <div class="exp-opt-top">
-        <b>${esc(o.title)}</b>
-        <span class="exp-chk">${SELECTED_EXPORT_TYPE === o.id ? '✓' : ''}</span>
-      </div>
-      <div class="exp-opt-sub">${esc(o.sub)}</div>
-    </button>
-  `).join('');
+  if (typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open) {
+    if (typeof stopAdminPreviewAudio === 'function') stopAdminPreviewAudio();
+    ADMIN_STATE.open = false;
+  }
+  if (typeof ACTIVITY_STATE !== 'undefined') ACTIVITY_STATE.open = false;
+  if (typeof AI_STATE !== 'undefined') AI_STATE.open = false;
+  if (typeof INVITE_STUDIO_STATE !== 'undefined') INVITE_STUDIO_STATE.open = false;
 
-  openModal(`
-    <div class="inv-modal-head">
-      <h3 class="modal-title" style="margin:0;">Report Export</h3>
-      <button type="button" class="inv-modal-close" onclick="closeModal()" aria-label="Band karein">✕</button>
-    </div>
-    <div class="task-sub" style="margin-bottom:10px;">Report ka prakar chunein aur PDF ya Image download karein:</div>
-    <div class="exp-opt-list">${optsHtml}</div>
-    <div class="paise-grid" style="margin-top:12px;">
-      <button id="expPdfBtn" type="button" class="btn-primary" style="padding:10px 12px;"
-        onclick="runExport('pdf')">📄 PDF Report</button>
-      <button id="expImgBtn" type="button" class="btn-ghost" style="padding:10px 12px;"
-        onclick="runExport('image')">🖼️ Image (PNG)</button>
-    </div>
-  `);
+  if (presetType) EXPORT_STATE.selectedType = presetType;
+  EXPORT_STATE.open = true;
+  if (pushUrl && location.pathname !== '/export') {
+    history.pushState({ exportPage: true }, '', '/export');
+  }
+  if (typeof ensureGuestsLoaded === 'function') {
+    ensureGuestsLoaded();
+  }
+  renderAll();
+}
+
+function closeExportPage(pushUrl = true) {
+  EXPORT_STATE.open = false;
+  if (pushUrl && location.pathname === '/export') {
+    history.pushState({ vivahGuard: true }, '', '/' + (APP.homeTab || 'home'));
+  }
+  renderAll();
 }
 
 function selectExportType(id) {
-  SELECTED_EXPORT_TYPE = id;
+  EXPORT_STATE.selectedType = id;
   document.querySelectorAll('.exp-opt').forEach(el => {
     const active = el.dataset.expId === id;
     el.classList.toggle('active', active);
     const chk = el.querySelector('.exp-chk');
     if (chk) chk.innerText = active ? '✓' : '';
   });
+}
+
+function renderExportPageView() {
+  const optsHtml = EXPORT_TYPES.map(o => `
+    <button type="button" class="exp-opt ${EXPORT_STATE.selectedType === o.id ? 'active' : ''}"
+      data-exp-id="${o.id}" onclick="selectExportType('${o.id}')">
+      <div class="exp-opt-top">
+        <b>${esc(o.title)}</b>
+        <span class="exp-chk">${EXPORT_STATE.selectedType === o.id ? '✓' : ''}</span>
+      </div>
+      <div class="exp-opt-sub">${esc(o.sub)}</div>
+    </button>
+  `).join('');
+
+  return `
+    <div class="ws-body">
+      <div class="adm-wrap" style="padding-bottom:32px;">
+        <div class="task-page-card">
+          <div class="task-sub" style="margin-bottom:10px;">Report ka prakar chunein aur PDF ya Image (PNG) download karein:</div>
+          <div class="exp-opt-list">${optsHtml}</div>
+          <div class="paise-grid" style="margin-top:14px;">
+            <button id="expPdfBtn" type="button" class="btn-primary" style="padding:11px 14px;"
+              onclick="runExport('pdf')">📄 PDF Download</button>
+            <button id="expImgBtn" type="button" class="btn-ghost" style="padding:11px 14px;"
+              onclick="runExport('image')">🖼️ Image (PNG)</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
 }
 
 function buildExportStamp() {
@@ -117,10 +155,8 @@ function buildReportSectionsHtml(type) {
   const taskMap = {};
   (APP.tasks || []).forEach(t => { taskMap[t.task_id] = t.kaam; });
   const tot = overallMoneyTotals();
-
   const sortedProjects = (typeof sortProjectsList === 'function' ? sortProjectsList(APP.projects || []) : (APP.projects || []));
 
-  // 1. Project-Wise Hisaab Report
   if (type === 'prj_hisaab') {
     let sumTay = 0, sumDiya = 0, sumBaaki = 0;
     const rows = sortedProjects.map((p, i) => {
@@ -155,9 +191,7 @@ function buildReportSectionsHtml(type) {
             <th class="num">Baaki</th>
           </tr>
         </thead>
-        <tbody>
-          ${rows || '<tr><td colspan="5" class="empty-line">Koi project nahi hai.</td></tr>'}
-        </tbody>
+        <tbody>${rows || '<tr><td colspan="5" class="empty-line">Koi project nahi hai.</td></tr>'}</tbody>
         <tfoot>
           <tr class="tot-row">
             <td colspan="2"><b>TOTAL (${sortedProjects.length} Projects)</b></td>
@@ -170,11 +204,9 @@ function buildReportSectionsHtml(type) {
     `;
   }
 
-  // 2. Kaam-Wise Hisaab Report
   if (type === 'task_hisaab') {
     const activeTasks = (APP.tasks || []).filter(t => taskStage(t) !== 'Archive').slice().sort(compareByDateAsc);
     let sumTay = 0, sumDiya = 0, sumBaaki = 0;
-
     const rows = activeTasks.map((t, i) => {
       const tay = t.budget != null && t.budget !== '' ? (Number(t.budget) || 0) : 0;
       const diya = taskPaidSum(t.task_id);
@@ -210,9 +242,7 @@ function buildReportSectionsHtml(type) {
             <th class="num">Baaki</th>
           </tr>
         </thead>
-        <tbody>
-          ${rows || '<tr><td colspan="5" class="empty-line">Koi kaam nahi hai.</td></tr>'}
-        </tbody>
+        <tbody>${rows || '<tr><td colspan="5" class="empty-line">Koi kaam nahi hai.</td></tr>'}</tbody>
         <tfoot>
           <tr class="tot-row">
             <td colspan="2"><b>TOTAL (${activeTasks.length} Kaam)</b></td>
@@ -225,7 +255,45 @@ function buildReportSectionsHtml(type) {
     `;
   }
 
-  // 3. Projects Summary Report
+  if (type === 'guests') {
+    const list = Array.isArray(APP.guests) ? APP.guests : [];
+    const sentN = list.filter(g => g.status === 'Bheja gaya' || g.status === 'Confirm').length;
+    const baakiN = list.length - sentN;
+    const rows = list.map((g, i) => {
+      const by = resolvePersonName(g.given_by, g.given_by_name) || '—';
+      const sent = g.status === 'Bheja gaya' || g.status === 'Confirm';
+      return `
+        <tr>
+          <td class="c-num">${i + 1}</td>
+          <td><b>${esc(g.guest_name)}</b></td>
+          <td>${esc([g.city, g.side].filter(Boolean).join(' · ') || '—')}</td>
+          <td>${esc(by)}</td>
+          <td class="nowrap ${sent ? 'ok' : 'due'}"><b>${sent ? 'Bheja gaya' : 'Baaki'}</b></td>
+        </tr>
+      `;
+    }).join('');
+
+    return `
+      <div class="sum-strip">
+        <div class="sum-cell"><span>Kul Atithi</span><b>${list.length}</b></div>
+        <div class="sum-cell"><span>Bheja gaya</span><b class="ok">${sentN}</b></div>
+        <div class="sum-cell"><span>Baaki</span><b class="due">${baakiN}</b></div>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th style="width:28px;">#</th>
+            <th>Atithi ka Naam</th>
+            <th>Shahar / Samooh</th>
+            <th>Zimmedar</th>
+            <th>Card Status</th>
+          </tr>
+        </thead>
+        <tbody>${rows || '<tr><td colspan="5" class="empty-line">Koi atithi darj nahi hai.</td></tr>'}</tbody>
+      </table>
+    `;
+  }
+
   if (type === 'projects') {
     const rows = sortedProjects.map((p, i) => {
       const m = projectMoneyTotals(p.project_id);
@@ -260,7 +328,6 @@ function buildReportSectionsHtml(type) {
     `;
   }
 
-  // 4. Tasks Report
   if (type === 'tasks') {
     const activeTasks = (APP.tasks || []).filter(t => taskStage(t) !== 'Archive').slice().sort(compareByDateAsc);
     const rows = activeTasks.map((t, i) => {
@@ -293,7 +360,6 @@ function buildReportSectionsHtml(type) {
     `;
   }
 
-  // 5. Bhugtan Ledger
   if (type === 'hisaab') {
     const pays = (APP.payments || []).slice().sort((a, b) => String(b.paid_on || '').localeCompare(String(a.paid_on || '')));
     const rows = pays.map((p, i) => {
@@ -331,7 +397,6 @@ function buildReportSectionsHtml(type) {
     `;
   }
 
-  // 6. Sampoorna Report (Default)
   return `
     ${buildReportSectionsHtml('prj_hisaab')}
     <div class="sub-hd" style="margin-top:16px;">Kaam-Wise Hisaab Vivaran</div>
@@ -380,13 +445,16 @@ function createExportHostDom(titleText, innerHtml) {
 }
 
 async function runExport(format) {
-  const meta = EXPORT_TYPES.find(x => x.id === SELECTED_EXPORT_TYPE) || EXPORT_TYPES[0];
+  const meta = EXPORT_TYPES.find(x => x.id === EXPORT_STATE.selectedType) || EXPORT_TYPES[0];
   const btn = document.getElementById(format === 'pdf' ? 'expPdfBtn' : 'expImgBtn');
   setBtnBusy(btn, true, format === 'pdf' ? 'PDF...' : 'Image...');
 
   let host = null;
   try {
     const html2pdf = await loadHtml2PdfLib();
+    if (meta.id === 'guests' && typeof ensureGuestsLoaded === 'function') {
+      await ensureGuestsLoaded();
+    }
     const bodyHtml = buildReportSectionsHtml(meta.id);
     host = createExportHostDom(meta.title, bodyHtml);
     const rootEl = host.querySelector('#pdfRenderRoot');
@@ -416,7 +484,6 @@ async function runExport(format) {
         showToast('Image download ho gayi');
       }
     }
-    closeModal();
   } catch (e) {
     if (host) host.remove();
     showToast('Export fail ho gaya');

@@ -2611,3 +2611,100 @@ button, input, textarea, select { font-family: inherit; }
   color: #52525B;
   border-color: #E4E4E7;
 }
+
+/* Compact Grouped Guest Table & Icon Detail Modal */
+.gst-grp-sec {
+  margin-bottom: 12px;
+}
+.gst-grp-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 5px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--accent);
+}
+.gst-grp-cnt {
+  background: var(--accent-soft);
+  color: var(--accent);
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+}
+.gst-compact-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+.gst-compact-tbl tr {
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+.gst-compact-tbl tr:last-child {
+  border-bottom: none;
+}
+.gst-compact-tbl tr:hover {
+  background: #FAF8F5;
+}
+.gst-compact-tbl tr.gst-tr-done {
+  background: #FAFAFA;
+  opacity: 0.78;
+}
+.gst-compact-tbl td {
+  padding: 9px 11px;
+  vertical-align: middle;
+}
+.gst-chk-sm {
+  width: 19px;
+  height: 19px;
+  font-size: 0.7rem;
+}
+.gst-td-name {
+  font-weight: 700;
+  color: var(--ink);
+  max-width: 170px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gst-td-loc {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+  max-width: 95px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gst-ic-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 8px;
+}
+.gst-ic-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 0.88rem;
+  color: var(--ink);
+}
+.gst-ic-box {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.gst-ic-val {
+  font-weight: 600;
+  line-height: 1.35;
+}
+.an-chart.compact {
+  height: 105px;
+  padding-top: 4px;
+}

@@ -3,9 +3,6 @@ function sortProjectsList(list) {
     const oa = a.sort_order != null ? Number(a.sort_order) : 9999;
     const ob = b.sort_order != null ? Number(b.sort_order) : 9999;
     if (oa !== ob) return oa - ob;
-    const da = String(a.tarikh || '9999-99-99').slice(0, 10);
-    const db = String(b.tarikh || '9999-99-99').slice(0, 10);
-    if (da !== db) return da.localeCompare(db);
     return String(a.project_id || '').localeCompare(String(b.project_id || ''));
   });
 }
@@ -71,6 +68,12 @@ if (INITIAL_CLEAN_PATH === 'admin' && typeof ADMIN_STATE !== 'undefined') {
 }
 if (INITIAL_CLEAN_PATH === 'activity' && typeof ACTIVITY_STATE !== 'undefined') {
   ACTIVITY_STATE.open = true;
+}
+if (INITIAL_CLEAN_PATH === 'invite-studio' && typeof INVITE_STUDIO_STATE !== 'undefined') {
+  INVITE_STUDIO_STATE.open = true;
+}
+if (INITIAL_CLEAN_PATH === 'export' && typeof EXPORT_STATE !== 'undefined') {
+  EXPORT_STATE.open = true;
 }
 
 function canEditInviteStudio() {
@@ -270,11 +273,18 @@ function goHome(forceHomeTab = false) {
     closeActivityLog(true);
     return;
   }
-  if (typeof INVITE_STUDIO_STATE !== 'undefined' && INVITE_STUDIO_STATE.open) {
-    closeInviteStudio();
+  if (typeof EXPORT_STATE !== 'undefined' && EXPORT_STATE.open) {
+    closeExportPage(true);
     return;
   }
   if (typeof INVITE_STUDIO_STATE !== 'undefined' && INVITE_STUDIO_STATE.open) {
+    closeInviteStudio(true);
+    return;
+  }
+  if (typeof INVITE_STUDIO_STATE !== 'undefined' && INVITE_STUDIO_STATE.open) {
+    if (location.pathname !== '/invite-studio') {
+      history.replaceState({ inviteStudio: true }, '', '/invite-studio');
+    }
     syncHeaderMode(null);
     syncBottomNav(false);
     prjView.classList.add('hidden');
@@ -283,6 +293,21 @@ function goHome(forceHomeTab = false) {
     home.style.display = 'flex';
     home.style.flexDirection = 'column';
     home.innerHTML = renderInviteStudioView();
+    return;
+  }
+
+  if (typeof EXPORT_STATE !== 'undefined' && EXPORT_STATE.open) {
+    if (location.pathname !== '/export') {
+      history.replaceState({ exportPage: true }, '', '/export');
+    }
+    syncHeaderMode(null);
+    syncBottomNav(false);
+    prjView.classList.add('hidden');
+    home.classList.remove('hidden', 'has-bnav');
+    home.style.padding = '0';
+    home.style.display = 'flex';
+    home.style.flexDirection = 'column';
+    home.innerHTML = renderExportPageView();
     return;
   }
 
@@ -524,13 +549,17 @@ function syncHeaderAction(prj) {
   // Sub-pages (Admin / Activity / Invite Studio)
   if ((typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open) ||
       (typeof ACTIVITY_STATE !== 'undefined' && ACTIVITY_STATE.open) ||
-      (typeof INVITE_STUDIO_STATE !== 'undefined' && INVITE_STUDIO_STATE.open)) {
+      (typeof INVITE_STUDIO_STATE !== 'undefined' && INVITE_STUDIO_STATE.open) ||
+      (typeof EXPORT_STATE !== 'undefined' && EXPORT_STATE.open)) {
     btn.classList.add('hidden');
     return;
   }
 
   // AI Saathi page
   if (typeof INVITE_STUDIO_STATE !== 'undefined' && INVITE_STUDIO_STATE.open) {
+    if (location.pathname !== '/invite-studio') {
+      history.replaceState({ inviteStudio: true }, '', '/invite-studio');
+    }
     syncHeaderMode(null);
     syncBottomNav(false);
     prjView.classList.add('hidden');
@@ -539,6 +568,21 @@ function syncHeaderAction(prj) {
     home.style.display = 'flex';
     home.style.flexDirection = 'column';
     home.innerHTML = renderInviteStudioView();
+    return;
+  }
+
+  if (typeof EXPORT_STATE !== 'undefined' && EXPORT_STATE.open) {
+    if (location.pathname !== '/export') {
+      history.replaceState({ exportPage: true }, '', '/export');
+    }
+    syncHeaderMode(null);
+    syncBottomNav(false);
+    prjView.classList.add('hidden');
+    home.classList.remove('hidden', 'has-bnav');
+    home.style.padding = '0';
+    home.style.display = 'flex';
+    home.style.flexDirection = 'column';
+    home.innerHTML = renderExportPageView();
     return;
   }
 
@@ -632,6 +676,16 @@ function syncHeaderMode(prj) {
     brand.classList.add('hidden');
     slot.classList.remove('hidden');
     document.getElementById('hdrPrjTitle').innerText = 'Admin Portal';
+    document.getElementById('hdrPrjSub').innerText = APP.appName;
+    syncHeaderAction(null);
+    return;
+  }
+
+  if (typeof EXPORT_STATE !== 'undefined' && EXPORT_STATE.open && APP.authState === 'ready') {
+    bar.classList.add('in-project');
+    brand.classList.add('hidden');
+    slot.classList.remove('hidden');
+    document.getElementById('hdrPrjTitle').innerText = 'Report Export';
     document.getElementById('hdrPrjSub').innerText = APP.appName;
     syncHeaderAction(null);
     return;
@@ -828,6 +882,14 @@ function renderAll() {
       openActivityLog(true);
       return;
     }
+    if (typeof INVITE_STUDIO_STATE !== 'undefined' && INVITE_STUDIO_STATE.open && canEditInviteStudio()) {
+      openInviteStudio(true);
+      return;
+    }
+    if (typeof EXPORT_STATE !== 'undefined' && EXPORT_STATE.open && !isRestrictedReadOnlyRole()) {
+      openExportModal(true);
+      return;
+    }
   }
 
   if (typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open) {
@@ -865,6 +927,9 @@ function renderAll() {
   }
 
   if (typeof INVITE_STUDIO_STATE !== 'undefined' && INVITE_STUDIO_STATE.open) {
+    if (location.pathname !== '/invite-studio') {
+      history.replaceState({ inviteStudio: true }, '', '/invite-studio');
+    }
     syncHeaderMode(null);
     syncBottomNav(false);
     prjView.classList.add('hidden');
@@ -873,6 +938,21 @@ function renderAll() {
     home.style.display = 'flex';
     home.style.flexDirection = 'column';
     home.innerHTML = renderInviteStudioView();
+    return;
+  }
+
+  if (typeof EXPORT_STATE !== 'undefined' && EXPORT_STATE.open) {
+    if (location.pathname !== '/export') {
+      history.replaceState({ exportPage: true }, '', '/export');
+    }
+    syncHeaderMode(null);
+    syncBottomNav(false);
+    prjView.classList.add('hidden');
+    home.classList.remove('hidden', 'has-bnav');
+    home.style.padding = '0';
+    home.style.display = 'flex';
+    home.style.flexDirection = 'column';
+    home.innerHTML = renderExportPageView();
     return;
   }
 
@@ -1159,10 +1239,9 @@ function renderHomeView() {
         <button class="rec-row ${overdueN > 0 ? 'row-overdue' : ''}" onclick="openProject('${pr.project_id}', 'task')">
           <div class="prj-left">
             <div class="prj-folder" aria-hidden="true">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
               </svg>
-              <span class="prj-num">${esc(seq)}</span>
             </div>
             <div style="min-width:0; flex:1;">
               <div class="rec-name">${esc(pr.naam)}</div>
@@ -1312,6 +1391,9 @@ function syncVisualViewport() {
   document.documentElement.style.setProperty('--vvh', window.visualViewport.height + 'px');
   window.scrollTo(0, 0);
   if (typeof INVITE_STUDIO_STATE !== 'undefined' && INVITE_STUDIO_STATE.open) {
+    if (location.pathname !== '/invite-studio') {
+      history.replaceState({ inviteStudio: true }, '', '/invite-studio');
+    }
     syncHeaderMode(null);
     syncBottomNav(false);
     prjView.classList.add('hidden');
@@ -1320,6 +1402,21 @@ function syncVisualViewport() {
     home.style.display = 'flex';
     home.style.flexDirection = 'column';
     home.innerHTML = renderInviteStudioView();
+    return;
+  }
+
+  if (typeof EXPORT_STATE !== 'undefined' && EXPORT_STATE.open) {
+    if (location.pathname !== '/export') {
+      history.replaceState({ exportPage: true }, '', '/export');
+    }
+    syncHeaderMode(null);
+    syncBottomNav(false);
+    prjView.classList.add('hidden');
+    home.classList.remove('hidden', 'has-bnav');
+    home.style.padding = '0';
+    home.style.display = 'flex';
+    home.style.flexDirection = 'column';
+    home.innerHTML = renderExportPageView();
     return;
   }
 
@@ -1377,6 +1474,22 @@ window.addEventListener('popstate', () => {
   }
   if (typeof ACTIVITY_STATE !== 'undefined' && ACTIVITY_STATE.open && clean !== 'activity') {
     closeActivityLog(false);
+    return;
+  }
+  if (clean === 'invite-studio' && typeof INVITE_STUDIO_STATE !== 'undefined' && canEditInviteStudio()) {
+    openInviteStudio(false);
+    return;
+  }
+  if (typeof INVITE_STUDIO_STATE !== 'undefined' && INVITE_STUDIO_STATE.open && clean !== 'invite-studio') {
+    closeInviteStudio(false);
+    return;
+  }
+  if (clean === 'export' && typeof EXPORT_STATE !== 'undefined' && !isRestrictedReadOnlyRole()) {
+    openExportModal(false);
+    return;
+  }
+  if (typeof EXPORT_STATE !== 'undefined' && EXPORT_STATE.open && clean !== 'export') {
+    closeExportPage(false);
     return;
   }
 

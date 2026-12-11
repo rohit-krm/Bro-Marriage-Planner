@@ -5,7 +5,7 @@ const INVITE_STUDIO_STATE = {
   stories: []
 };
 
-async function openInviteStudio() {
+async function openInviteStudio(pushUrl = true) {
   if (APP.authState !== 'ready') return;
   if (typeof canEditInviteStudio === 'function' && !canEditInviteStudio()) {
     return showToast('Aapko Invite Studio ki anumati nahi hai');
@@ -14,7 +14,11 @@ async function openInviteStudio() {
   if (typeof ACTIVITY_STATE !== 'undefined') ACTIVITY_STATE.open = false;
   if (typeof AI_STATE !== 'undefined') AI_STATE.open = false;
 
+  if (typeof EXPORT_STATE !== 'undefined') EXPORT_STATE.open = false;
   INVITE_STUDIO_STATE.open = true;
+  if (pushUrl && location.pathname !== '/invite-studio') {
+    history.pushState({ inviteStudio: true }, '', '/invite-studio');
+  }
   INVITE_STUDIO_STATE.loading = true;
   renderAll();
 
@@ -23,8 +27,11 @@ async function openInviteStudio() {
   if (INVITE_STUDIO_STATE.open) renderAll();
 }
 
-function closeInviteStudio() {
+function closeInviteStudio(pushUrl = true) {
   INVITE_STUDIO_STATE.open = false;
+  if (pushUrl && location.pathname === '/invite-studio') {
+    history.pushState({ vivahGuard: true }, '', '/' + (APP.homeTab || 'home'));
+  }
   renderAll();
 }
 

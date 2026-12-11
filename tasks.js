@@ -536,8 +536,12 @@ function renderHomeKaamHtml() {
       </button>
     </div>
 
-    <input class="modal-inp adm-search" value="${esc(KAAM_QUERY)}"
-      oninput="setKaamQuery(this.value)" placeholder="Kaam, project ya zimmedar khojein..." />
+    <div style="display:flex; gap:6px; align-items:center; margin-bottom:10px;">
+      <input class="modal-inp adm-search" style="margin-bottom:0; flex:1;" value="${esc(KAAM_QUERY)}"
+        oninput="setKaamQuery(this.value)" placeholder="Kaam, project ya zimmedar khojein..." />
+      ${!(typeof isRestrictedReadOnlyRole === 'function' && isRestrictedReadOnlyRole()) ? `<button type="button" class="hdr-act-btn" style="height:40px; border-radius:10px;"
+        onclick="openExportModal(true, 'tasks')" title="Kaam Export">⬇ Export</button>` : ''}
+    </div>
 
     <div id="kaamListMount">${renderKaamFilteredListHtml()}</div>
   `;
