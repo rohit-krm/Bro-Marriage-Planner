@@ -2708,3 +2708,11 @@ button, input, textarea, select { font-family: inherit; }
   height: 105px;
   padding-top: 4px;
 }
+
+/* Strict Single-Line Ellipsis for Project Titles */
+.prj-title-1line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
