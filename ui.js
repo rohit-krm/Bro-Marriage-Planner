@@ -1,13 +1,39 @@
-function roundDiyaFloorK(n) {
+function ensureRingBrandBadge() {
+  const badge = document.querySelector('#homeBrand .brand-badge');
+  if (!badge || badge.dataset.ringReady === '1') return;
+  badge.dataset.ringReady = '1';
+  badge.innerHTML = `
+    <svg width="22" height="22" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+      <circle cx="15.5" cy="21.5" r="8.5" stroke="#FFFFFF" stroke-width="3"></circle>
+      <circle cx="24.5" cy="21.5" r="8.5" stroke="#FCD34D" stroke-width="3"></circle>
+      <polygon points="15.5,7 18.5,11.5 12.5,11.5" fill="#FCD34D"></polygon>
+    </svg>
+  `;
+}
+
+function formatCompactMoney(n, mode) {
   const num = Math.max(0, Number(n) || 0);
-  if (num >= 1000) return '~₹' + Math.floor(num / 1000) + 'k';
+  if (num >= 100000) {
+    const lakhs = num / 100000;
+    const rounded = mode === 'ceil'
+      ? Math.ceil(lakhs * 100) / 100
+      : Math.floor(lakhs * 100) / 100;
+    const cleanStr = Number(rounded.toFixed(2)).toString();
+    return '₹' + cleanStr + 'L';
+  }
+  if (num >= 1000) {
+    const kVal = mode === 'ceil' ? Math.ceil(num / 1000) : Math.floor(num / 1000);
+    return '₹' + kVal + 'k';
+  }
   return '₹' + Math.round(num);
 }
 
+function roundDiyaFloorK(n) {
+  return formatCompactMoney(n, 'floor');
+}
+
 function roundTayCeilK(n) {
-  const num = Math.max(0, Number(n) || 0);
-  if (num >= 1000) return '~₹' + Math.ceil(num / 1000) + 'k';
-  return '₹' + Math.round(num);
+  return formatCompactMoney(n, 'ceil');
 }
 
 function canUseAiSaathi() {
@@ -232,6 +258,7 @@ function goHome() {
   }
   TASK_PAGE_MONEY_OPEN = false;
   TASK_PAGE_FOCUS_OWNER = false;
+  APP.homeTab = 'home';
   APP.projectId = null;
   APP.focusTaskId = null;
   APP.subTab = 'task';
@@ -574,6 +601,7 @@ function syncHeaderMode(prj) {
     return;
   }
 
+  ensureRingBrandBadge();
   document.getElementById('appTitle').innerText = rootHeaderTitle();
 
   if (prj && APP.authState === 'ready') {
@@ -588,7 +616,10 @@ function syncHeaderMode(prj) {
       document.getElementById('hdrPrjSub').innerText = 'Project: ' + prj.naam;
     } else {
       document.getElementById('hdrPrjTitle').innerText = prj.naam;
-      document.getElementById('hdrPrjSub').innerText = formatDayMon(prj.tarikh) || '';
+      const dtPart = formatDayMon(prj.tarikh) || '';
+      const money = typeof projectMoneyTotals === 'function' ? projectMoneyTotals(prj.project_id) : { hasMoney: false };
+      const moneyPart = money.hasMoney ? `${roundDiyaFloorK(money.paid)} / ${roundTayCeilK(money.budget)}` : '';
+      document.getElementById('hdrPrjSub').innerText = [dtPart, moneyPart].filter(Boolean).join(' · ');
     }
   } else {
     bar.classList.remove('in-project');
@@ -1027,20 +1058,19 @@ function renderHomeView() {
         ? `<span class="prj-money-theme"><b class="m-diya">${esc(roundDiyaFloorK(money.paid))}</b> <span style="color:var(--muted);">/</span> <b class="m-tay">${esc(roundTayCeilK(money.budget))}</b></span>`
         : (noteText ? `<span class="task-meta-note-inline">${esc(noteText)}</span>` : '');
 
-      const undecidedChip = undecidedN > 0 ? `<span class="prj-raay-chip">${undecidedN} undecided</span>` : '';
       const overdueChip = overdueN > 0 ? `<span class="overdue-date-blink">⚠ ${overdueN}</span>` : '';
-      const taskCountChip = (todoN > 0 || doneN > 0)
-        ? `<span class="prj-task-stat"><b>${doneN}</b>/${todoN + doneN} done</span>`
-        : '';
+      let statusChip = '';
+      if (undecidedN > 0) {
+        statusChip = `<span class="prj-raay-chip">${undecidedN} undecided</span>`;
+      } else if (todoN > 0 || doneN > 0) {
+        statusChip = `<span class="prj-task-stat"><b>${doneN}</b>/${todoN + doneN} done</span>`;
+      }
 
       const rightHtml = `
-        <div style="display:flex; flex-direction:column; align-items:flex-end; gap:4px;">
-          <div style="display:flex; align-items:center; gap:5px;">
-            ${overdueChip}
-            ${undecidedChip}
-            ${taskCountChip}
-            <span class="rec-chev">›</span>
-          </div>
+        <div style="display:flex; align-items:center; gap:6px;">
+          ${overdueChip}
+          ${statusChip}
+          <span class="rec-chev">›</span>
         </div>
       `;
 

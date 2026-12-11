@@ -398,7 +398,7 @@ button, input, textarea, select { font-family: inherit; }
   border: none;
   border-bottom: 1px solid var(--line);
   background: transparent;
-  padding: 15px 16px;
+  padding: 18px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2519,4 +2519,10 @@ button, input, textarea, select { font-family: inherit; }
   font-weight: 800;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
+}
+
+.ai-tbl-first {
+  white-space: nowrap;
+  font-weight: 700;
+  color: var(--accent);
 }

@@ -586,7 +586,7 @@ async function saveInviteEditorsList() {
   const updates = pool.map(u => {
     const nextVal = selectedIds.includes(u.id);
     if (Boolean(u.can_edit_invite) === nextVal) return Promise.resolve({ error: null });
-    return sb.from('users').update({ can_edit_invite: nextVal }).eq('id', u.id);
+    return sb.from('users').update({ can_edit_invite: nextVal }).eq('id', u.id).select('id');
   });
 
   const results = await Promise.all(updates);
@@ -626,7 +626,7 @@ async function saveAiEditorsList() {
     const r = normalizeUserRole(u.status);
     const nextVal = (r === 'Admin' || r === 'Member') ? true : selectedIds.includes(u.id);
     if (Boolean(u.can_use_ai) === nextVal) return Promise.resolve({ error: null });
-    return sb.from('users').update({ can_use_ai: nextVal }).eq('id', u.id);
+    return sb.from('users').update({ can_use_ai: nextVal }).eq('id', u.id).select('id');
   });
 
   const results = await Promise.all(updates);
@@ -1402,24 +1402,35 @@ async function saveAdminUserInline(uid, btn) {
   }
 
   setBtnBusy(btn, true, '');
-  const { error } = await sb
+  const { data: updatedRows, error } = await sb
     .from('users')
     .update({ status, ai_credits, bonus_credits, ai_credits_date: todayStr, allowed_projects })
-    .eq('id', uid);
+    .eq('id', uid)
+    .select('id, status');
   setBtnBusy(btn, false);
   if (error) return showToast('Update fail: ' + (error.message || 'error'));
+  if (!updatedRows || !updatedRows.length) {
+    return showToast('Permission blocked: Supabase Admin RLS SQL run karein');
+  }
 
   stEl.dataset.orig = status;
   bonusEl.dataset.orig = String(bonus_credits);
   btn.disabled = true;
 
-  if (u) Object.assign(u, { status, ai_credits, bonus_credits, ai_credits_date: todayStr, allowed_projects });
+  const isStaff = status === 'Admin' || status === 'Member';
+  const nextCanAi = isStaff ? true : Boolean(u && u.can_use_ai);
+  if (u) Object.assign(u, { status, ai_credits, bonus_credits, ai_credits_date: todayStr, allowed_projects, can_use_ai: nextCanAi });
+  if (nextCanAi) ADMIN_STATE.aiEditors.add(uid);
+  else ADMIN_STATE.aiEditors.delete(uid);
+
   if (uid === myUid()) {
-    if (APP.profile) Object.assign(APP.profile, { status, allowed_projects });
+    if (APP.profile) Object.assign(APP.profile, { status, allowed_projects, can_use_ai: nextCanAi });
     if (typeof AI_STATE !== 'undefined') AI_STATE.credits = ai_credits + bonus_credits;
   }
   saveCache();
   showToast('Save ho gaya');
+  const mount = document.getElementById('admListMount');
+  if (mount && ADMIN_STATE.tab === 'users') mount.innerHTML = renderAdminTabBody();
 }
 
 async function saveAdminInvite(successMsg) {

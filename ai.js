@@ -736,9 +736,12 @@ function formatAiReplyHtml(text) {
       const ths = headers.map((h, idx) =>
         `<th style="text-align:${idx === headers.length - 1 ? 'right' : 'left'};">${esc(h)}</th>`
       ).join('');
+      const fmtCell = raw => esc(raw || '—')
+        .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+        .replace(/(^|[^\w])\*([^*\n]+)\*/g, '$1<b>$2</b>');
       const trs = bodyRows.map(r => `
         <tr>${headers.map((_, idx) =>
-          `<td style="text-align:${idx === headers.length - 1 ? 'right' : 'left'};">${esc(r[idx] || '—')}</td>`
+          `<td class="${idx === 0 ? 'ai-tbl-first' : ''}" style="text-align:${idx === headers.length - 1 ? 'right' : 'left'};">${fmtCell(r[idx])}</td>`
         ).join('')}</tr>
       `).join('');
       out.push(`<div class="ai-md-tbl-wrap"><table class="ai-md-tbl"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>`);
