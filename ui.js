@@ -1,3 +1,8 @@
+function isRestrictedReadOnlyRole() {
+  const r = String((APP.profile && (APP.profile.status || APP.profile.role)) || '').trim().toLowerCase();
+  return r === 'viewer' || r === 'limited';
+}
+
 function ensureRingBrandBadge() {
   const badge = document.querySelector('#homeBrand .brand-badge');
   if (!badge || badge.dataset.ringReady === '1') return;
@@ -141,11 +146,11 @@ function updateProfileUi() {
   }
 
   const csvBtn = ensureCsvMenuItem();
-  if (csvBtn) csvBtn.classList.toggle('hidden', APP.authState !== 'ready');
+  if (csvBtn) csvBtn.classList.toggle('hidden', APP.authState !== 'ready' || isRestrictedReadOnlyRole());
 
   if (typeof ensureActivityMenuItem === 'function') {
     const actBtn = ensureActivityMenuItem();
-    if (actBtn) actBtn.classList.toggle('hidden', APP.authState !== 'ready' || limited);
+    if (actBtn) actBtn.classList.toggle('hidden', APP.authState !== 'ready' || isRestrictedReadOnlyRole());
   }
 
   if (loggedIn && APP.profile.dp) {
@@ -282,7 +287,8 @@ function openProject(pid, tab, taskId) {
   TASK_PAGE_FOCUS_OWNER = false;
   APP.projectId = pid;
   APP.focusTaskId = taskId || null;
-  APP.subTab = tab || 'task';
+  APP.subTab = (tab === 'chat' && isRestrictedReadOnlyRole()) ? 'task' : (tab || 'task');
+  if (typeof ensureProjectSubDataLoaded === 'function') ensureProjectSubDataLoaded(pid, APP.subTab);
   syncUrl(true);
   syncTypingChannel();
   renderAll();
@@ -321,10 +327,14 @@ function closeTaskPage() {
 }
 
 function switchSubTab(tab) {
+  if (tab === 'chat' && isRestrictedReadOnlyRole()) return;
   TASK_PAGE_MONEY_OPEN = false;
   TASK_PAGE_FOCUS_OWNER = false;
   APP.subTab = tab;
   APP.focusTaskId = null;
+  if (APP.projectId && typeof ensureProjectSubDataLoaded === 'function') {
+    ensureProjectSubDataLoaded(APP.projectId, tab);
+  }
   syncUrl(false);
   syncTypingChannel();
   renderProjectView();
@@ -337,10 +347,7 @@ function switchHomeTab(tab) {
   }
   if (typeof ACTIVITY_STATE !== 'undefined') ACTIVITY_STATE.open = false;
   if (typeof AI_STATE !== 'undefined') AI_STATE.open = false;
-  const limited = typeof isLimitedUser === 'function' && isLimitedUser();
-  let next = ['home', 'projects', 'kaam', 'hisaab'].includes(tab) ? tab : 'home';
-  if (limited && next === 'hisaab') next = 'projects';
-  APP.homeTab = next;
+  APP.homeTab = ['home', 'projects', 'kaam', 'hisaab'].includes(tab) ? tab : 'home';
   syncUrl(false);
   syncHeaderMode(null);
   renderHomeView();
@@ -349,6 +356,7 @@ function switchHomeTab(tab) {
 function switchKaamViewMode(mode) {
   const limited = typeof isLimitedUser === 'function' && isLimitedUser();
   APP.kaamViewMode = (!limited && mode === 'guests') ? 'guests' : 'tasks';
+  if (APP.kaamViewMode === 'guests' && typeof ensureGuestsLoaded === 'function') ensureGuestsLoaded();
   syncHeaderMode(null);
   renderHomeView();
 }
@@ -690,7 +698,7 @@ function syncBottomNav(show) {
   const limited = typeof isLimitedUser === 'function' && isLimitedUser();
 
   nav.classList.remove('hidden');
-  nav.style.gridTemplateColumns = limited ? 'repeat(3, 1fr)' : 'repeat(4, 1fr)';
+  nav.style.gridTemplateColumns = 'repeat(4, 1fr)';
 
   nav.innerHTML = `
     <button class="bnav-btn ${APP.homeTab === 'home' ? 'active' : ''}" onclick="switchHomeTab('home')">
@@ -720,18 +728,16 @@ function syncBottomNav(show) {
       </span>
       <span>Kaam</span>
     </button>
-    ${!limited ? `
-      <button class="bnav-btn ${APP.homeTab === 'hisaab' ? 'active' : ''}" onclick="switchHomeTab('hisaab')">
-        <span class="bnav-ic">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M6 4h12"></path>
-            <path d="M6 9h12"></path>
-            <path d="M9 4c3 0 5 2 5 5s-2 5-5 5H6l9 7"></path>
-          </svg>
-        </span>
-        <span>Hisaab</span>
-      </button>
-    ` : ''}
+    <button class="bnav-btn ${APP.homeTab === 'hisaab' ? 'active' : ''}" onclick="switchHomeTab('hisaab')">
+      <span class="bnav-ic">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M6 4h12"></path>
+          <path d="M6 9h12"></path>
+          <path d="M9 4c3 0 5 2 5 5s-2 5-5 5H6l9 7"></path>
+        </svg>
+      </span>
+      <span>Hisaab</span>
+    </button>
   `;
 }
 
@@ -1040,7 +1046,7 @@ function renderHomeView() {
         : renderHomeKaamHtml();
       bodyHtml = switchBar + innerBody;
     }
-  } else if (APP.homeTab === 'hisaab' && !limited) {
+  } else if (APP.homeTab === 'hisaab') {
     bodyHtml = renderHomeHisaabHtml();
   } else {
     const rows = visPrjs.map((pr, idx) => {
@@ -1147,7 +1153,7 @@ function renderProjectView() {
           <button class="tab-pill ${APP.subTab === 'hisaab' ? 'active' : ''}" onclick="switchSubTab('hisaab')">Hisaab</button>
           <button class="tab-pill ${APP.subTab === 'files' ? 'active' : ''}" onclick="switchSubTab('files')">Files</button>
           <button class="tab-pill ${APP.subTab === 'notes' ? 'active' : ''}" onclick="switchSubTab('notes')">Notes</button>
-          <button class="tab-pill ${APP.subTab === 'chat' ? 'active' : ''}" onclick="switchSubTab('chat')">Chat</button>
+          ${!isRestrictedReadOnlyRole() ? `<button class="tab-pill ${APP.subTab === 'chat' ? 'active' : ''}" onclick="switchSubTab('chat')">Chat</button>` : ''}
         </div>
       </div>
     </div>

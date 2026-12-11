@@ -1417,8 +1417,14 @@ async function saveAdminUserInline(uid, btn) {
   bonusEl.dataset.orig = String(bonus_credits);
   btn.disabled = true;
 
+  const prevRole = u ? normalizeUserRole(u.status) : 'Member';
   const isStaff = status === 'Admin' || status === 'Member';
-  const nextCanAi = isStaff ? true : Boolean(u && u.can_use_ai);
+  const wasStaff = prevRole === 'Admin' || prevRole === 'Member';
+  const nextCanAi = isStaff ? true : (wasStaff ? false : Boolean(u && u.can_use_ai));
+
+  if (!isStaff && wasStaff) {
+    await sb.from('users').update({ can_use_ai: false }).eq('id', uid);
+  }
   if (u) Object.assign(u, { status, ai_credits, bonus_credits, ai_credits_date: todayStr, allowed_projects, can_use_ai: nextCanAi });
   if (nextCanAi) ADMIN_STATE.aiEditors.add(uid);
   else ADMIN_STATE.aiEditors.delete(uid);

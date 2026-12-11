@@ -283,29 +283,73 @@ function upsertNoteLocal(note) {
   APP.notesByProject[clean.project_id] = list;
 }
 
+const LAZY_LOADED = {
+  chatByPrj: {},
+  notesByPrj: {},
+  filesByPrj: {},
+  guestsLoaded: false
+};
+
+async function ensureProjectSubDataLoaded(pid, tab) {
+  if (!pid || !sb) return;
+  if (typeof canViewProject === 'function' && !canViewProject(pid)) return;
+
+  if (tab === 'chat' && !LAZY_LOADED.chatByPrj[pid]) {
+    if (typeof isRestrictedReadOnlyRole === 'function' && isRestrictedReadOnlyRole()) return;
+    LAZY_LOADED.chatByPrj[pid] = true;
+    const { data } = await sb.from('chat').select('*').eq('project_id', pid).order('created_at', { ascending: true }).limit(200);
+    if (Array.isArray(data)) {
+      APP.chatByProject[pid] = data;
+      saveCache();
+      if (APP.projectId === pid && APP.subTab === 'chat') patchChatMessages(pid);
+    }
+  } else if (tab === 'notes' && !LAZY_LOADED.notesByPrj[pid]) {
+    LAZY_LOADED.notesByPrj[pid] = true;
+    const { data } = await sb.from('notes')
+      .select('note_id, project_id, title, body, pinned, updated_by, updated_by_name, updated_at')
+      .eq('project_id', pid)
+      .order('pinned', { ascending: false })
+      .order('updated_at', { ascending: false });
+    if (Array.isArray(data)) {
+      APP.notesByProject[pid] = data;
+      saveCache();
+      if (APP.projectId === pid && APP.subTab === 'notes') renderProjectView();
+    }
+  } else if (tab === 'files' && !LAZY_LOADED.filesByPrj[pid]) {
+    LAZY_LOADED.filesByPrj[pid] = true;
+    const { data } = await sb.from('project_files')
+      .select('*')
+      .eq('project_id', pid)
+      .order('created_at', { ascending: false })
+      .limit(200);
+    if (Array.isArray(data)) {
+      const others = (APP.files || []).filter(f => f.project_id !== pid);
+      APP.files = data.concat(others);
+      saveCache();
+      if (APP.projectId === pid && APP.subTab === 'files') renderProjectView();
+    }
+  }
+}
+
+async function ensureGuestsLoaded() {
+  if (LAZY_LOADED.guestsLoaded || !sb) return;
+  if (typeof isLimitedUser === 'function' && isLimitedUser()) return;
+  LAZY_LOADED.guestsLoaded = true;
+  const { data } = await sb.from('invite_guests').select('*').order('created_at', { ascending: false }).limit(500);
+  if (Array.isArray(data)) {
+    APP.guests = data;
+    saveCache();
+    if (!APP.projectId && APP.homeTab === 'kaam' && APP.kaamViewMode === 'guests') renderHomeView();
+  }
+}
+
 async function loadAllData() {
-  const [cfgRes, memRes, prjRes, tskRes, chtRes, nteRes, payRes, filRes, gstRes] = await Promise.all([
-    sb.from('app_config').select('*'),
-    sb.from('users').select('id, user_id, name, email, dp, status, can_edit_invite, allowed_projects'),
+  const [cfgRes, memRes, prjRes, tskRes, payRes] = await Promise.all([
+    sb.from('app_config').select('key, value').in('key', ['APP_NAME', 'WEDDING_DATE']),
+    sb.from('users').select('id, user_id, name, email, dp, status, can_edit_invite, can_use_ai, allowed_projects'),
     sb.from('projects').select('*').neq('status', 'Archived').order('project_id'),
     sb.from('tasks').select('*').order('tarikh', { ascending: true, nullsFirst: false }),
-    sb.from('chat').select('*').order('created_at', { ascending: true }).limit(400),
-    sb.from('notes')
-      .select('note_id, project_id, title, body, pinned, updated_by, updated_by_name, updated_at')
-      .order('pinned', { ascending: false })
-      .order('updated_at', { ascending: false }),
-    sb.from('payments')
-      .select('*')
-      .order('paid_on', { ascending: false })
-      .order('created_at', { ascending: false }),
-    sb.from('project_files')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .limit(500),
-    sb.from('invite_guests')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .limit(1000)
+    sb.from('payments').select('*').order('paid_on', { ascending: false }).order('created_at', { ascending: false })
   ]);
 
   const cfg = {};
@@ -329,22 +373,12 @@ async function loadAllData() {
   APP.tasks = isLim ? rawTasks.filter(t => allowedPids.has(t.project_id)) : rawTasks;
 
   const allowedTaskIds = new Set(APP.tasks.map(t => t.task_id));
-
-  const rawChat = (chtRes.data || []).filter(m => !isLim || allowedPids.has(m.project_id));
-  mergeChatRows(rawChat);
-
-  const rawNotes = (nteRes.data || []).filter(n => !isLim || allowedPids.has(n.project_id));
-  groupNotes(rawNotes);
-
   const rawPayments = payRes.data || [];
   APP.payments = isLim
     ? rawPayments.filter(p => (p.project_id && allowedPids.has(p.project_id)) || (p.task_id && allowedTaskIds.has(p.task_id)))
     : rawPayments;
 
-  const rawFiles = Array.isArray(filRes.data) ? filRes.data : [];
-  APP.files = isLim ? rawFiles.filter(f => f.project_id && allowedPids.has(f.project_id)) : rawFiles;
-
-  APP.guests = isLim ? [] : (Array.isArray(gstRes.data) ? gstRes.data : []);
+  if (isLim) APP.guests = [];
 
   document.getElementById('appTitle').innerText = APP.appName;
   saveCache();

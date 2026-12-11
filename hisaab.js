@@ -177,22 +177,31 @@ function renderPaymentsTableHtml(list) {
   `;
 }
 
+let HISAAB_LIMIT = 15;
+
 function advanceHisaabStep() {
-  HISAAB_STEP = HISAAB_STEP === 0 ? 1 : 2;
+  HISAAB_LIMIT += 15;
   renderHomeView();
 }
 
 function renderHomeHisaabHtml() {
   const tot = overallMoneyTotals();
-  const all = (APP.payments || []).slice().sort((a, b) => {
+  const limited = typeof isLimitedUser === 'function' && isLimitedUser();
+  const visPrjIds = new Set((typeof visibleProjectsList === 'function' ? visibleProjectsList() : APP.projects).map(p => p.project_id));
+  const visTskIds = new Set((typeof visibleTasksList === 'function' ? visibleTasksList() : APP.tasks).map(t => t.task_id));
+
+  const baseList = limited
+    ? (APP.payments || []).filter(p => (p.project_id && visPrjIds.has(p.project_id)) || (p.task_id && visTskIds.has(p.task_id)))
+    : (APP.payments || []);
+
+  const all = baseList.slice().sort((a, b) => {
     const d = String(b.paid_on || '').localeCompare(String(a.paid_on || ''));
     return d !== 0 ? d : String(b.created_at || '').localeCompare(String(a.created_at || ''));
   });
-  const limit = HISAAB_STEP === 0 ? 20 : (HISAAB_STEP === 1 ? 30 : all.length);
-  const shown = all.slice(0, limit);
-  const moreLabel = HISAAB_STEP === 0 ? 'See more' : 'See all';
-  const moreHtml = all.length > limit
-    ? `<div class="more-wrap"><button type="button" class="more-btn" onclick="advanceHisaabStep()">${moreLabel}</button></div>`
+  const shown = all.slice(0, HISAAB_LIMIT);
+  const rem = Math.max(0, all.length - HISAAB_LIMIT);
+  const moreHtml = rem > 0
+    ? `<div class="more-wrap"><button type="button" class="more-btn" onclick="advanceHisaabStep()">See more (${rem} aur)</button></div>`
     : '';
 
   return `
