@@ -2716,3 +2716,36 @@ button, input, textarea, select { font-family: inherit; }
   text-overflow: ellipsis;
   display: block;
 }
+
+/* Pending Clock Icon Badge, Single-Line Task Title & Thin Small Money Chip */
+.pending-ic-badge {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #FEF3C7;
+  color: #B45309;
+  border: 1px solid #FDE68A;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.tsk-title-1line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
+.tsk-money-chip-sm {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #FAF8F5;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 500;
+  line-height: 1.3;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}

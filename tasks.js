@@ -1,3 +1,12 @@
+function pendingClockIconSvg() {
+  return `<span class="pending-ic-badge" title="Pending (Undecided)" aria-label="Pending">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="9"></circle>
+      <polyline points="12 7 12 12 15 14"></polyline>
+    </svg>
+  </span>`;
+}
+
 let KAAM_FILTER = 'all'; // 'all' | 'todo' | 'undecided' | 'done'
 let KAAM_QUERY = '';
 
@@ -334,17 +343,17 @@ function buildTaskRowHtml(t, prjName) {
       : `<span class="task-meta-date-short">${esc(dateShort)}</span>`)
     : '';
 
-  // Home Kaam tab: clean compact card
+  // Home Kaam tab: clean single-line card (no project name clutter on right, thin small money chip)
   if (isHomeKaamList) {
     const leadHtml = st === 'Raay'
-      ? `<span class="stage-pill stage-raay">${esc(stLbl)}</span>`
+      ? pendingClockIconSvg()
       : `<button type="button" class="task-chk ${st === 'Ho gaya' ? 'checked' : ''}" style="margin-top:0; ${canEdit ? '' : 'opacity:0.55; cursor:default;'}"
           ${canEdit ? `onclick="toggleTaskDoneCheck('${t.task_id}')"` : 'disabled'} title="${canEdit ? 'Status badlein' : 'View Only'}">${st === 'Ho gaya' ? '✓' : ''}</button>`;
 
     const subParts = [];
     if (dateTagHtml) subParts.push(dateTagHtml);
-    if (moneyShort) subParts.push(`<span class="money-chip">${esc(moneyShort)}</span>`);
-    if (fileCount > 0) subParts.push(`<span class="money-chip">📎 ${fileCount}</span>`);
+    if (moneyShort) subParts.push(`<span class="tsk-money-chip-sm">${esc(moneyShort)}</span>`);
+    if (fileCount > 0) subParts.push(`<span class="tsk-money-chip-sm">📎 ${fileCount}</span>`);
     const subHtml = subParts.length ? `<div class="task-meta-line">${subParts.join('<span>·</span>')}</div>` : '';
 
     const ownerBadgeHtml = isMe
@@ -353,21 +362,18 @@ function buildTaskRowHtml(t, prjName) {
         ? `<span class="owner-badge">${esc(ownerNm)}</span>`
         : (canEdit
           ? `<button type="button" class="undecided-chip-btn" onclick="event.stopPropagation(); openQuickAssignModal('${t.task_id}')">Undecided</button>`
-          : `<span class="owner-badge">Unassigned</span>`));
-
-    const clippedPrj = clipText(prjName, 14);
+          : `<span class="owner-badge">Undecided</span>`));
 
     return `
       <div class="task-row ${st === 'Ho gaya' ? 'stage-done' : (st === 'Raay' ? 'stage-raay' : 'pakka')} ${overdue ? 'row-overdue' : ''}">
         <div class="task-grid-row">
-          <div class="task-lead-slot">${leadHtml}</div>
+          <div class="task-lead-slot" style="width:32px;">${leadHtml}</div>
           <div class="task-main-col" style="cursor:pointer;" onclick="openTaskPage('${t.project_id}', '${t.task_id}', false)">
-            <div class="task-title task-clamp-2">${esc(t.kaam)}</div>
+            <div class="task-title tsk-title-1line">${esc(t.kaam)}</div>
             ${subHtml}
           </div>
-          <div class="kaam-home-right" onclick="openTaskPage('${t.project_id}', '${t.task_id}', false)">
+          <div style="flex-shrink:0;" onclick="openTaskPage('${t.project_id}', '${t.task_id}', false)">
             ${ownerBadgeHtml}
-            <span class="kaam-prj-tag">${esc(clippedPrj)}</span>
           </div>
         </div>
       </div>
@@ -377,7 +383,7 @@ function buildTaskRowHtml(t, prjName) {
   // Inside Project -> Kaam tab
   const metaParts = [];
   if (dateTagHtml) metaParts.push(dateTagHtml);
-  if (moneyShort) metaParts.push(`<span class="money-chip">${esc(moneyShort)}</span>`);
+  if (moneyShort) metaParts.push(`<span class="tsk-money-chip-sm">${esc(moneyShort)}</span>`);
   if (fileCount > 0) metaParts.push(`<span class="money-chip">📎 ${fileCount}</span>`);
   if (noteShort) metaParts.push(`<span class="task-meta-note-inline">${esc(noteShort)}</span>`);
   const metaHtml = metaParts.length
@@ -386,7 +392,7 @@ function buildTaskRowHtml(t, prjName) {
 
   let leadHtml = '';
   if (st === 'Raay') {
-    leadHtml = `<span class="stage-pill stage-raay">${esc(stLbl)}</span>`;
+    leadHtml = pendingClockIconSvg();
   } else if (st === 'Archive') {
     leadHtml = `<span class="stage-pill stage-arch-pill">Arch</span>`;
   } else {
@@ -432,7 +438,7 @@ function buildTaskRowHtml(t, prjName) {
       <div class="task-grid-row">
         <div class="task-lead-slot">${leadHtml}</div>
         <div class="task-main-col" style="cursor:pointer;" onclick="openTaskPage('${t.project_id}', '${t.task_id}', false)">
-          <div class="task-title task-clamp-2">${esc(t.kaam)}</div>
+          <div class="task-title tsk-title-1line">${esc(t.kaam)}</div>
           ${metaHtml}
         </div>
         ${ownerHtml}

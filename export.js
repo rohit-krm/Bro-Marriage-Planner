@@ -1,13 +1,16 @@
 const EXPORT_STATE = {
   open: location.pathname.replace(/^\/+|\/+$/g, '') === 'export',
-  selectedType: 'full'
+  selectedType: 'full',
+  projectFilter: 'all', // 'all' or specific project_id
+  sortBy: 'amount_desc', // 'amount_desc' | 'date_desc' | 'date_asc'
+  onlyMoneyTasks: true
 };
 
 const EXPORT_TYPES = [
   {
     id: 'full',
     title: 'Sampoorna Vivah Report',
-    sub: 'Project-Wise + Kaam-Wise Hisaab ek hi report mein'
+    sub: 'Har project ke andar uske sabhi kaam, hisaab aur kul yog'
   },
   {
     id: 'prj_hisaab',
@@ -17,22 +20,12 @@ const EXPORT_TYPES = [
   {
     id: 'task_hisaab',
     title: 'Kaam-Wise Hisaab Report',
-    sub: 'Har kaam ka Tay, Diya, Baaki aur total sum'
+    sub: 'Jis kaam mein tay rakam hai unka Tay, Diya, Baaki aur sum'
   },
   {
     id: 'guests',
     title: 'Nimantran (Guest) List Report',
-    sub: 'Samuh-wise (Gaon / Rishtedar / Shahar) poori atithi soochi'
-  },
-  {
-    id: 'projects',
-    title: 'Projects Summary Report',
-    sub: 'Har project ki tarikh, progress aur kaam ki ginti'
-  },
-  {
-    id: 'tasks',
-    title: 'Sabhi Kaam (Tasks) Report',
-    sub: 'To Do, Pending aur Done kaam ki poori list'
+    sub: 'Samuh-wise poori atithi soochi aur card/WA status'
   },
   {
     id: 'hisaab',
@@ -74,15 +67,31 @@ function closeExportPage(pushUrl = true) {
 
 function selectExportType(id) {
   EXPORT_STATE.selectedType = id;
-  document.querySelectorAll('.exp-opt').forEach(el => {
-    const active = el.dataset.expId === id;
-    el.classList.toggle('active', active);
-    const chk = el.querySelector('.exp-chk');
-    if (chk) chk.innerText = active ? '✓' : '';
-  });
+  if (id === 'task_hisaab') EXPORT_STATE.onlyMoneyTasks = true;
+  renderAll();
+}
+
+function setExportProjectFilter(pid) {
+  EXPORT_STATE.projectFilter = pid || 'all';
+}
+
+function setExportSortBy(val) {
+  EXPORT_STATE.sortBy = val || 'amount_desc';
+}
+
+function toggleExportOnlyMoney(checked) {
+  EXPORT_STATE.onlyMoneyTasks = Boolean(checked);
 }
 
 function renderExportPageView() {
+  const sortedPrjs = typeof sortProjectsList === 'function' ? sortProjectsList(APP.projects || []) : (APP.projects || []);
+  const prjOpts = sortedPrjs.map(p =>
+    `<option value="${esc(p.project_id)}" ${EXPORT_STATE.projectFilter === p.project_id ? 'selected' : ''}>${esc(p.naam)}</option>`
+  ).join('');
+
+  const showProjectFilter = ['full', 'prj_hisaab', 'task_hisaab', 'hisaab'].includes(EXPORT_STATE.selectedType);
+  const showMoneyToggle = ['full', 'task_hisaab'].includes(EXPORT_STATE.selectedType);
+
   const optsHtml = EXPORT_TYPES.map(o => `
     <button type="button" class="exp-opt ${EXPORT_STATE.selectedType === o.id ? 'active' : ''}"
       data-exp-id="${o.id}" onclick="selectExportType('${o.id}')">
@@ -97,9 +106,42 @@ function renderExportPageView() {
   return `
     <div class="ws-body">
       <div class="adm-wrap" style="padding-bottom:32px;">
-        <div class="task-page-card">
-          <div class="task-sub" style="margin-bottom:10px;">Report ka prakar chunein aur PDF ya Image (PNG) download karein:</div>
+        <div class="task-page-card" style="margin-bottom:12px;">
+          <div class="modal-title" style="margin-bottom:6px;">1. Report ka Prakar Chunein</div>
           <div class="exp-opt-list">${optsHtml}</div>
+        </div>
+
+        <div class="task-page-card">
+          <div class="modal-title" style="margin-bottom:8px;">2. Filter aur Kram (Controls)</div>
+
+          <div class="paise-grid">
+            ${showProjectFilter ? `
+              <div>
+                <label class="modal-lbl">Project Chunein</label>
+                <select class="modal-sel" onchange="setExportProjectFilter(this.value)">
+                  <option value="all" ${EXPORT_STATE.projectFilter === 'all' ? 'selected' : ''}>Sabhi Projects (All)</option>
+                  ${prjOpts}
+                </select>
+              </div>` : ''}
+
+            <div>
+              <label class="modal-lbl">Kram (Sort Order)</label>
+              <select class="modal-sel" onchange="setExportSortBy(this.value)">
+                <option value="amount_desc" ${EXPORT_STATE.sortBy === 'amount_desc' ? 'selected' : ''}>Rakam: Zyada se Kam (Desc)</option>
+                <option value="date_desc" ${EXPORT_STATE.sortBy === 'date_desc' ? 'selected' : ''}>Tarikh: Nayi pehle (Desc)</option>
+                <option value="date_asc" ${EXPORT_STATE.sortBy === 'date_asc' ? 'selected' : ''}>Tarikh: Purani pehle (Asc)</option>
+              </select>
+            </div>
+          </div>
+
+          ${showMoneyToggle ? `
+            <label style="display:flex; align-items:center; gap:8px; padding:8px 10px; border-radius:10px; background:#FAF8F5; border:1px solid var(--line); font-size:0.84rem; font-weight:700; cursor:pointer; margin-top:2px;">
+              <input type="checkbox" ${EXPORT_STATE.onlyMoneyTasks ? 'checked' : ''}
+                onchange="toggleExportOnlyMoney(this.checked)" style="accent-color:var(--accent); width:16px; height:16px;" />
+              <span>Sirf paise wale kaam dikhayein (jisme Tay rakam hai)</span>
+            </label>
+          ` : ''}
+
           <div class="paise-grid" style="margin-top:14px;">
             <button id="expPdfBtn" type="button" class="btn-primary" style="padding:11px 14px;"
               onclick="runExport('pdf')">📄 PDF Download</button>
@@ -149,28 +191,58 @@ function triggerBlobDownload(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 2500);
 }
 
+function sortExportTasks(list) {
+  const mode = EXPORT_STATE.sortBy;
+  return list.slice().sort((a, b) => {
+    if (mode === 'amount_desc') {
+      const ba = Number(a.budget) || 0;
+      const bb = Number(b.budget) || 0;
+      if (bb !== ba) return bb - ba;
+      return String(b.tarikh || '').localeCompare(String(a.tarikh || ''));
+    }
+    if (mode === 'date_desc') {
+      return String(b.tarikh || '0000-00-00').localeCompare(String(a.tarikh || '0000-00-00'));
+    }
+    return compareByDateAsc(a, b);
+  });
+}
+
 function buildReportSectionsHtml(type) {
   const prjMap = {};
   (APP.projects || []).forEach(p => { prjMap[p.project_id] = p.naam; });
   const taskMap = {};
   (APP.tasks || []).forEach(t => { taskMap[t.task_id] = t.kaam; });
-  const tot = overallMoneyTotals();
-  const sortedProjects = (typeof sortProjectsList === 'function' ? sortProjectsList(APP.projects || []) : (APP.projects || []));
 
+  const allSortedProjects = (typeof sortProjectsList === 'function' ? sortProjectsList(APP.projects || []) : (APP.projects || []));
+  const scopedProjects = EXPORT_STATE.projectFilter !== 'all'
+    ? allSortedProjects.filter(p => p.project_id === EXPORT_STATE.projectFilter)
+    : allSortedProjects;
+  const scopedPids = new Set(scopedProjects.map(p => p.project_id));
+
+  // 1. Project-Wise Hisaab Report
   if (type === 'prj_hisaab') {
     let sumTay = 0, sumDiya = 0, sumBaaki = 0;
-    const rows = sortedProjects.map((p, i) => {
+    const prjRowsData = scopedProjects.map(p => {
       const m = projectMoneyTotals(p.project_id);
-      sumTay += m.budget;
-      sumDiya += m.paid;
-      sumBaaki += m.baaki;
+      return { p, ...m };
+    });
+    if (EXPORT_STATE.sortBy === 'amount_desc') {
+      prjRowsData.sort((a, b) => b.budget - a.budget);
+    } else if (EXPORT_STATE.sortBy === 'date_desc') {
+      prjRowsData.sort((a, b) => String(b.p.tarikh || '').localeCompare(String(a.p.tarikh || '')));
+    }
+
+    const rows = prjRowsData.map((item, i) => {
+      sumTay += item.budget;
+      sumDiya += item.paid;
+      sumBaaki += item.baaki;
       return `
         <tr>
           <td class="c-num">${i + 1}</td>
-          <td><b>${esc(p.naam)}</b><div class="sub-note">${esc(formatDayMon(p.tarikh) || '—')}</div></td>
-          <td class="num nowrap">${formatINR(m.budget)}</td>
-          <td class="num nowrap ok">${formatINR(m.paid)}</td>
-          <td class="num nowrap ${m.baaki > 0 ? 'due' : ''}">${formatINR(m.baaki)}</td>
+          <td><b>${esc(item.p.naam)}</b><div class="sub-note">${esc(formatDayMon(item.p.tarikh) || '—')}</div></td>
+          <td class="num nowrap">${formatINR(item.budget)}</td>
+          <td class="num nowrap ok">${formatINR(item.paid)}</td>
+          <td class="num nowrap ${item.baaki > 0 ? 'due' : ''}">${formatINR(item.baaki)}</td>
         </tr>
       `;
     }).join('');
@@ -194,7 +266,7 @@ function buildReportSectionsHtml(type) {
         <tbody>${rows || '<tr><td colspan="5" class="empty-line">Koi project nahi hai.</td></tr>'}</tbody>
         <tfoot>
           <tr class="tot-row">
-            <td colspan="2"><b>TOTAL (${sortedProjects.length} Projects)</b></td>
+            <td colspan="2"><b>TOTAL (${prjRowsData.length} Projects)</b></td>
             <td class="num nowrap"><b>${formatINR(sumTay)}</b></td>
             <td class="num nowrap ok"><b>${formatINR(sumDiya)}</b></td>
             <td class="num nowrap due"><b>${formatINR(sumBaaki)}</b></td>
@@ -204,10 +276,16 @@ function buildReportSectionsHtml(type) {
     `;
   }
 
+  // 2. Kaam-Wise Hisaab Report (Only tasks with Tay rakam > 0, sorted descending)
   if (type === 'task_hisaab') {
-    const activeTasks = (APP.tasks || []).filter(t => taskStage(t) !== 'Archive').slice().sort(compareByDateAsc);
+    let tasksPool = (APP.tasks || []).filter(t => taskStage(t) !== 'Archive' && scopedPids.has(t.project_id));
+    if (EXPORT_STATE.onlyMoneyTasks) {
+      tasksPool = tasksPool.filter(t => t.budget != null && t.budget !== '' && Number(t.budget) > 0);
+    }
+    const sortedTasks = sortExportTasks(tasksPool);
+
     let sumTay = 0, sumDiya = 0, sumBaaki = 0;
-    const rows = activeTasks.map((t, i) => {
+    const rows = sortedTasks.map((t, i) => {
       const tay = t.budget != null && t.budget !== '' ? (Number(t.budget) || 0) : 0;
       const diya = taskPaidSum(t.task_id);
       const baaki = Math.max(0, tay - diya);
@@ -215,10 +293,11 @@ function buildReportSectionsHtml(type) {
       sumDiya += diya;
       sumBaaki += baaki;
       const stLbl = typeof stageDisplayLabel === 'function' ? stageDisplayLabel(taskStage(t)) : taskStage(t);
+      const dt = formatDayMon(t.tarikh);
       return `
         <tr>
           <td class="c-num">${i + 1}</td>
-          <td><b>${esc(t.kaam)}</b><div class="sub-note">${esc(prjMap[t.project_id] || t.project_id)} · ${esc(stLbl)}</div></td>
+          <td><b>${esc(t.kaam)}</b><div class="sub-note">${esc(prjMap[t.project_id] || t.project_id)}${dt ? ' · ' + esc(dt) : ''} · ${esc(stLbl)}</div></td>
           <td class="num nowrap">${formatINR(tay)}</td>
           <td class="num nowrap ok">${formatINR(diya)}</td>
           <td class="num nowrap ${baaki > 0 ? 'due' : ''}">${formatINR(baaki)}</td>
@@ -228,9 +307,9 @@ function buildReportSectionsHtml(type) {
 
     return `
       <div class="sum-strip">
-        <div class="sum-cell"><span>Kaam Tay</span><b>${formatINR(sumTay)}</b></div>
-        <div class="sum-cell"><span>Kaam Diya</span><b class="ok">${formatINR(sumDiya)}</b></div>
-        <div class="sum-cell"><span>Kaam Baaki</span><b class="due">${formatINR(sumBaaki)}</b></div>
+        <div class="sum-cell"><span>Kul Tay</span><b>${formatINR(sumTay)}</b></div>
+        <div class="sum-cell"><span>Kul Diya</span><b class="ok">${formatINR(sumDiya)}</b></div>
+        <div class="sum-cell"><span>Kul Baaki</span><b class="due">${formatINR(sumBaaki)}</b></div>
       </div>
       <table>
         <thead>
@@ -242,10 +321,10 @@ function buildReportSectionsHtml(type) {
             <th class="num">Baaki</th>
           </tr>
         </thead>
-        <tbody>${rows || '<tr><td colspan="5" class="empty-line">Koi kaam nahi hai.</td></tr>'}</tbody>
+        <tbody>${rows || '<tr><td colspan="5" class="empty-line">Koi paise wala kaam nahi mila.</td></tr>'}</tbody>
         <tfoot>
           <tr class="tot-row">
-            <td colspan="2"><b>TOTAL (${activeTasks.length} Kaam)</b></td>
+            <td colspan="2"><b>TOTAL (${sortedTasks.length} Kaam)</b></td>
             <td class="num nowrap"><b>${formatINR(sumTay)}</b></td>
             <td class="num nowrap ok"><b>${formatINR(sumDiya)}</b></td>
             <td class="num nowrap due"><b>${formatINR(sumBaaki)}</b></td>
@@ -255,6 +334,7 @@ function buildReportSectionsHtml(type) {
     `;
   }
 
+  // 3. Nimantran List Report
   if (type === 'guests') {
     const list = Array.isArray(APP.guests) ? APP.guests : [];
     const sentN = list.filter(g => g.status === 'Bheja gaya' || g.status === 'Confirm').length;
@@ -294,74 +374,18 @@ function buildReportSectionsHtml(type) {
     `;
   }
 
-  if (type === 'projects') {
-    const rows = sortedProjects.map((p, i) => {
-      const m = projectMoneyTotals(p.project_id);
-      const pTasks = (APP.tasks || []).filter(t => t.project_id === p.project_id && taskStage(t) !== 'Archive');
-      const doneN = pTasks.filter(t => taskStage(t) === 'Ho gaya').length;
-      const todoN = pTasks.filter(t => taskStage(t) === 'Pakka').length;
-      const undN = pTasks.filter(t => taskStage(t) === 'Raay').length;
-      return `
-        <tr>
-          <td class="c-num">${i + 1}</td>
-          <td><b>${esc(p.naam)}</b></td>
-          <td class="nowrap">${esc(formatDayMon(p.tarikh) || '—')}</td>
-          <td>${doneN} Done · ${todoN} To Do · ${undN} Undecided</td>
-          <td class="num nowrap"><span class="ok">${formatINR(m.paid)}</span> / ${formatINR(m.budget)}</td>
-        </tr>
-      `;
-    }).join('');
-
-    return `
-      <table>
-        <thead>
-          <tr>
-            <th style="width:28px;">#</th>
-            <th>Project</th>
-            <th>Tarikh</th>
-            <th>Kaam Status</th>
-            <th class="num">Diya / Tay</th>
-          </tr>
-        </thead>
-        <tbody>${rows || '<tr><td colspan="5" class="empty-line">Koi project nahi.</td></tr>'}</tbody>
-      </table>
-    `;
-  }
-
-  if (type === 'tasks') {
-    const activeTasks = (APP.tasks || []).filter(t => taskStage(t) !== 'Archive').slice().sort(compareByDateAsc);
-    const rows = activeTasks.map((t, i) => {
-      const stLbl = typeof stageDisplayLabel === 'function' ? stageDisplayLabel(taskStage(t)) : taskStage(t);
-      const who = resolvePersonName(t.owner_id, t.owner_name) || 'Undecided';
-      return `
-        <tr>
-          <td class="c-num">${i + 1}</td>
-          <td><b>${esc(t.kaam)}</b><div class="sub-note">${esc(prjMap[t.project_id] || t.project_id)}</div></td>
-          <td class="nowrap">${esc(formatDayMon(t.tarikh) || '—')}</td>
-          <td>${esc(who)}</td>
-          <td class="nowrap"><b>${esc(stLbl)}</b></td>
-        </tr>
-      `;
-    }).join('');
-
-    return `
-      <table>
-        <thead>
-          <tr>
-            <th style="width:28px;">#</th>
-            <th>Kaam</th>
-            <th>Tarikh</th>
-            <th>Zimmedar</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody>${rows || '<tr><td colspan="5" class="empty-line">Koi kaam nahi.</td></tr>'}</tbody>
-      </table>
-    `;
-  }
-
+  // 4. Bhugtan Ledger
   if (type === 'hisaab') {
-    const pays = (APP.payments || []).slice().sort((a, b) => String(b.paid_on || '').localeCompare(String(a.paid_on || '')));
+    const pays = (APP.payments || [])
+      .filter(p => EXPORT_STATE.projectFilter === 'all' || p.project_id === EXPORT_STATE.projectFilter)
+      .slice()
+      .sort((a, b) => {
+        if (EXPORT_STATE.sortBy === 'amount_desc') return (Number(b.amount) || 0) - (Number(a.amount) || 0);
+        if (EXPORT_STATE.sortBy === 'date_asc') return String(a.paid_on || '').localeCompare(String(b.paid_on || ''));
+        return String(b.paid_on || '').localeCompare(String(a.paid_on || ''));
+      });
+    const sumPaid = pays.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+
     const rows = pays.map((p, i) => {
       const by = resolvePersonName(p.paid_by, p.paid_by_name) || '—';
       const desc = p.task_id ? (taskMap[p.task_id] || p.task_id) : (p.paid_to || prjMap[p.project_id] || 'Kharch');
@@ -377,11 +401,6 @@ function buildReportSectionsHtml(type) {
     }).join('');
 
     return `
-      <div class="sum-strip">
-        <div class="sum-cell"><span>Tay</span><b>${formatINR(tot.budget)}</b></div>
-        <div class="sum-cell"><span>Diya</span><b class="ok">${formatINR(tot.paid)}</b></div>
-        <div class="sum-cell"><span>Baaki</span><b class="due">${formatINR(tot.baaki)}</b></div>
-      </div>
       <table>
         <thead>
           <tr>
@@ -393,18 +412,83 @@ function buildReportSectionsHtml(type) {
           </tr>
         </thead>
         <tbody>${rows || '<tr><td colspan="5" class="empty-line">Koi bhugtan nahi.</td></tr>'}</tbody>
+        <tfoot>
+          <tr class="tot-row">
+            <td colspan="4"><b>TOTAL (${pays.length} Bhugtan)</b></td>
+            <td class="num nowrap ok"><b>${formatINR(sumPaid)}</b></td>
+          </tr>
+        </tfoot>
       </table>
     `;
   }
 
+  // 5. Sampoorna Report: Project-wise grouped tasks with complete breakdown
+  let grandTay = 0, grandDiya = 0, grandBaaki = 0;
+  const sections = scopedProjects.map(p => {
+    const m = projectMoneyTotals(p.project_id);
+    grandTay += m.budget;
+    grandDiya += m.paid;
+    grandBaaki += m.baaki;
+
+    let pTasks = (APP.tasks || []).filter(t => t.project_id === p.project_id && taskStage(t) !== 'Archive');
+    if (EXPORT_STATE.onlyMoneyTasks) {
+      pTasks = pTasks.filter(t => t.budget != null && t.budget !== '' && Number(t.budget) > 0);
+    }
+    pTasks = sortExportTasks(pTasks);
+
+    const tRows = pTasks.map((t, i) => {
+      const tay = t.budget != null && t.budget !== '' ? (Number(t.budget) || 0) : 0;
+      const diya = taskPaidSum(t.task_id);
+      const baaki = Math.max(0, tay - diya);
+      const who = resolvePersonName(t.owner_id, t.owner_name) || 'Undecided';
+      const stLbl = typeof stageDisplayLabel === 'function' ? stageDisplayLabel(taskStage(t)) : taskStage(t);
+      return `
+        <tr>
+          <td class="c-num">${i + 1}</td>
+          <td><b>${esc(t.kaam)}</b><div class="sub-note">${esc(formatDayMon(t.tarikh) || '—')} · ${esc(who)} · ${esc(stLbl)}</div></td>
+          <td class="num nowrap">${tay > 0 ? formatINR(tay) : '—'}</td>
+          <td class="num nowrap ok">${diya > 0 ? formatINR(diya) : '₹0'}</td>
+          <td class="num nowrap ${baaki > 0 ? 'due' : ''}">${tay > 0 ? formatINR(baaki) : '—'}</td>
+        </tr>
+      `;
+    }).join('');
+
+    return `
+      <div style="margin-bottom:14px; page-break-inside:avoid;">
+        <div class="prj-sec-hdr">
+          <div><b>${esc(p.naam)}</b> <span style="font-weight:500; opacity:0.85;">(${esc(formatDayMon(p.tarikh) || 'No date')})</span></div>
+          <div>Tay: <b>${formatINR(m.budget)}</b> · Diya: <b>${formatINR(m.paid)}</b> · Baaki: <b>${formatINR(m.baaki)}</b></div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th style="width:26px;">#</th>
+              <th>Kaam & Zimmedar</th>
+              <th class="num">Tay</th>
+              <th class="num">Diya</th>
+              <th class="num">Baaki</th>
+            </tr>
+          </thead>
+          <tbody>${tRows || '<tr><td colspan="5" class="empty-line">Is filter mein koi kaam nahi.</td></tr>'}</tbody>
+        </table>
+      </div>
+    `;
+  }).join('');
+
   return `
-    ${buildReportSectionsHtml('prj_hisaab')}
-    <div class="sub-hd" style="margin-top:16px;">Kaam-Wise Hisaab Vivaran</div>
-    ${buildReportSectionsHtml('task_hisaab')}
+    <div class="sum-strip">
+      <div class="sum-cell"><span>Grand Tay</span><b>${formatINR(grandTay)}</b></div>
+      <div class="sum-cell"><span>Grand Diya</span><b class="ok">${formatINR(grandDiya)}</b></div>
+      <div class="sum-cell"><span>Grand Baaki</span><b class="due">${formatINR(grandBaaki)}</b></div>
+    </div>
+    ${sections || '<div class="empty-line">Koi project nahi mila.</div>'}
   `;
 }
 
 function createExportHostDom(titleText, innerHtml) {
+  const downloadedBy = (APP.profile && APP.profile.name) ? APP.profile.name : 'Member';
+  const dateNowStr = formatDateIN(todayIsoIN());
+
   const host = document.createElement('div');
   host.style.cssText = 'position:fixed; left:0; top:0; width:680px; margin:0; padding:0; z-index:-1; pointer-events:none; background:#FFFFFF;';
   host.innerHTML = `
@@ -412,14 +496,15 @@ function createExportHostDom(titleText, innerHtml) {
       <style>
         #pdfRenderRoot .rep-banner { background:linear-gradient(135deg,#680D28 0%,#9E1F3B 60%,#C97A16 100%); color:#FFF; border-radius:12px; padding:14px 18px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; }
         #pdfRenderRoot .rep-banner h1 { margin:0; font-size:18px; font-weight:800; }
-        #pdfRenderRoot .rep-banner span { font-size:11px; opacity:0.9; font-weight:700; }
+        #pdfRenderRoot .rep-banner .sub-b { font-size:11px; opacity:0.92; font-weight:700; margin-top:2px; }
+        #pdfRenderRoot .rep-meta-r { text-align:right; font-size:11px; line-height:1.45; }
+        #pdfRenderRoot .prj-sec-hdr { background:#FFF8F1; border:1px solid #EBD9C5; border-bottom:none; border-radius:8px 8px 0 0; padding:7px 10px; display:flex; justify-content:space-between; align-items:center; font-size:11.5px; color:#881337; }
         #pdfRenderRoot .sum-strip { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:12px; }
         #pdfRenderRoot .sum-cell { background:#FFF8F1; border:1px solid #EBD9C5; border-radius:9px; padding:8px 11px; }
         #pdfRenderRoot .sum-cell span { display:block; font-size:10.5px; color:#5B6270; font-weight:700; }
         #pdfRenderRoot .sum-cell b { font-size:14px; font-weight:800; color:#18181B; }
         #pdfRenderRoot .sum-cell b.ok, #pdfRenderRoot .ok { color:#15803D; }
         #pdfRenderRoot .sum-cell b.due, #pdfRenderRoot .due { color:#DC2626; }
-        #pdfRenderRoot .sub-hd { font-size:13px; font-weight:800; color:#881337; margin:10px 0 6px; }
         #pdfRenderRoot table { width:100%; border-collapse:collapse; font-size:11.5px; border:1px solid #E4DFD7; }
         #pdfRenderRoot th { background:#FAF8F5; color:#5B6270; font-weight:800; text-align:left; padding:7px 9px; border-bottom:1.5px solid #E4DFD7; }
         #pdfRenderRoot td { padding:7px 9px; border-bottom:1px solid #EFECE6; vertical-align:top; }
@@ -433,9 +518,12 @@ function createExportHostDom(titleText, innerHtml) {
       <div class="rep-banner">
         <div>
           <h1>${esc(titleText)}</h1>
-          <span>${esc(APP.appName || 'Vivah 2027')} · 05 May 2027</span>
+          <div class="sub-b">${esc(APP.appName || 'Vivah 2027')} · 05 May 2027</div>
         </div>
-        <span>${esc(formatDateIN(todayIsoIN()))}</span>
+        <div class="rep-meta-r">
+          <div><b>Date:</b> ${esc(dateNowStr)}</div>
+          <div><b>Downloaded by:</b> ${esc(downloadedBy)}</div>
+        </div>
       </div>
       ${innerHtml}
     </div>
@@ -447,7 +535,7 @@ function createExportHostDom(titleText, innerHtml) {
 async function runExport(format) {
   const meta = EXPORT_TYPES.find(x => x.id === EXPORT_STATE.selectedType) || EXPORT_TYPES[0];
   const btn = document.getElementById(format === 'pdf' ? 'expPdfBtn' : 'expImgBtn');
-  setBtnBusy(btn, true, format === 'pdf' ? 'PDF...' : 'Image...');
+  setBtnBusy(btn, true, format === 'pdf' ? 'PDF ban raha hai...' : 'Image ban rahi hai...');
 
   let host = null;
   try {
