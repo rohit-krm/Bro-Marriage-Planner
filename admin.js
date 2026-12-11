@@ -7,7 +7,15 @@ const ADMIN_STATE = {
   inviteEditorsDirty: false,
   aiEditors: new Set(),
   aiEditorsDirty: false,
-  shaadiContext: '',
+  shaadiContextObj: {
+    groom_name: '', groom_parents: '',
+    bride_name: '', bride_parents: '',
+    paksh: 'Var Paksh (Ladke Wale)',
+    dates_schedule: '',
+    venue_place: '',
+    theme: '',
+    extra_notes: ''
+  },
   shaadiContextLoaded: false,
   limitedDrafts: {},
   promptText: '',
@@ -241,7 +249,7 @@ function adminSearchPlaceholder() {
 async function loadAdminUsers() {
   const { data } = await sb
     .from('users')
-    .select('id, name, email, status, ai_credits, ai_credits_date, can_edit_invite, can_use_ai, allowed_projects')
+    .select('id, name, email, status, ai_credits, bonus_credits, ai_credits_date, can_edit_invite, can_use_ai, allowed_projects')
     .order('name', { ascending: true });
   if (Array.isArray(data)) {
     APP.allUsers = data;
@@ -646,12 +654,39 @@ async function loadAdminShaadiContext() {
     .select('value')
     .eq('key', 'shaadi_context')
     .maybeSingle();
-  ADMIN_STATE.shaadiContext = (data && data.value) || '';
+  const raw = (data && data.value) || '';
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') {
+      ADMIN_STATE.shaadiContextObj = Object.assign({
+        groom_name: '', groom_parents: '',
+        bride_name: '', bride_parents: '',
+        paksh: 'Var Paksh (Ladke Wale)',
+        dates_schedule: '',
+        venue_place: '',
+        theme: '',
+        extra_notes: ''
+      }, parsed);
+    }
+  } catch (e) {
+    if (raw) ADMIN_STATE.shaadiContextObj.extra_notes = raw;
+  }
   ADMIN_STATE.shaadiContextLoaded = true;
 }
 
 async function saveAdminShaadiContext() {
-  const value = (document.getElementById('admShaadiCtxInp')?.value || '').trim();
+  const obj = {
+    groom_name: (document.getElementById('ctxGroomName')?.value || '').trim(),
+    groom_parents: (document.getElementById('ctxGroomParents')?.value || '').trim(),
+    bride_name: (document.getElementById('ctxBrideName')?.value || '').trim(),
+    bride_parents: (document.getElementById('ctxBrideParents')?.value || '').trim(),
+    paksh: (document.getElementById('ctxPaksh')?.value || 'Var Paksh (Ladke Wale)').trim(),
+    dates_schedule: (document.getElementById('ctxDates')?.value || '').trim(),
+    venue_place: (document.getElementById('ctxVenue')?.value || '').trim(),
+    theme: (document.getElementById('ctxTheme')?.value || '').trim(),
+    extra_notes: (document.getElementById('ctxExtra')?.value || '').trim()
+  };
+  const value = JSON.stringify(obj);
   const btn = document.getElementById('admShaadiCtxSaveBtn');
   setBtnBusy(btn, true, 'Save...');
   const { error } = await sb
@@ -660,11 +695,11 @@ async function saveAdminShaadiContext() {
   setBtnBusy(btn, false);
   if (error) return showToast('Save fail: ' + (error.message || 'error'));
 
-  ADMIN_STATE.shaadiContext = value;
+  ADMIN_STATE.shaadiContextObj = obj;
   ADMIN_STATE.shaadiContextLoaded = true;
   APP.shaadiContext = value;
   saveCache();
-  showToast('Shaadi context save ho gaya');
+  showToast('Core Shaadi Context save ho gaya');
 }
 
 function checkAdminUserDirty(uid) {
@@ -743,7 +778,10 @@ function renderAdminUsersList(matchAll) {
       const st = normalizeUserRole(u.status);
       const isLim = st === 'Limited';
       const isSelf = uid === myUid();
-      const cr = u.ai_credits != null ? Number(u.ai_credits) : 10;
+      const todayStr = todayIstKey();
+      const stale = u.ai_credits_date && String(u.ai_credits_date).slice(0, 10) < todayStr;
+      const baseCr = stale ? 10 : (u.ai_credits != null ? Number(u.ai_credits) : 10);
+      const bonusCr = stale ? 0 : (u.bonus_credits != null ? Number(u.bonus_credits) : 0);
       const draftMap = ADMIN_STATE.limitedDrafts[uid] || {};
 
       const prjCheckRows = (APP.projects || []).map(p => {
@@ -780,11 +818,15 @@ function renderAdminUsersList(matchAll) {
                 onchange="onAdminRoleChange('${esc(uid)}', this.value)">
                 ${adminUserStatusOptions(st)}
               </select>
-              <input id="admCr_${esc(uid)}" data-orig="${cr}" type="number" min="0" class="adm-cr-inp"
-                value="${cr}" aria-label="AI क्रेडिट्स"
-                oninput="checkAdminUserDirty('${esc(uid)}')" />
+              <div class="adm-cr-grp" title="Base (Daily 10) + Bonus (Resets at 12 AM IST)">
+                <span class="adm-cr-tag">${baseCr}/10</span>
+                <span style="font-size:0.74rem; font-weight:800; color:var(--ok);">+</span>
+                <input id="admBonus_${esc(uid)}" data-orig="${bonusCr}" type="number" min="0" max="200" class="adm-cr-inp"
+                  style="width:48px;" value="${bonusCr}" aria-label="Bonus Credits"
+                  oninput="checkAdminUserDirty('${esc(uid)}')" />
+              </div>
               <button id="admBtn_${esc(uid)}" type="button" class="adm-save-btn" disabled
-                onclick="saveAdminUserInline('${esc(uid)}', this)">सेव</button>
+                onclick="saveAdminUserInline('${esc(uid)}', this)">Save</button>
             </div>
           </div>
 
@@ -1079,12 +1121,60 @@ function renderAdminTabBody() {
     return renderAdminAnalyticsView();
   }
 
+  const c = ADMIN_STATE.shaadiContextObj || {};
   return `
     <div class="task-page-card" style="margin-bottom:12px;">
-      <label class="modal-lbl">Core Shaadi Context (AI Saathi ke liye)</label>
-      <div class="task-sub" style="margin-bottom:6px;">Shaadi ki date, dulha-dulhan ke naam, var/vadhu paksh, gaon/shahar, venue type aur paramparik niyam likhein.</div>
-      <textarea id="admShaadiCtxInp" class="notion-note" style="min-height:140px;"
-        placeholder="Jaise: Dulha Roshan Maurya, Dulhan Jyoti. Hum Var paksh (ladke wale) hain. Gaon Chak Sheoramgiri, Jaunpur UP se shaadi hogi. Gaon mein sabhi aamantrit log aate hain, RSVP mark nahi hota...">${esc(ADMIN_STATE.shaadiContext)}</textarea>
+      <h3 class="modal-title" style="margin-bottom:4px;">Core Shaadi Context (AI Saathi Memory)</h3>
+      <div class="task-sub" style="margin-bottom:10px;">Yahan bhari gayi jankari har AI Saathi jawab ka aadhar banegi.</div>
+
+      <div class="paise-grid">
+        <div>
+          <label class="modal-lbl">Var (Dulha) ka Naam</label>
+          <input id="ctxGroomName" class="modal-inp" value="${esc(c.groom_name || '')}" placeholder="Jaise: Roshan Maurya" />
+        </div>
+        <div>
+          <label class="modal-lbl">Var ke Mata-Pita</label>
+          <input id="ctxGroomParents" class="modal-inp" value="${esc(c.groom_parents || '')}" placeholder="Pita & Mata ka naam" />
+        </div>
+      </div>
+
+      <div class="paise-grid">
+        <div>
+          <label class="modal-lbl">Vadhu (Dulhan) ka Naam</label>
+          <input id="ctxBrideName" class="modal-inp" value="${esc(c.bride_name || '')}" placeholder="Dulhan ka naam" />
+        </div>
+        <div>
+          <label class="modal-lbl">Vadhu ke Mata-Pita</label>
+          <input id="ctxBrideParents" class="modal-inp" value="${esc(c.bride_parents || '')}" placeholder="Pita & Mata ka naam" />
+        </div>
+      </div>
+
+      <div class="paise-grid">
+        <div>
+          <label class="modal-lbl">Hamara Paksh</label>
+          <select id="ctxPaksh" class="modal-sel">
+            <option value="Var Paksh (Ladke Wale)" ${(c.paksh || '').includes('Var') ? 'selected' : ''}>Var Paksh (Ladke Wale)</option>
+            <option value="Vadhu Paksh (Ladki Wale)" ${(c.paksh || '').includes('Vadhu') ? 'selected' : ''}>Vadhu Paksh (Ladki Wale)</option>
+          </select>
+        </div>
+        <div>
+          <label class="modal-lbl">Focus Theme / Venue Type</label>
+          <input id="ctxTheme" class="modal-inp" value="${esc(c.theme || '')}" placeholder="Jaise: Paramparik Gaon ki Shaadi" />
+        </div>
+      </div>
+
+      <label class="modal-lbl">Shaadi ki Exact Dates & Baarat Timing</label>
+      <input id="ctxDates" class="modal-inp" value="${esc(c.dates_schedule || '')}"
+        placeholder="Jaise: 02-03 May Ramayan, 05 May sham Baarat prasthan, 06 May subah wapsi" />
+
+      <label class="modal-lbl">Ghar / Gaon / Vivah Sthal (Places)</label>
+      <input id="ctxVenue" class="modal-inp" value="${esc(c.venue_place || '')}"
+        placeholder="Jaise: Gaon Chak Sheoramgiri, Jaunpur UP" />
+
+      <label class="modal-lbl">Extra Notes & Paramparik Niyam</label>
+      <textarea id="ctxExtra" class="notion-note" style="min-height:110px;"
+        placeholder="Jaise: Gaon ki shaadi hai, sabhi aamantrit log aate hain, RSVP confirmation link nahi bheja jata...">${esc(c.extra_notes || '')}</textarea>
+
       <div class="modal-actions">
         <button id="admShaadiCtxSaveBtn" type="button" class="btn-primary" onclick="saveAdminShaadiContext()">Save Context</button>
       </div>
@@ -1092,7 +1182,7 @@ function renderAdminTabBody() {
 
     <div class="task-page-card">
       <label class="modal-lbl">AI Saathi System Prompt</label>
-      <textarea id="admPromptInp" class="notion-note" style="min-height:190px;"
+      <textarea id="admPromptInp" class="notion-note" style="min-height:160px;"
         placeholder="System prompt likhein...">${esc(ADMIN_STATE.promptText)}</textarea>
       <div class="modal-actions">
         <button id="admPromptSaveBtn" type="button" class="btn-primary" onclick="saveAdminPrompt()">Save Prompt</button>
@@ -1288,11 +1378,16 @@ async function execAdminDelete(kind, id) {
 
 async function saveAdminUserInline(uid, btn) {
   const stEl = document.getElementById('admSt_' + uid);
-  const crEl = document.getElementById('admCr_' + uid);
-  if (!stEl || !crEl) return;
+  const bonusEl = document.getElementById('admBonus_' + uid);
+  if (!stEl || !bonusEl) return;
   const status = normalizeUserRole(stEl.value);
-  const ai_credits = Math.max(0, Number(crEl.value || 0));
-  const ai_credits_date = todayIstKey();
+  const bonus_credits = Math.max(0, Number(bonusEl.value || 0));
+  const todayStr = todayIstKey();
+
+  const pool = (APP.allUsers && APP.allUsers.length) ? APP.allUsers : APP.members;
+  const u = pool.find(x => x.id === uid);
+  const stale = u && u.ai_credits_date && String(u.ai_credits_date).slice(0, 10) < todayStr;
+  const ai_credits = stale ? 10 : (u && u.ai_credits != null ? Number(u.ai_credits) : 10);
 
   let allowed_projects = [];
   if (status === 'Limited') {
@@ -1302,31 +1397,29 @@ async function saveAdminUserInline(uid, btn) {
       mode: draft[pid] === 'edit' ? 'edit' : 'view'
     }));
     if (!allowed_projects.length) {
-      return showToast('Limited यूज़र के लिए कम से कम 1 प्रोजेक्ट चुनें');
+      return showToast('Limited user ke liye kam se kam 1 project chunein');
     }
   }
 
   setBtnBusy(btn, true, '');
   const { error } = await sb
     .from('users')
-    .update({ status, ai_credits, ai_credits_date, allowed_projects })
+    .update({ status, ai_credits, bonus_credits, ai_credits_date: todayStr, allowed_projects })
     .eq('id', uid);
   setBtnBusy(btn, false);
   if (error) return showToast('Update fail: ' + (error.message || 'error'));
 
   stEl.dataset.orig = status;
-  crEl.dataset.orig = String(ai_credits);
+  bonusEl.dataset.orig = String(bonus_credits);
   btn.disabled = true;
 
-  const pool = (APP.allUsers && APP.allUsers.length) ? APP.allUsers : APP.members;
-  const u = pool.find(x => x.id === uid);
-  if (u) Object.assign(u, { status, ai_credits, ai_credits_date, allowed_projects });
+  if (u) Object.assign(u, { status, ai_credits, bonus_credits, ai_credits_date: todayStr, allowed_projects });
   if (uid === myUid()) {
     if (APP.profile) Object.assign(APP.profile, { status, allowed_projects });
-    if (typeof AI_STATE !== 'undefined') AI_STATE.credits = ai_credits;
+    if (typeof AI_STATE !== 'undefined') AI_STATE.credits = ai_credits + bonus_credits;
   }
   saveCache();
-  showToast('सेव हो गया');
+  showToast('Save ho gaya');
 }
 
 async function saveAdminInvite(successMsg) {

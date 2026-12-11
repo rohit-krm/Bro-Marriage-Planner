@@ -1,3 +1,15 @@
+function roundDiyaFloorK(n) {
+  const num = Math.max(0, Number(n) || 0);
+  if (num >= 1000) return '~₹' + Math.floor(num / 1000) + 'k';
+  return '₹' + Math.round(num);
+}
+
+function roundTayCeilK(n) {
+  const num = Math.max(0, Number(n) || 0);
+  if (num >= 1000) return '~₹' + Math.ceil(num / 1000) + 'k';
+  return '₹' + Math.round(num);
+}
+
 function canUseAiSaathi() {
   if (typeof isAdminUser === 'function' && isAdminUser()) return true;
   const role = String((APP.profile && (APP.profile.status || APP.profile.role)) || '').trim().toLowerCase();
@@ -1005,20 +1017,35 @@ function renderHomeView() {
       const dateShort = formatDayMon(pr.tarikh);
       const money = projectMoneyTotals(pr.project_id);
       const noteText = String(pr.note || '').trim();
-      const undecidedN = visTsks.filter(t => t.project_id === pr.project_id && taskStage(t) === 'Raay').length;
+      const prjTasks = visTsks.filter(t => t.project_id === pr.project_id && taskStage(t) !== 'Archive');
+      const undecidedN = prjTasks.filter(t => taskStage(t) === 'Raay').length;
+      const todoN = prjTasks.filter(t => taskStage(t) === 'Pakka').length;
+      const doneN = prjTasks.filter(t => taskStage(t) === 'Ho gaya').length;
+      const overdueN = prjTasks.filter(t => typeof isTaskOverdue === 'function' && isTaskOverdue(t)).length;
 
       const sideMeta = money.hasMoney
-        ? `<span class="prj-money-chip">${esc(shortRupee(money.paid))} / ${esc(shortRupee(money.budget))}</span>`
+        ? `<span class="prj-money-theme"><b class="m-diya">${esc(roundDiyaFloorK(money.paid))}</b> <span style="color:var(--muted);">/</span> <b class="m-tay">${esc(roundTayCeilK(money.budget))}</b></span>`
         : (noteText ? `<span class="task-meta-note-inline">${esc(noteText)}</span>` : '');
 
-      const pendingChip = undecidedN > 0 ? `<span class="prj-raay-chip">${undecidedN} pending</span>` : '';
-      const ringClass = money.pct >= 100 ? 'prj-ring full' : 'prj-ring';
-      const rightHtml = money.hasMoney
-        ? `${pendingChip}<div class="${ringClass}" style="--pct:${money.pct}%"><span class="prj-ring-in">${money.pct}%</span></div>`
-        : `${pendingChip}<span class="rec-chev">›</span>`;
+      const undecidedChip = undecidedN > 0 ? `<span class="prj-raay-chip">${undecidedN} undecided</span>` : '';
+      const overdueChip = overdueN > 0 ? `<span class="overdue-date-blink">⚠ ${overdueN}</span>` : '';
+      const taskCountChip = (todoN > 0 || doneN > 0)
+        ? `<span class="prj-task-stat"><b>${doneN}</b>/${todoN + doneN} done</span>`
+        : '';
+
+      const rightHtml = `
+        <div style="display:flex; flex-direction:column; align-items:flex-end; gap:4px;">
+          <div style="display:flex; align-items:center; gap:5px;">
+            ${overdueChip}
+            ${undecidedChip}
+            ${taskCountChip}
+            <span class="rec-chev">›</span>
+          </div>
+        </div>
+      `;
 
       return `
-        <button class="rec-row" onclick="openProject('${pr.project_id}', 'task')">
+        <button class="rec-row ${overdueN > 0 ? 'row-overdue' : ''}" onclick="openProject('${pr.project_id}', 'task')">
           <div class="prj-left">
             <div class="prj-folder" aria-hidden="true">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -1087,10 +1114,10 @@ function renderProjectView() {
       <div class="sub-inner" style="overflow-x:auto;">
         <div class="tab-pills">
           <button class="tab-pill ${APP.subTab === 'task' ? 'active' : ''}" onclick="switchSubTab('task')">Kaam</button>
-          <button class="tab-pill ${APP.subTab === 'chat' ? 'active' : ''}" onclick="switchSubTab('chat')">Chat</button>
-          <button class="tab-pill ${APP.subTab === 'notes' ? 'active' : ''}" onclick="switchSubTab('notes')">Notes</button>
           <button class="tab-pill ${APP.subTab === 'hisaab' ? 'active' : ''}" onclick="switchSubTab('hisaab')">Hisaab</button>
           <button class="tab-pill ${APP.subTab === 'files' ? 'active' : ''}" onclick="switchSubTab('files')">Files</button>
+          <button class="tab-pill ${APP.subTab === 'notes' ? 'active' : ''}" onclick="switchSubTab('notes')">Notes</button>
+          <button class="tab-pill ${APP.subTab === 'chat' ? 'active' : ''}" onclick="switchSubTab('chat')">Chat</button>
         </div>
       </div>
     </div>

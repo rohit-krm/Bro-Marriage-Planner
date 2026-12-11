@@ -335,7 +335,7 @@ function buildTaskRowHtml(t, prjName) {
       : (ownerNm
         ? `<span class="owner-badge">${esc(ownerNm)}</span>`
         : (canEdit
-          ? `<button type="button" class="unassigned-badge" onclick="event.stopPropagation(); openQuickAssignModal('${t.task_id}')">Zimmedar nahi</button>`
+          ? `<button type="button" class="undecided-chip-btn" onclick="event.stopPropagation(); openQuickAssignModal('${t.task_id}')">Undecided</button>`
           : `<span class="owner-badge">Unassigned</span>`));
 
     const clippedPrj = clipText(prjName, 14);
@@ -385,7 +385,7 @@ function buildTaskRowHtml(t, prjName) {
         ? `<span class="owner-badge">${esc(ownerNm)}</span>`
         : (st === 'Pakka'
           ? (canEdit
-            ? `<button type="button" class="unassigned-badge" onclick="openQuickAssignModal('${t.task_id}')">Zimmedar nahi</button>`
+            ? `<button type="button" class="undecided-chip-btn" onclick="openQuickAssignModal('${t.task_id}')">Undecided</button>`
             : `<span class="owner-badge">Unassigned</span>`)
           : ''));
   }
@@ -552,7 +552,8 @@ function renderCollapsiblePicker(kind) {
   const selId = isOwner ? PICK.ownerId : PICK.paidById;
   const selName = isOwner ? PICK.ownerName : PICK.paidByName;
   const isCustom = !selId && Boolean(selName);
-  const currentLabel = resolvePersonName(selId, selName) || 'Chunein';
+  const isUndecided = isOwner && !selId && !selName;
+  const currentLabel = resolvePersonName(selId, selName) || (isOwner ? 'Undecided' : 'Chunein');
 
   const memberRows = APP.members.map(m => {
     const nm = firstName(m.name);
@@ -560,6 +561,11 @@ function renderCollapsiblePicker(kind) {
     return `<button type="button" class="dd-item ${active ? 'active' : ''}"
       onclick="pickPerson('${kind}', '${m.id}')"><span>${esc(nm)}</span><span>${active ? '✓' : ''}</span></button>`;
   }).join('');
+
+  const undecidedRow = isOwner
+    ? `<button type="button" class="dd-item ${isUndecided ? 'active' : ''}"
+        onclick="pickPerson('owner', '')"><span>Undecided (Baad mein tay)</span><span>${isUndecided ? '✓' : ''}</span></button>`
+    : '';
 
   return `
     <button type="button" class="picker-btn" onclick="togglePersonPicker('${kind}')">
@@ -569,6 +575,7 @@ function renderCollapsiblePicker(kind) {
     ${open ? `
       <div class="picker-panel">
         <div class="dd-list">
+          ${undecidedRow}
           ${memberRows}
           <button type="button" class="dd-item ${isCustom ? 'active' : ''}"
             onclick="pickCustomPerson('${kind}')"><span>Naam likhein</span><span>${isCustom ? '▾' : '+'}</span></button>
@@ -660,7 +667,7 @@ async function shareTaskSummaryImage(taskId) {
   const prj = APP.projects.find(p => p.project_id === t.project_id);
   const st = taskStage(t);
   const stLbl = stageDisplayLabel(st);
-  const ownerNm = resolvePersonName(t.owner_id, t.owner_name) || '—';
+  const ownerNm = resolvePersonName(t.owner_id, t.owner_name) || 'Undecided';
   const dateTxt = t.tarikh ? (formatDayMon(t.tarikh) || formatDateIN(t.tarikh)) : 'Tarikh tay nahi';
   const budgetNum = t.budget != null && t.budget !== '' ? Number(t.budget) : 0;
   const paidNum = taskPaidSum(t.task_id);
@@ -779,7 +786,7 @@ function renderTaskDetailPageHtml(prj, t) {
     : '';
 
   if (!TASK_PAGE_EDIT_MODE || !canEdit) {
-    const ownerNm = resolvePersonName(t.owner_id, t.owner_name) || '—';
+    const ownerNm = resolvePersonName(t.owner_id, t.owner_name) || 'Undecided';
     const dateTxt = t.tarikh ? (formatDayMon(t.tarikh) || formatDateIN(t.tarikh)) : 'Tarikh tay nahi';
     const budgetNum = t.budget != null && t.budget !== '' ? Number(t.budget) : 0;
     const baakiNum = Math.max(0, budgetNum - paidSum);
@@ -995,13 +1002,7 @@ async function saveQuickTask() {
   const owner_name = owner_id ? '' : PICK.ownerName.trim();
   if (!project_id || !kaam) return;
   if (!canEditProject(project_id)) return showToast('Aapko edit ki anumati nahi hai');
-  if (!owner_id && !owner_name) {
-    PICK.ownerOpen = true;
-    refreshPickerMount('owner');
-    const err = document.getElementById('ownerErr');
-    if (err) err.classList.remove('hidden');
-    return;
-  }
+
 
   const btn = document.getElementById('saveQuickTaskBtn');
   setBtnBusy(btn, true, 'Save...');
@@ -1056,13 +1057,7 @@ async function saveNewTask() {
   const owner_name = owner_id ? '' : PICK.ownerName.trim();
   const note = document.getElementById('mTskNote').value.trim();
   if (!kaam || !APP.projectId || !canEditProject(APP.projectId)) return;
-  if (!owner_id && !owner_name) {
-    PICK.ownerOpen = true;
-    refreshPickerMount('owner');
-    const err = document.getElementById('ownerErr');
-    if (err) err.classList.remove('hidden');
-    return;
-  }
+
 
   const btn = document.getElementById('saveNewTaskBtn');
   setBtnBusy(btn, true, 'Save...');
@@ -1100,13 +1095,7 @@ async function saveEditedTask(taskId) {
   const tarikh = document.getElementById('eTskDate').value || null;
   const owner_id = PICK.ownerId || null;
   const owner_name = owner_id ? '' : PICK.ownerName.trim();
-  if (!owner_id && !owner_name) {
-    PICK.ownerOpen = true;
-    refreshPickerMount('owner');
-    const err = document.getElementById('ownerErr');
-    if (err) err.classList.remove('hidden');
-    return;
-  }
+
 
   const bEl = document.getElementById('eTskBudget');
   const budget = bEl ? (bEl.value === '' ? null : Number(bEl.value)) : t.budget;

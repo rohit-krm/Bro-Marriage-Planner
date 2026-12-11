@@ -72,15 +72,28 @@ function syncCreditsFromProfile(row) {
   if (!row) return;
   const today = todayIstKey();
   const stale = row.ai_credits_date && String(row.ai_credits_date).slice(0, 10) < today;
-  AI_STATE.credits = stale ? 10 : Math.max(0, Number(row.ai_credits ?? 10));
+  const base = stale ? 10 : Math.max(0, Number(row.ai_credits ?? 10));
+  const bonus = stale ? 0 : Math.max(0, Number(row.bonus_credits ?? 0));
+  AI_STATE.credits = base + bonus;
 }
 
 async function refreshAiCredits() {
   const uid = myUid();
   if (!uid) return;
+  try {
+    const { data: rpcData, error: rpcErr } = await sb.rpc('sync_user_ai_credits', { p_uid: uid });
+    if (!rpcErr && Array.isArray(rpcData) && rpcData[0]) {
+      syncCreditsFromProfile(rpcData[0]);
+      if (APP.profile) Object.assign(APP.profile, rpcData[0]);
+      updateProfileUi();
+      syncHeaderMode(getActiveProject());
+      return;
+    }
+  } catch (e) {}
+
   const { data } = await sb
     .from('users')
-    .select('ai_credits, ai_credits_date')
+    .select('ai_credits, bonus_credits, ai_credits_date')
     .eq('id', uid)
     .maybeSingle();
   if (data) syncCreditsFromProfile(data);
@@ -705,15 +718,18 @@ function formatAiReplyHtml(text) {
   const out = [];
   let i = 0;
 
+  const isPipeRow = s => (s.match(/\|/g) || []).length >= 2;
+  const isSepRow = s => /^[\s|:-]+$/.test(s) && s.includes('-');
+  const parseCells = row => row.replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+
   while (i < lines.length) {
     const cur = lines[i].trim();
     const nxt = (lines[i + 1] || '').trim();
-    if (cur.startsWith('|') && cur.endsWith('|') && /^\|[\s:-|]+\|$/.test(nxt)) {
-      const parseCells = row => row.replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+    if (isPipeRow(cur) && isSepRow(nxt)) {
       const headers = parseCells(cur);
       i += 2;
       const bodyRows = [];
-      while (i < lines.length && lines[i].trim().startsWith('|') && lines[i].trim().endsWith('|')) {
+      while (i < lines.length && isPipeRow(lines[i].trim())) {
         bodyRows.push(parseCells(lines[i].trim()));
         i++;
       }
@@ -721,8 +737,8 @@ function formatAiReplyHtml(text) {
         `<th style="text-align:${idx === headers.length - 1 ? 'right' : 'left'};">${esc(h)}</th>`
       ).join('');
       const trs = bodyRows.map(r => `
-        <tr>${r.map((c, idx) =>
-          `<td style="text-align:${idx === r.length - 1 ? 'right' : 'left'};">${esc(c)}</td>`
+        <tr>${headers.map((_, idx) =>
+          `<td style="text-align:${idx === headers.length - 1 ? 'right' : 'left'};">${esc(r[idx] || '—')}</td>`
         ).join('')}</tr>
       `).join('');
       out.push(`<div class="ai-md-tbl-wrap"><table class="ai-md-tbl"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>`);

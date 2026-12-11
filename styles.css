@@ -2458,3 +2458,65 @@ button, input, textarea, select { font-family: inherit; }
 .ai-nav-chip:hover {
   background: #FEF3C7;
 }
+
+/* Projects Tab Budget Theme (~Diya Green / ~Total Black), Task Counter & Undecided Chip */
+.prj-money-theme {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+.prj-money-theme .m-diya {
+  color: var(--ok);
+  font-weight: 800;
+}
+.prj-money-theme .m-tay {
+  color: var(--ink);
+  font-weight: 800;
+}
+.prj-task-stat {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--muted);
+  background: #FAF8F5;
+  border: 1px solid var(--line);
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.prj-task-stat b {
+  color: var(--ink);
+}
+.undecided-chip-btn {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #71717A;
+  background: #F4F4F5;
+  border: 1px solid #E4E4E7;
+  padding: 2px 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.undecided-chip-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.adm-cr-grp {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #FAF8F5;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 2px 6px;
+}
+.adm-cr-tag {
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
