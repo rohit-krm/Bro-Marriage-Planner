@@ -1,10 +1,98 @@
 function sortProjectsList(list) {
   return (Array.isArray(list) ? list : []).slice().sort((a, b) => {
-    const oa = a.sort_order != null ? Number(a.sort_order) : 9999;
-    const ob = b.sort_order != null ? Number(b.sort_order) : 9999;
-    if (oa !== ob) return oa - ob;
+    const hasOa = a.sort_order != null && a.sort_order !== '';
+    const hasOb = b.sort_order != null && b.sort_order !== '';
+    if (hasOa && hasOb && Number(a.sort_order) !== Number(b.sort_order)) {
+      return Number(a.sort_order) - Number(b.sort_order);
+    }
+    if (hasOa !== hasOb) return hasOa ? -1 : 1;
+    const da = String(a.tarikh || '9999-99-99').slice(0, 10);
+    const db = String(b.tarikh || '9999-99-99').slice(0, 10);
+    if (da !== db) return da.localeCompare(db);
     return String(a.project_id || '').localeCompare(String(b.project_id || ''));
   });
+}
+
+let _prjHoldTimer = null;
+let _prjHoldTriggered = false;
+
+function startProjectHold(pid) {
+  _prjHoldTriggered = false;
+  clearTimeout(_prjHoldTimer);
+  _prjHoldTimer = setTimeout(() => {
+    _prjHoldTriggered = true;
+    openProjectQuickSummaryModal(pid);
+  }, 480);
+}
+
+function cancelProjectHold() {
+  clearTimeout(_prjHoldTimer);
+}
+
+function handleProjectRowClick(pid) {
+  if (_prjHoldTriggered) {
+    _prjHoldTriggered = false;
+    return;
+  }
+  openProject(pid, 'task');
+}
+
+function openProjectQuickSummaryModal(pid) {
+  const prj = (APP.projects || []).find(p => p.project_id === pid);
+  if (!prj) return;
+  const dateTxt = prj.tarikh ? (formatDayMon(prj.tarikh) || formatDateIN(prj.tarikh)) : 'Tarikh tay nahi';
+  const money = typeof projectMoneyTotals === 'function'
+    ? projectMoneyTotals(pid)
+    : { budget: 0, paid: 0, baaki: 0, hasMoney: false };
+  const pTasks = (APP.tasks || []).filter(t => t.project_id === pid && taskStage(t) !== 'Archive');
+  const undN = pTasks.filter(t => taskStage(t) === 'Raay').length;
+  const todoN = pTasks.filter(t => taskStage(t) === 'Pakka').length;
+  const doneN = pTasks.filter(t => taskStage(t) === 'Ho gaya').length;
+
+  openModal(`
+    <div class="inv-modal-head">
+      <span class="task-page-prj" style="margin:0;">📅 ${esc(dateTxt)}</span>
+      <button type="button" class="inv-modal-close" onclick="closeModal()" aria-label="Close">✕</button>
+    </div>
+    <h3 class="modal-title" style="margin-bottom:10px; line-height:1.35;">${esc(prj.naam)}</h3>
+
+    <div class="money-ro-grid three-cols" style="margin-bottom:8px;">
+      <div class="money-ro">
+        <div class="money-ro-lbl">Tay</div>
+        <div class="money-ro-val">${formatINR(money.budget)}</div>
+      </div>
+      <div class="money-ro">
+        <div class="money-ro-lbl">Diya</div>
+        <div class="money-ro-val" style="color:var(--ok);">${formatINR(money.paid)}</div>
+      </div>
+      <div class="money-ro">
+        <div class="money-ro-lbl">Baaki</div>
+        <div class="money-ro-val" style="color:${money.baaki > 0 ? 'var(--no)' : 'var(--ink)'};">${formatINR(money.baaki)}</div>
+      </div>
+    </div>
+
+    <div class="money-ro-grid three-cols" style="margin-bottom:10px;">
+      <div class="money-ro" style="background:#FFFBEB; border-color:#FDE68A;">
+        <div class="money-ro-lbl">Undecided</div>
+        <div class="money-ro-val" style="color:#92400E;">${undN}</div>
+      </div>
+      <div class="money-ro" style="background:#FDF2F4; border-color:#FBCFE8;">
+        <div class="money-ro-lbl">To Do</div>
+        <div class="money-ro-val" style="color:var(--accent);">${todoN}</div>
+      </div>
+      <div class="money-ro" style="background:#F0FDF4; border-color:#BBF7D0;">
+        <div class="money-ro-lbl">Done</div>
+        <div class="money-ro-val" style="color:var(--ok);">${doneN}</div>
+      </div>
+    </div>
+
+    ${prj.note ? `<div class="tsk-note-box" style="margin-top:0; margin-bottom:10px; cursor:default;">${esc(prj.note)}</div>` : ''}
+
+    <div class="modal-actions" style="justify-content:space-between;">
+      <button type="button" class="btn-ghost" onclick="closeModal()">Band karein</button>
+      <button type="button" class="btn-primary" onclick="closeModal(); openProject('${esc(pid)}', 'task')">Project kholein ›</button>
+    </div>
+  `);
 }
 
 function isRestrictedReadOnlyRole() {
@@ -1215,9 +1303,9 @@ function renderHomeView() {
       const doneN = prjTasks.filter(t => taskStage(t) === 'Ho gaya').length;
       const overdueN = prjTasks.filter(t => typeof isTaskOverdue === 'function' && isTaskOverdue(t)).length;
 
-      const sideMeta = money.hasMoney
+      const moneyChipHtml = money.hasMoney
         ? `<span class="prj-money-chip-sm"><span class="m-diya">${esc(roundDiyaFloorK(money.paid))}</span><span class="m-sep">/</span><span class="m-tay">${esc(roundTayCeilK(money.budget))}</span></span>`
-        : (noteText ? `<span class="task-meta-note-inline">${esc(noteText)}</span>` : '');
+        : '';
 
       const overdueChip = overdueN > 0 ? `<span class="overdue-date-blink">⚠ ${overdueN}</span>` : '';
       let statusChip = '';
@@ -1236,7 +1324,13 @@ function renderHomeView() {
       `;
 
       return `
-        <button class="rec-row ${overdueN > 0 ? 'row-overdue' : ''}" onclick="openProject('${pr.project_id}', 'task')">
+        <button type="button" class="rec-row ${overdueN > 0 ? 'row-overdue' : ''}"
+          onpointerdown="startProjectHold('${esc(pr.project_id)}')"
+          onpointerup="cancelProjectHold()"
+          onpointerleave="cancelProjectHold()"
+          onpointercancel="cancelProjectHold()"
+          oncontextmenu="event.preventDefault(); cancelProjectHold(); openProjectQuickSummaryModal('${esc(pr.project_id)}')"
+          onclick="handleProjectRowClick('${esc(pr.project_id)}')">
           <div class="prj-left">
             <div class="prj-folder" aria-hidden="true">
               <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
@@ -1244,12 +1338,13 @@ function renderHomeView() {
               </svg>
             </div>
             <div style="min-width:0; flex:1;">
-              <div class="rec-name">${esc(pr.naam)}</div>
-              <div class="task-meta-line">
-                ${dateShort ? `<span class="task-meta-date-short">${esc(dateShort)}</span>` : ''}
-                ${dateShort && sideMeta ? '<span>·</span>' : ''}
-                ${sideMeta}
-              </div>
+              <div class="rec-name prj-title-1line">${esc(pr.naam)}</div>
+              ${(dateShort || moneyChipHtml) ? `
+                <div class="task-meta-line">
+                  ${dateShort ? `<span class="task-meta-date-short">${esc(dateShort)}</span>` : ''}
+                  ${dateShort && moneyChipHtml ? '<span>·</span>' : ''}
+                  ${moneyChipHtml}
+                </div>` : ''}
             </div>
           </div>
           <div class="rec-right">${rightHtml}</div>
