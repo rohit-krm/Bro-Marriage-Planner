@@ -27,7 +27,7 @@ export default async function handler(req, res) {
 
   const todayIST = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
   const uRowRes = await fetch(
-    `${sbUrl}/rest/v1/users?id=eq.${encodeURIComponent(uid)}&select=status,can_use_ai,ai_credits,ai_credits_date`,
+    `${sbUrl}/rest/v1/users?id=eq.${encodeURIComponent(uid)}&select=status,can_use_ai,ai_credits,bonus_credits,ai_credits_date`,
     { headers: sbHeaders }
   );
   const uRows = uRowRes.ok ? await uRowRes.json() : [];
@@ -40,7 +40,10 @@ export default async function handler(req, res) {
     return res.status(403).json({ error: 'Aapko AI Saathi chat ki anumati nahi hai.' });
   }
 
-  const currentLeft = uRow.ai_credits_date < todayIST ? 10 : Math.max(0, Number(uRow.ai_credits ?? 0));
+  const isStale = !uRow.ai_credits_date || String(uRow.ai_credits_date).slice(0, 10) < todayIST;
+  const baseLeft = isStale ? 10 : Math.max(0, Number(uRow.ai_credits ?? 10));
+  const bonusLeft = isStale ? 0 : Math.max(0, Number(uRow.bonus_credits ?? 0));
+  const currentLeft = baseLeft + bonusLeft;
   if (currentLeft <= 0) {
     return res.status(429).json({
       error: 'आपका क्रेडिट ख़त्म हो चुका है, कृपया कल दुबारा ट्राई करें।',
@@ -70,7 +73,27 @@ export default async function handler(req, res) {
     cfg.forEach(row => {
       if (row.key === 'ai_model' && row.value) model = String(row.value).trim();
       if (row.key === 'ai_prompt' && row.value) basePrompt = String(row.value).trim();
-      if (row.key === 'shaadi_context' && row.value) shaadiContext = String(row.value).trim();
+      if (row.key === 'shaadi_context' && row.value) {
+        const raw = String(row.value).trim();
+        try {
+          const obj = JSON.parse(raw);
+          if (obj && typeof obj === 'object') {
+            shaadiContext = [
+              obj.groom_name ? `Var (Dulha): ${obj.groom_name}${obj.groom_parents ? ' (Parents: ' + obj.groom_parents + ')' : ''}` : '',
+              obj.bride_name ? `Vadhu (Dulhan): ${obj.bride_name}${obj.bride_parents ? ' (Parents: ' + obj.bride_parents + ')' : ''}` : '',
+              obj.paksh ? `Hamara Paksh: ${obj.paksh}` : '',
+              obj.dates_schedule ? `Shaadi Dates & Baarat Schedule: ${obj.dates_schedule}` : '',
+              obj.venue_place ? `Ghar / Gaon / Venue: ${obj.venue_place}` : '',
+              obj.theme ? `Theme: ${obj.theme}` : '',
+              obj.extra_notes ? `Special Rules & Notes: ${obj.extra_notes}` : ''
+            ].filter(Boolean).join('\n');
+          } else {
+            shaadiContext = raw;
+          }
+        } catch (e) {
+          shaadiContext = raw;
+        }
+      }
     });
   } catch (e) {}
 
@@ -116,7 +139,7 @@ export default async function handler(req, res) {
     'STRICT RESPONSE & FORMATTING RULES:',
     '1. User ko sirf wahi data batayein jo unke LIVE APP SNAPSHOT mein hai (Limited/Viewer ke liye strict access boundary follow karein).',
     '2. CORE SHAADI CONTEXT ko hamesha dhyan mein rakhein (jaise gaon ki shaadi ke paramparik niyam — kabhi bhi "RSVP confirm karne ka link bhejein" jaisi generic urban salah mat dein).',
-    '3. Jab user data "table" mein maange, to proper Markdown table (| Col 1 | Col 2 |) mein jawab dein.',
+    '3. Jab user data "table" mein maange ya multiple records ki list pooche, to hamesha clean Markdown table mein jawab dein (pehli line header | Col1 | Col2 |, doosri line |---|---|, aur har row | Val1 | Val2 |).',
     '4. UNNECESSARY BUTTONS MAT LAGAO: Jab tak user kisi specific task, receipt/file, ya guest ka naam lekar na pooche, tab tak [[ACTION:file|...]] ya [[ACTION:task|...]] chip bilkul mat lagao.',
     '',
     'TOOL 1 — SPECIFIC ITEM BUTTONS (Sirf jab user us item ko maange):',
