@@ -139,7 +139,7 @@ export default async function handler(req, res) {
     'STRICT RESPONSE & FORMATTING RULES:',
     '1. User ko sirf wahi data batayein jo unke LIVE APP SNAPSHOT mein hai (Limited/Viewer ke liye strict access boundary follow karein).',
     '2. CORE SHAADI CONTEXT ko hamesha dhyan mein rakhein (jaise gaon ki shaadi ke paramparik niyam — kabhi bhi "RSVP confirm karne ka link bhejein" jaisi generic urban salah mat dein).',
-    '3. Jab user data "table" mein maange ya multiple records ki list pooche, to hamesha clean Markdown table mein jawab dein (pehli line header | Col1 | Col2 |, doosri line |---|---|, aur har row | Val1 | Val2 |).',
+    '3. Jab user data "table" mein maange ya comparison/list pooche, to hamesha clean aur compact Markdown table mein jawab dein (maximum 3-4 chhote columns, cell ke andar ** star mat lagao, aur lambe paragraph mat likho).',
     '4. UNNECESSARY BUTTONS MAT LAGAO: Jab tak user kisi specific task, receipt/file, ya guest ka naam lekar na pooche, tab tak [[ACTION:file|...]] ya [[ACTION:task|...]] chip bilkul mat lagao.',
     '',
     'TOOL 1 — SPECIFIC ITEM BUTTONS (Sirf jab user us item ko maange):',
