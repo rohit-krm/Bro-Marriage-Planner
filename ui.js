@@ -4,6 +4,11 @@ function isRestrictedReadOnlyRole() {
 }
 
 function ensureRingBrandBadge() {
+  const brand = document.getElementById('homeBrand');
+  if (brand && !brand.dataset.homeBound) {
+    brand.dataset.homeBound = '1';
+    brand.onclick = () => goHome(true);
+  }
   const badge = document.querySelector('#homeBrand .brand-badge');
   if (!badge || badge.dataset.ringReady === '1') return;
   badge.dataset.ringReady = '1';
@@ -243,7 +248,7 @@ function getActiveProject() {
   return list.find(p => p.project_id === APP.projectId) || null;
 }
 
-function goHome() {
+function goHome(forceHomeTab = false) {
   if (APP.authState !== 'ready') return;
   if (typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open) {
     closeAdminPortal(true);
@@ -257,13 +262,15 @@ function goHome() {
     closeAiSaathi();
     return;
   }
-  if (APP.projectId && APP.subTab === 'task' && APP.focusTaskId) {
+  if (!forceHomeTab && APP.projectId && APP.subTab === 'task' && APP.focusTaskId) {
     closeTaskPage();
     return;
   }
   TASK_PAGE_MONEY_OPEN = false;
   TASK_PAGE_FOCUS_OWNER = false;
-  APP.homeTab = 'home';
+  if (forceHomeTab === true) {
+    APP.homeTab = 'home';
+  }
   APP.projectId = null;
   APP.focusTaskId = null;
   APP.subTab = 'task';
@@ -626,8 +633,13 @@ function syncHeaderMode(prj) {
       document.getElementById('hdrPrjTitle').innerText = prj.naam;
       const dtPart = formatDayMon(prj.tarikh) || '';
       const money = typeof projectMoneyTotals === 'function' ? projectMoneyTotals(prj.project_id) : { hasMoney: false };
-      const moneyPart = money.hasMoney ? `${roundDiyaFloorK(money.paid)} / ${roundTayCeilK(money.budget)}` : '';
-      document.getElementById('hdrPrjSub').innerText = [dtPart, moneyPart].filter(Boolean).join(' · ');
+      const subEl = document.getElementById('hdrPrjSub');
+      if (money.hasMoney) {
+        const chipHtml = `<span class="hdr-money-chip"><span>${esc(roundDiyaFloorK(money.paid))}</span><span style="opacity:0.65;">/</span><span>${esc(roundTayCeilK(money.budget))}</span></span>`;
+        subEl.innerHTML = dtPart ? `${esc(dtPart)} ${chipHtml}` : chipHtml;
+      } else {
+        subEl.innerText = dtPart;
+      }
     }
   } else {
     bar.classList.remove('in-project');
@@ -1061,7 +1073,7 @@ function renderHomeView() {
       const overdueN = prjTasks.filter(t => typeof isTaskOverdue === 'function' && isTaskOverdue(t)).length;
 
       const sideMeta = money.hasMoney
-        ? `<span class="prj-money-theme"><b class="m-diya">${esc(roundDiyaFloorK(money.paid))}</b> <span style="color:var(--muted);">/</span> <b class="m-tay">${esc(roundTayCeilK(money.budget))}</b></span>`
+        ? `<span class="prj-money-chip-sm"><span class="m-diya">${esc(roundDiyaFloorK(money.paid))}</span><span class="m-sep">/</span><span class="m-tay">${esc(roundTayCeilK(money.budget))}</span></span>`
         : (noteText ? `<span class="task-meta-note-inline">${esc(noteText)}</span>` : '');
 
       const overdueChip = overdueN > 0 ? `<span class="overdue-date-blink">⚠ ${overdueN}</span>` : '';
