@@ -971,42 +971,38 @@ function syncBottomNav(show) {
   nav.style.gridTemplateColumns = 'repeat(4, 1fr)';
 
   nav.innerHTML = `
-    <button class="bnav-btn ${APP.homeTab === 'home' ? 'active' : ''}" onclick="switchHomeTab('home')">
+    <button class="bnav-btn ${APP.homeTab === 'home' ? 'active' : ''}" onclick="switchHomeTab('home')" title="Home" aria-label="Home">
       <span class="bnav-ic">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M3 10.5 12 3l9 7.5"></path>
           <path d="M5 9.5V20h14V9.5"></path>
         </svg>
       </span>
-      <span>Home</span>
     </button>
-    <button class="bnav-btn ${APP.homeTab === 'projects' ? 'active' : ''}" onclick="switchHomeTab('projects')">
+    <button class="bnav-btn ${APP.homeTab === 'projects' ? 'active' : ''}" onclick="switchHomeTab('projects')" title="Projects" aria-label="Projects">
       <span class="bnav-ic">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
         </svg>
       </span>
-      <span>Projects</span>
     </button>
-    <button class="bnav-btn ${APP.homeTab === 'kaam' ? 'active' : ''}" onclick="switchHomeTab('kaam')">
+    <button class="bnav-btn ${APP.homeTab === 'kaam' ? 'active' : ''}" onclick="switchHomeTab('kaam')" title="Kaam" aria-label="Kaam">
       <span class="bnav-ic">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <polyline points="9 11 12 14 22 4"></polyline>
           <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
         </svg>
         ${due7 > 0 ? `<span class="due-badge">${due7}</span>` : ''}
       </span>
-      <span>Kaam</span>
     </button>
-    <button class="bnav-btn ${APP.homeTab === 'hisaab' ? 'active' : ''}" onclick="switchHomeTab('hisaab')">
+    <button class="bnav-btn ${APP.homeTab === 'hisaab' ? 'active' : ''}" onclick="switchHomeTab('hisaab')" title="Hisaab" aria-label="Hisaab">
       <span class="bnav-ic">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M6 4h12"></path>
           <path d="M6 9h12"></path>
           <path d="M9 4c3 0 5 2 5 5s-2 5-5 5H6l9 7"></path>
         </svg>
       </span>
-      <span>Hisaab</span>
     </button>
   `;
 }
@@ -1550,6 +1546,8 @@ function autoGrowInput(el) {
 
 function syncVisualViewport() {
   if (!window.visualViewport) return;
+  // Ignore pinch-zoom (scale > 1.02) so the bottom bar stays anchored and never expands over the screen
+  if (window.visualViewport.scale && window.visualViewport.scale > 1.02) return;
   document.documentElement.style.setProperty('--vvh', window.visualViewport.height + 'px');
   window.scrollTo(0, 0);
   if (typeof INVITE_STUDIO_STATE !== 'undefined' && INVITE_STUDIO_STATE.open) {

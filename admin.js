@@ -1,4 +1,56 @@
 
+function formatBytesReadable(bytes) {
+  const b = Math.max(0, Number(bytes) || 0);
+  if (b >= 1048576) return (b / 1048576).toFixed(2) + ' MB';
+  if (b >= 1024) return (b / 1024).toFixed(1) + ' KB';
+  return b + ' B';
+}
+
+function buildAdminSystemOverviewCard() {
+  const prjCnt = (APP.projects || []).length;
+  const tskCnt = (APP.tasks || []).length;
+  const payCnt = (APP.payments || []).length;
+  const usrCnt = ((APP.allUsers && APP.allUsers.length) ? APP.allUsers : (APP.members || [])).length;
+  const gstCnt = (APP.guests || []).length;
+  const filCnt = (APP.files || []).length;
+
+  let chatCnt = 0;
+  let chatBytes = 0;
+  Object.values(APP.chatByProject || {}).forEach(arr => {
+    if (Array.isArray(arr)) {
+      chatCnt += arr.length;
+      chatBytes += JSON.stringify(arr).length;
+    }
+  });
+
+  const dbPayloadBytes =
+    JSON.stringify(APP.projects || []).length +
+    JSON.stringify(APP.tasks || []).length +
+    JSON.stringify(APP.payments || []).length +
+    JSON.stringify(APP.notesByProject || {}).length +
+    JSON.stringify(APP.guests || []).length +
+    JSON.stringify(APP.files || []).length +
+    chatBytes;
+
+  return `
+    <div class="task-page-card" style="margin-bottom:12px; padding:12px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <b style="font-size:0.88rem; color:var(--accent);">Backend System Summary</b>
+        <span class="prj-task-stat">DB Data: <b>${esc(formatBytesReadable(dbPayloadBytes))}</b></span>
+      </div>
+      <div class="adm-sys-grid">
+        <div class="adm-sys-cell"><span>Projects</span><b>${prjCnt}</b></div>
+        <div class="adm-sys-cell"><span>Total Kaam</span><b>${tskCnt}</b></div>
+        <div class="adm-sys-cell"><span>Total Hisaab</span><b>${payCnt}</b></div>
+        <div class="adm-sys-cell"><span>Total Users</span><b>${usrCnt}</b></div>
+        <div class="adm-sys-cell"><span>Guests / Files</span><b>${gstCnt} · ${filCnt}</b></div>
+        <div class="adm-sys-cell"><span>Chats (${esc(formatBytesReadable(chatBytes))})</span><b>${chatCnt}</b></div>
+      </div>
+    </div>
+  `;
+}
+
+
 function confirmClearProjectChat(pid) {
   const p = APP.projects.find(x => x.project_id === pid);
   const title = (p && p.naam) || pid;
@@ -1305,6 +1357,7 @@ function renderAdminPortalView() {
     </div>
     <div class="ws-body">
       <div class="adm-wrap">
+        ${buildAdminSystemOverviewCard()}
         ${showSearch ? `
           <input class="modal-inp adm-search" value="${esc(ADMIN_STATE.query)}"
             oninput="setAdminQuery(this.value)" placeholder="${esc(adminSearchPlaceholder())}" />` : ''}
