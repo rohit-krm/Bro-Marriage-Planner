@@ -1,5 +1,10 @@
 let bubbleHoldTimer = null;
 let noteHoldTimer = null;
+const CHAT_PAGE_LIMIT = {};
+const CHAT_OLDEST_REACHED = {};
+const CHAT_LOADING_OLDER = {};
+let CHAT_SELECT_MODE = false;
+const CHAT_SELECTED_IDS = new Set();
 
 function draftKey(kind, id) { return `vivah27_draft_${myUid() || 'anon'}_${kind}_${id || 'new'}`; }
 function readDraft(kind, id, fallback) {
@@ -21,6 +26,13 @@ function formatNoteStamp(iso) {
   return [dayMon, timeLabelFromIso(iso)].filter(Boolean).join(' · ');
 }
 
+function formatChatMessageLinks(raw) {
+  const escaped = esc(raw || '');
+  return escaped.replace(/(https?:\/\/[^\s<]+)/gi, url =>
+    `<a href="${url}" target="_blank" rel="noopener" class="chat-link" onclick="event.stopPropagation()">${url}</a>`
+  );
+}
+
 function renderTypingLine() {
   const el = document.getElementById('typingLine');
   if (!el) return;
@@ -36,6 +48,7 @@ function renderTypingLine() {
 }
 
 function openEditProjectNoteModal() {
+  if (!requireOnlineAction()) return;
   const prj = getActiveProject();
   if (!prj) return;
   if (typeof canEditProject === 'function' && !canEditProject(prj.project_id)) {
@@ -53,6 +66,7 @@ function openEditProjectNoteModal() {
 }
 
 async function saveProjectNote() {
+  if (!requireOnlineAction()) return;
   const prj = getActiveProject();
   if (!prj) return;
   if (typeof canEditProject === 'function' && !canEditProject(prj.project_id)) return;
@@ -174,6 +188,7 @@ function openNoteReader(noteId) {
 }
 
 function openNotePinModal(noteId) {
+  if (!requireOnlineAction()) return;
   const pid = APP.projectId;
   if (typeof canEditProject === 'function' && !canEditProject(pid)) return;
   const note = (APP.notesByProject[pid] || []).find(n => n.note_id === noteId);
@@ -189,6 +204,7 @@ function openNotePinModal(noteId) {
 }
 
 async function togglePinNote(noteId) {
+  if (!requireOnlineAction()) return;
   const pid = APP.projectId;
   if (typeof canEditProject === 'function' && !canEditProject(pid)) return;
   const list = APP.notesByProject[pid] || [];
@@ -209,6 +225,7 @@ function saveNoteDraft(noteId) {
 }
 
 function openNoteEditor(noteId) {
+  if (!requireOnlineAction()) return;
   const pid = APP.projectId;
   if (!pid) return;
   if (typeof canEditProject === 'function' && !canEditProject(pid)) {
@@ -236,6 +253,7 @@ function openNoteEditor(noteId) {
 }
 
 async function saveNoteItem(noteId) {
+  if (!requireOnlineAction()) return;
   const pid = APP.projectId;
   if (!pid) return;
   if (typeof canEditProject === 'function' && !canEditProject(pid)) return;
@@ -274,6 +292,7 @@ async function saveNoteItem(noteId) {
 }
 
 function confirmDeleteNote(noteId) {
+  if (!requireOnlineAction()) return;
   const pid = APP.projectId;
   const note = (APP.notesByProject[pid] || []).find(n => n.note_id === noteId);
   if (!note) return;
@@ -288,6 +307,7 @@ function confirmDeleteNote(noteId) {
 }
 
 async function deleteNoteNow(noteId) {
+  if (!requireOnlineAction()) return;
   const pid = APP.projectId;
   clearDraft('note_t', noteId); clearDraft('note_b', noteId);
   closeModal();
@@ -297,25 +317,93 @@ async function deleteNoteNow(noteId) {
   if (error) showToast('Delete nahi hua');
 }
 
-function openBubbleActionMenu(encoded) {
-  if (APP.projectId && typeof canEditProject === 'function' && !canEditProject(APP.projectId)) return;
-  let txt = '';
-  try { txt = decodeURIComponent(encoded); } catch (e) {}
-  const clean = txt.replace(/\s+/g, ' ').trim();
+function canDeleteChatMsg(m) {
+  if (!m) return false;
+  if (typeof isAdminUser === 'function' && isAdminUser()) return true;
+  return Boolean(m.user_id && m.user_id === myUid());
+}
+
+function toggleChatSelectMode(forceOff) {
+  if (forceOff === true) {
+    CHAT_SELECT_MODE = false;
+    CHAT_SELECTED_IDS.clear();
+  } else {
+    CHAT_SELECT_MODE = !CHAT_SELECT_MODE;
+    CHAT_SELECTED_IDS.clear();
+  }
+  if (APP.projectId) renderProjectView();
+}
+
+function toggleChatMsgSelect(msgId) {
+  const key = String(msgId);
+  if (CHAT_SELECTED_IDS.has(key)) CHAT_SELECTED_IDS.delete(key);
+  else CHAT_SELECTED_IDS.add(key);
+  if (APP.projectId) renderProjectView();
+}
+
+function confirmDeleteSelectedChats(pid) {
+  if (!requireOnlineAction()) return;
+  const count = CHAT_SELECTED_IDS.size;
+  if (!count) return;
   openModal(`
-    <h3 class="modal-title">Sandesh se kaam</h3>
-    <div class="task-sub">${esc(clean)}</div>
+    <h3 class="modal-title">${count} message delete karein?</h3>
+    <div class="task-sub" style="margin-bottom:12px;">Chune gaye messages hamesha ke liye hat jayenge.</div>
     <div class="modal-actions">
-      <button class="btn-ghost" onclick="closeModal()">Band karein</button>
-      <button class="btn-primary" onclick="openAddTaskModal('${encodeURIComponent(clean)}', true)">Kaam mein jodein</button>
+      <button type="button" class="btn-ghost" onclick="closeModal()">Nahi</button>
+      <button id="delSelChatBtn" type="button" class="btn-primary adm-del-btn" onclick="execDeleteSelectedChats('${esc(pid)}')">Haan, Delete</button>
     </div>
   `);
 }
 
-function startBubbleHold(encoded) {
+async function execDeleteSelectedChats(pid) {
+  if (!requireOnlineAction()) return;
+  const ids = Array.from(CHAT_SELECTED_IDS);
+  if (!ids.length) return closeModal();
+
+  const btn = document.getElementById('delSelChatBtn');
+  setBtnBusy(btn, true, 'Delete...');
+  const { error } = await sb.from('chat').delete().in('msg_id', ids);
+  setBtnBusy(btn, false);
+  if (error) return showToast('Delete fail: ' + (error.message || 'error'));
+
+  APP.chatByProject[pid] = (APP.chatByProject[pid] || []).filter(m => !CHAT_SELECTED_IDS.has(String(m.msg_id)));
+  CHAT_SELECTED_IDS.clear();
+  CHAT_SELECT_MODE = false;
+  saveCache();
+  closeModal();
+  showToast('Delete ho gaya');
+  renderProjectView();
+}
+
+function openBubbleActionMenu(encoded, msgId) {
+  if (APP.projectId && typeof canEditProject === 'function' && !canEditProject(APP.projectId)) return;
+  let txt = '';
+  try { txt = decodeURIComponent(encoded); } catch (e) {}
+  const clean = txt.replace(/\s+/g, ' ').trim();
+  const list = APP.chatByProject[APP.projectId] || [];
+  const msgObj = list.find(x => String(x.msg_id) === String(msgId));
+  const canDel = canDeleteChatMsg(msgObj);
+
+  openModal(`
+    <h3 class="modal-title">Sandesh Vikalp</h3>
+    <div class="task-sub" style="margin-bottom:10px;">${esc(clean)}</div>
+    <div class="modal-actions" style="justify-content:space-between; flex-wrap:wrap;">
+      ${canDel
+        ? `<button type="button" class="btn-ghost" style="color:var(--no);"
+            onclick="closeModal(); CHAT_SELECT_MODE=true; CHAT_SELECTED_IDS.clear(); CHAT_SELECTED_IDS.add('${esc(String(msgId))}'); renderProjectView();">🗑️ Select / Delete</button>`
+        : '<span></span>'}
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="btn-ghost" onclick="closeModal()">Band karein</button>
+        <button type="button" class="btn-primary" onclick="openAddTaskModal('${encodeURIComponent(clean)}', true)">+ Kaam mein jodein</button>
+      </div>
+    </div>
+  `);
+}
+
+function startBubbleHold(encoded, msgId) {
   if (APP.projectId && typeof canEditProject === 'function' && !canEditProject(APP.projectId)) return;
   clearBubbleHold();
-  bubbleHoldTimer = setTimeout(() => openBubbleActionMenu(encoded), 520);
+  bubbleHoldTimer = setTimeout(() => openBubbleActionMenu(encoded, msgId), 520);
 }
 function clearBubbleHold() { if (bubbleHoldTimer) { clearTimeout(bubbleHoldTimer); bubbleHoldTimer = null; } }
 
@@ -326,11 +414,64 @@ function memberChipVariant(seed) {
   return h % 5;
 }
 
+async function handleChatScrollTop(pid) {
+  const box = document.getElementById('chatScroll');
+  if (!box || box.scrollTop > 40) return;
+  if (CHAT_LOADING_OLDER[pid] || CHAT_OLDEST_REACHED[pid]) return;
+  if (isAppOffline()) {
+    pulseOfflineBar('You are offline — purane messages load nahi ho sakte');
+    return;
+  }
+
+  const allCached = APP.chatByProject[pid] || [];
+  const curLimit = CHAT_PAGE_LIMIT[pid] || 15;
+  if (allCached.length > curLimit) {
+    const prevHeight = box.scrollHeight;
+    CHAT_PAGE_LIMIT[pid] = curLimit + 15;
+    patchChatMessages(pid, false);
+    box.scrollTop = box.scrollHeight - prevHeight;
+    return;
+  }
+
+  const oldest = allCached[0];
+  if (!oldest || !oldest.created_at) return;
+
+  CHAT_LOADING_OLDER[pid] = true;
+  const loaderEl = document.getElementById('chatOlderSpin');
+  if (loaderEl) loaderEl.classList.remove('hidden');
+
+  const { data } = await sb
+    .from('chat')
+    .select('*')
+    .eq('project_id', pid)
+    .lt('created_at', oldest.created_at)
+    .order('created_at', { ascending: false })
+    .limit(15);
+
+  CHAT_LOADING_OLDER[pid] = false;
+  if (loaderEl) loaderEl.classList.add('hidden');
+
+  if (!Array.isArray(data) || !data.length) {
+    CHAT_OLDEST_REACHED[pid] = true;
+    return;
+  }
+  data.reverse();
+  const prevHeight = box.scrollHeight;
+  APP.chatByProject[pid] = data.concat(allCached);
+  CHAT_PAGE_LIMIT[pid] = (CHAT_PAGE_LIMIT[pid] || 15) + data.length;
+  saveCache();
+  patchChatMessages(pid, false);
+  box.scrollTop = box.scrollHeight - prevHeight;
+}
+
 function buildChatInnerHtml(pid) {
   const prj = APP.projects.find(p => p.project_id === pid);
   const title = (prj && prj.naam) || 'Is project';
   const canEdit = typeof canEditProject === 'function' ? canEditProject(pid) : true;
-  const msgs = APP.chatByProject[pid] || [];
+  const fullMsgs = APP.chatByProject[pid] || [];
+  const limit = CHAT_PAGE_LIMIT[pid] || 15;
+  const msgs = fullMsgs.slice(-limit);
+
   let lastDay = '';
   const items = msgs.map(m => {
     const senderFirst = firstName(m.naam);
@@ -343,29 +484,43 @@ function buildChatInnerHtml(pid) {
     let sep = '';
     if (dk && dk !== lastDay) { lastDay = dk; sep = `<div class="day-sep">${esc(dayPillLabel(dk))}</div>`; }
     const encMsg = encodeURIComponent(String(m.message || ''));
-    const isPending = String(m.msg_id || '').startsWith('TMP_');
+    const msgIdStr = String(m.msg_id || '');
+    const isPending = msgIdStr.startsWith('TMP_');
     const chipCls = `mem-chip-c${memberChipVariant(m.user_id || senderFirst)}`;
+    const deletable = canDeleteChatMsg(m);
+    const isSelected = CHAT_SELECTED_IDS.has(msgIdStr);
+
+    const selBox = CHAT_SELECT_MODE && deletable
+      ? `<input type="checkbox" ${isSelected ? 'checked' : ''} style="accent-color:var(--accent); width:18px; height:18px; margin-right:8px; align-self:center; flex-shrink:0;"
+          onclick="event.stopPropagation(); toggleChatMsgSelect('${esc(msgIdStr)}')" />`
+      : '';
 
     return `
       ${sep}
-      <div class="msg-row ${mine ? 'mine' : ''}">
-        <div class="msg-bubble ${mine ? 'mine-card' : 'other-card'}"
-          ontouchstart="startBubbleHold('${encMsg}')"
+      <div class="msg-row ${mine ? 'mine' : ''}" ${CHAT_SELECT_MODE && deletable ? `onclick="toggleChatMsgSelect('${esc(msgIdStr)}')"` : ''}>
+        ${!mine ? selBox : ''}
+        <div class="msg-bubble ${mine ? 'mine-card' : 'other-card'} ${isSelected ? 'msg-selected' : ''}"
+          ontouchstart="startBubbleHold('${encMsg}', '${esc(msgIdStr)}')"
           ontouchend="clearBubbleHold()"
           ontouchmove="clearBubbleHold()">
-          ${canEdit ? `<button type="button" class="msg-chev" onclick="openBubbleActionMenu('${encMsg}')" title="Kaam mein jodein">▾</button>` : ''}
+          ${canEdit && !CHAT_SELECT_MODE ? `<button type="button" class="msg-chev" onclick="openBubbleActionMenu('${encMsg}', '${esc(msgIdStr)}')" title="Vikalp">▾</button>` : ''}
           ${!mine ? `<div class="msg-sender"><span class="mem-name-chip ${chipCls}">${avHtml}<span>${esc(senderFirst)}</span></span></div>` : ''}
-          <div class="msg-text">${esc(m.message)}</div>
+          <div class="msg-text">${formatChatMessageLinks(m.message)}</div>
           <div class="msg-time">
             <span>${esc(timeLabelFromIso(m.created_at))}</span>
             ${mine ? `<span style="color:${isPending ? 'var(--muted)' : '#15803D'}; font-weight:800;">${isPending ? '✓' : '✓✓'}</span>` : ''}
           </div>
         </div>
+        ${mine ? selBox : ''}
       </div>
     `;
   }).join('');
 
-  return `<div class="chat-intro">${esc(title)} par sab log apni raay likh sakte hain.</div>${items}`;
+  return `
+    <div id="chatOlderSpin" class="hidden" style="text-align:center; padding:6px;"><span class="mini-spin" style="display:inline-block;"></span></div>
+    <div class="chat-intro">${esc(title)} par sab log apni raay likh sakte hain.</div>
+    ${items}
+  `;
 }
 
 function autoGrowChatInput(el) { autoGrowInput(el); }
@@ -389,27 +544,38 @@ function handleChatKey(ev, pid) {
 
 function renderChatHtml(pid) {
   const canEdit = typeof canEditProject === 'function' ? canEditProject(pid) : true;
-  const sendSvg = typeof sendIconSvg === 'function'
-    ? sendIconSvg()
-    : '➤';
+  const sendSvg = typeof sendIconSvg === 'function' ? sendIconSvg() : '➤';
 
-  const footerBar = canEdit
+  const selectActionBar = CHAT_SELECT_MODE
     ? `
-      <div id="typingLine" class="typing-line"></div>
-      <div class="chat-bar">
-        <textarea id="chatInp" class="inp chat-inp" rows="1" placeholder="Type here..."
-          onfocus="onChatInputFocus()"
-          oninput="autoGrowChatInput(this); writeDraft('chat', '${pid}', this.value); notifyTyping(true)"
-          onblur="notifyTyping(false)"
-          onkeydown="handleChatKey(event, '${pid}')"></textarea>
-        <button type="button" class="btn-primary send-ic-btn" aria-label="Send" onclick="submitChat('${pid}')">${sendSvg}</button>
+      <div class="chat-bar" style="justify-content:space-between; background:#FEF2F2; border-top-color:#FECACA;">
+        <button type="button" class="btn-ghost" onclick="toggleChatSelectMode(true)">Cancel</button>
+        <span style="font-size:0.86rem; font-weight:800; color:var(--ink);">${CHAT_SELECTED_IDS.size} selected</span>
+        <button type="button" class="btn-primary adm-del-btn" ${CHAT_SELECTED_IDS.size ? '' : 'disabled'}
+          onclick="confirmDeleteSelectedChats('${pid}')">🗑️ Delete</button>
       </div>
     `
-    : `<div class="ai-exhausted" style="background:#FAF8F5; color:var(--muted); border-top-color:var(--line);">View Only — Aap sirf chat padh sakte hain</div>`;
+    : '';
+
+  const footerBar = CHAT_SELECT_MODE
+    ? selectActionBar
+    : (canEdit
+      ? `
+        <div id="typingLine" class="typing-line"></div>
+        <div class="chat-bar">
+          <textarea id="chatInp" class="inp chat-inp" rows="1" placeholder="Type here..."
+            onfocus="onChatInputFocus()"
+            oninput="autoGrowChatInput(this); writeDraft('chat', '${pid}', this.value); notifyTyping(true)"
+            onblur="notifyTyping(false)"
+            onkeydown="handleChatKey(event, '${pid}')"></textarea>
+          <button type="button" class="btn-primary send-ic-btn" aria-label="Send" onclick="submitChat('${pid}')">${sendSvg}</button>
+        </div>
+      `
+      : `<div class="ai-exhausted" style="background:#FAF8F5; color:var(--muted); border-top-color:var(--line);">View Only — Aap sirf chat padh sakte hain</div>`);
 
   return `
     <div class="chat-wrap">
-      <div id="chatScroll" class="chat-scroll">
+      <div id="chatScroll" class="chat-scroll" onscroll="handleChatScrollTop('${pid}')">
         <div id="chatInner" class="chat-inner">${buildChatInnerHtml(pid)}</div>
       </div>
       ${footerBar}
@@ -417,16 +583,17 @@ function renderChatHtml(pid) {
   `;
 }
 
-function patchChatMessages(pid) {
+function patchChatMessages(pid, autoScroll = true) {
   const inner = document.getElementById('chatInner');
   const box = document.getElementById('chatScroll');
   if (!inner || !box) return;
   const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 90;
   inner.innerHTML = buildChatInnerHtml(pid);
-  if (nearBottom) box.scrollTop = box.scrollHeight;
+  if (autoScroll && nearBottom) box.scrollTop = box.scrollHeight;
 }
 
 async function submitChat(pid) {
+  if (!requireOnlineAction('You are offline — message nahi bheja ja sakta')) return;
   if (typeof canEditProject === 'function' && !canEditProject(pid)) return;
   const inp = document.getElementById('chatInp');
   const text = (inp && inp.value || '').trim();

@@ -1,3 +1,65 @@
+function isAppOffline() {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
+function pulseOfflineBar(customMsg) {
+  const bar = document.getElementById('offlineBanner');
+  if (!bar) return;
+  bar.classList.remove('hidden');
+  if (customMsg) bar.innerText = customMsg;
+  bar.classList.remove('offline-flash');
+  void bar.offsetWidth;
+  bar.classList.add('offline-flash');
+  clearTimeout(bar._resetT);
+  bar._resetT = setTimeout(() => {
+    if (isAppOffline()) bar.innerText = 'You are offline';
+  }, 2200);
+}
+
+function requireOnlineAction(msg) {
+  if (!isAppOffline()) return true;
+  pulseOfflineBar(msg || 'You are offline — internet aane par edit hoga');
+  return false;
+}
+
+function syncOfflineBanner() {
+  const frame = document.querySelector('.app-frame');
+  if (!frame) return;
+  let bar = document.getElementById('offlineBanner');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'offlineBanner';
+    bar.className = 'offline-bar hidden';
+    bar.innerText = 'You are offline';
+    frame.insertBefore(bar, frame.firstChild);
+  }
+  const off = isAppOffline();
+  bar.classList.toggle('hidden', !off);
+  if (off) bar.innerText = 'You are offline';
+}
+
+window.addEventListener('online', () => {
+  syncOfflineBanner();
+  showToast('Back online');
+  if (APP.session) bootSession(APP.session, false);
+});
+window.addEventListener('offline', () => {
+  syncOfflineBanner();
+});
+
+function openOnlineMemberWhatsApp(uid) {
+  const pool = (APP.allUsers && APP.allUsers.length) ? APP.allUsers : (APP.members || []);
+  const u = pool.find(x => x.id === uid);
+  const rawPhone = (u && u.phone) ? String(u.phone).replace(/\D/g, '') : '';
+  if (!rawPhone) {
+    showToast('WhatsApp par baat karne ke liye mobile number jodein');
+    return;
+  }
+  const waNum = rawPhone.length === 10 ? '91' + rawPhone : rawPhone;
+  closeProfileMenu();
+  window.open(`https://wa.me/${waNum}`, '_blank', 'noopener');
+}
+
 function sortProjectsList(list) {
   return (Array.isArray(list) ? list : []).slice().sort((a, b) => {
     const hasOa = a.sort_order != null && a.sort_order !== '';
@@ -284,12 +346,13 @@ function updateOnlineUi() {
     badge.innerText = String(others.length);
     badge.classList.remove('hidden');
     const items = others.map(u => {
+      const uid = typeof u === 'string' ? '' : (u.uid || '');
       const name = typeof u === 'string' ? u : u.name;
       const dp = typeof u === 'string' ? '' : (u.dp || '');
       const av = dp
         ? `<img class="online-av" src="${esc(dp)}" alt="" />`
         : `<span class="online-av">${esc((name[0] || 'M').toUpperCase())}</span>`;
-      return `<div class="online-row">${av}<span class="online-name">${esc(name)}</span><span class="live-dot"></span></div>`;
+      return `<div class="online-row" style="cursor:pointer;" onclick="event.stopPropagation(); openOnlineMemberWhatsApp('${esc(uid)}')" title="WhatsApp par baat karein">${av}<span class="online-name">${esc(name)}</span><span style="font-size:0.72rem; opacity:0.8;">💬</span><span class="live-dot"></span></div>`;
     }).join('');
     box.innerHTML = `<div style="margin-bottom:4px;">Online (${others.length})</div>${items}`;
     box.classList.remove('hidden');
@@ -332,6 +395,7 @@ function setBtnBusy(btn, busy, busyLabel) {
 }
 
 async function manualRefresh() {
+  if (!requireOnlineAction('You are offline — refresh nahi ho sakta')) return;
   const btn = document.getElementById('pmSyncBtn');
   if (btn) btn.innerHTML = '<span>Refresh ho raha hai...</span><span class="mini-spin"></span>';
   try {
@@ -481,6 +545,7 @@ function switchSubTab(tab) {
   APP.subTab = tab;
   APP.focusTaskId = null;
   if (APP.projectId && typeof ensureProjectSubDataLoaded === 'function') {
+    if (isAppOffline() && !['task', 'hisaab'].includes(tab)) pulseOfflineBar('You are offline — sirf cached data dikh raha hai');
     ensureProjectSubDataLoaded(APP.projectId, tab);
   }
   syncUrl(false);
@@ -949,6 +1014,7 @@ function syncBottomNav(show) {
 let _initialDeepRouteHandled = false;
 
 function renderAll() {
+  syncOfflineBanner();
   const gate = document.getElementById('gateView');
   const home = document.getElementById('homeView');
   const prjView = document.getElementById('projectView');
@@ -1419,6 +1485,7 @@ function renderProjectView() {
 }
 
 function openAddProjectModal() {
+  if (!requireOnlineAction()) return;
   const limited = typeof isLimitedUser === 'function' && isLimitedUser();
   const canEditAny = typeof canEditAnyProject === 'function' ? canEditAnyProject() : true;
   if (limited || !canEditAny) {

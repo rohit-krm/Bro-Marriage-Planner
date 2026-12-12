@@ -297,7 +297,8 @@ async function ensureProjectSubDataLoaded(pid, tab) {
   if (tab === 'chat' && !LAZY_LOADED.chatByPrj[pid]) {
     if (typeof isRestrictedReadOnlyRole === 'function' && isRestrictedReadOnlyRole()) return;
     LAZY_LOADED.chatByPrj[pid] = true;
-    const { data } = await sb.from('chat').select('*').eq('project_id', pid).order('created_at', { ascending: true }).limit(200);
+    const { data } = await sb.from('chat').select('*').eq('project_id', pid).order('created_at', { ascending: false }).limit(15);
+    if (Array.isArray(data)) data.reverse();
     if (Array.isArray(data)) {
       APP.chatByProject[pid] = data;
       saveCache();
@@ -346,7 +347,7 @@ async function ensureGuestsLoaded() {
 async function loadAllData() {
   const [cfgRes, memRes, prjRes, tskRes, payRes] = await Promise.all([
     sb.from('app_config').select('key, value').in('key', ['APP_NAME', 'WEDDING_DATE']),
-    sb.from('users').select('id, user_id, name, email, dp, status, can_edit_invite, can_use_ai, allowed_projects'),
+    sb.from('users').select('id, user_id, name, email, dp, phone, status, can_edit_invite, can_use_ai, allowed_projects'),
     sb.from('projects').select('*').neq('status', 'Archived').order('project_id'),
     sb.from('tasks').select('*').order('tarikh', { ascending: true, nullsFirst: false }),
     sb.from('payments').select('*').order('paid_on', { ascending: false }).order('created_at', { ascending: false })
@@ -409,6 +410,15 @@ async function bootSession(session, showSpin) {
     } else if (showSpin && APP.authState !== 'ready') {
       APP.authState = 'checking';
       renderAll();
+    }
+
+    if (!navigator.onLine && hadCache && APP.profile && isApproved(APP.profile.status)) {
+      APP.authState = 'ready';
+      applyRoute(location.pathname);
+      syncUrl();
+      updateProfileUi();
+      renderAll();
+      return;
     }
 
     const profile = await ensureUserRow(session.user);
@@ -667,12 +677,21 @@ async function initApp() {
   startCountdownLoop();
   renderAll();
 
-  const res = await fetch('/api/config');
-  const cfg = await res.json();
-  if (!cfg.supabaseUrl || !cfg.supabaseKey) {
+  let cfg = null;
+  try {
+    const res = await fetch('/api/config');
+    cfg = await res.json();
+    if (cfg && cfg.supabaseUrl && cfg.supabaseKey) {
+      localStorage.setItem('vivah27_sb_cfg', JSON.stringify(cfg));
+    }
+  } catch (e) {
+    try { cfg = JSON.parse(localStorage.getItem('vivah27_sb_cfg') || 'null'); } catch (err) {}
+  }
+
+  if (!cfg || !cfg.supabaseUrl || !cfg.supabaseKey) {
     APP.authState = 'logged_out';
     renderAll();
-    showToast('Vercel env keys missing');
+    showToast('Internet se connect karein');
     return;
   }
 

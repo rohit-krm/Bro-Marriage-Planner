@@ -308,7 +308,7 @@ function adminSearchPlaceholder() {
 async function loadAdminUsers() {
   const { data } = await sb
     .from('users')
-    .select('id, name, email, status, ai_credits, bonus_credits, ai_credits_date, can_edit_invite, can_use_ai, allowed_projects')
+    .select('id, name, email, phone, status, ai_credits, bonus_credits, ai_credits_date, can_edit_invite, can_use_ai, allowed_projects')
     .order('name', { ascending: true });
   if (Array.isArray(data)) {
     APP.allUsers = data;
@@ -400,52 +400,59 @@ function setAnalyticsCustomDate(which, val) {
   if (mount) mount.innerHTML = renderAdminAnalyticsView();
 }
 
-function renderStackedGeoHtml(geoMap, emptyMsg) {
+function renderGeoCompactTableHtml(geoMap, colTitle, emptyMsg) {
   const entries = Object.entries(geoMap)
     .filter(([k]) => k)
     .map(([name, info]) => {
       const unique = info.vids.size + info.anon;
       const total = info.total;
       const repeat = Math.max(0, total - unique);
-      return { name, unique, repeat, total };
+      return { name, unique, repeat, today: info.today, week: info.week, total };
     })
     .sort((a, b) => b.total - a.total)
-    .slice(0, 5);
+    .slice(0, 8);
 
   if (!entries.length) {
-    return `<div class="empty-state" style="padding:14px;">${esc(emptyMsg)}</div>`;
+    return `<div class="empty-state" style="padding:12px;">${esc(emptyMsg)}</div>`;
   }
-  const topTotal = entries[0].total || 1;
 
-  return entries.map(e => {
-    const totalPct = Math.max(6, Math.round((e.total / topTotal) * 100));
-    const uniqueShare = e.total > 0 ? Math.round((e.unique / e.total) * 100) : 0;
-    const repeatShare = Math.max(0, 100 - uniqueShare);
-    return `
-      <div class="geo-row">
-        <div class="geo-top">
-          <span class="geo-name">${esc(e.name)}</span>
-          <span class="geo-cnt"><b style="color:#15803D;">${e.unique}</b> / ${e.total}</span>
-        </div>
-        <div class="geo-track">
-          <div class="geo-stack" style="width:${totalPct}%">
-            ${uniqueShare > 0 ? `<span class="geo-seg-uniq" style="width:${uniqueShare}%" title="Unique: ${e.unique}"></span>` : ''}
-            ${repeatShare > 0 ? `<span class="geo-seg-rep" style="width:${repeatShare}%" title="Repeat: ${e.repeat}"></span>` : ''}
-          </div>
-        </div>
-      </div>
-    `;
-  }).join('');
+  const rowsHtml = entries.map(e => `
+    <tr>
+      <td class="an-td-name">${esc(e.name)}</td>
+      <td class="num" style="color:#15803D;">${e.unique}</td>
+      <td class="num" style="color:#B45309;">${e.repeat}</td>
+      <td class="num">${e.today}</td>
+      <td class="num"><b>${e.week}</b></td>
+    </tr>
+  `).join('');
+
+  return `
+    <div style="overflow-x:auto;">
+      <table class="an-geo-tbl">
+        <thead>
+          <tr>
+            <th>${esc(colTitle)}</th>
+            <th class="num">Unique</th>
+            <th class="num">Repeat</th>
+            <th class="num">Today</th>
+            <th class="num">Week</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    </div>
+  `;
 }
 
 function renderAdminAnalyticsView() {
   if (!ADMIN_STATE.analyticsLoaded) {
-    return '<div class="empty-state">एनालिटिक्स लोड हो रहा है...</div>';
+    return '<div class="empty-state">Loading analytics...</div>';
   }
   const allList = ADMIN_STATE.analyticsData || [];
   const fmtDay = d => new Intl.DateTimeFormat('en-CA', { timeZone: IST }).format(d);
   const now = new Date();
   const todayStr = fmtDay(now);
+  const weekStartStr = fmtDay(new Date(now.getTime() - 6 * 86400000));
 
   let startStr = '';
   let endStr = todayStr;
@@ -453,7 +460,7 @@ function renderAdminAnalyticsView() {
   if (rng === 'today') {
     startStr = todayStr;
   } else if (rng === '7d') {
-    startStr = fmtDay(new Date(now.getTime() - 6 * 86400000));
+    startStr = weekStartStr;
   } else if (rng === '30d') {
     startStr = fmtDay(new Date(now.getTime() - 29 * 86400000));
   } else if (rng === 'custom') {
@@ -475,13 +482,28 @@ function renderAdminAnalyticsView() {
   const uniqueSet = new Set();
   let anonFallback = 0;
 
-  const addGeo = (mapObj, key, vid) => {
+  const addGeo = (mapObj, key, vid, dayKey) => {
     if (!key) return;
-    if (!mapObj[key]) mapObj[key] = { total: 0, vids: new Set(), anon: 0 };
+    if (!mapObj[key]) mapObj[key] = { total: 0, today: 0, week: 0, vids: new Set(), anon: 0 };
     mapObj[key].total++;
+    if (dayKey === todayStr) mapObj[key].today++;
+    if (dayKey >= weekStartStr && dayKey <= todayStr) mapObj[key].week++;
     if (vid) mapObj[key].vids.add(vid);
     else mapObj[key].anon++;
   };
+
+  // Compute Today & Week metrics across all views so table Today/Week columns stay accurate
+  allList.forEach(v => {
+    const k = fmtDay(new Date(v.viewed_at));
+    const vid = String(v.visitor_id || '').trim();
+    const st = String(v.region || '').trim();
+    const ct = String(v.city || '').trim();
+    const inRange = (!startStr || k >= startStr) && (!endStr || k <= endStr);
+    if (inRange) {
+      addGeo(stateMap, st, vid, k);
+      if (ct) addGeo(cityMap, ct, vid, k);
+    }
+  });
 
   filtered.forEach(v => {
     const k = fmtDay(new Date(v.viewed_at));
@@ -491,11 +513,6 @@ function renderAdminAnalyticsView() {
     const vid = String(v.visitor_id || '').trim();
     if (vid) uniqueSet.add(vid);
     else anonFallback++;
-
-    const st = String(v.region || '').trim();
-    const ct = String(v.city || '').trim();
-    addGeo(stateMap, st, vid);
-    if (ct) addGeo(cityMap, st ? `${ct} (${st})` : ct, vid);
   });
 
   const totalViews = filtered.length;
@@ -533,64 +550,71 @@ function renderAdminAnalyticsView() {
     <div class="an-live-bar">
       <div class="an-live-left">
         <span class="live-dot"></span>
-        <span>लाइव विज़िटर स्टेटस</span>
+        <span>Live Visitors</span>
       </div>
       <div style="display:flex; align-items:center; gap:6px;">
-        <button type="button" class="adm-save-btn" onclick="openLiveViewersModal()">● लाइव देखें</button>
-        <button type="button" class="adm-act-btn" title="रिफ्रेश करें"
+        <button type="button" class="adm-save-btn" onclick="openLiveViewersModal()">● Watch Live</button>
+        <button type="button" class="adm-act-btn" title="Refresh"
           onclick="loadAdminAnalytics().then(() => renderAll())">↻</button>
       </div>
     </div>
 
     <div class="an-filter-bar">
-      <button type="button" class="tab-pill ${rng === 'today' ? 'active' : ''}" onclick="setAnalyticsRange('today')">आज</button>
-      <button type="button" class="tab-pill ${rng === '7d' ? 'active' : ''}" onclick="setAnalyticsRange('7d')">7 दिन</button>
-      <button type="button" class="tab-pill ${rng === '30d' ? 'active' : ''}" onclick="setAnalyticsRange('30d')">30 दिन</button>
-      <button type="button" class="tab-pill ${rng === 'all' ? 'active' : ''}" onclick="setAnalyticsRange('all')">सभी</button>
+      <button type="button" class="tab-pill ${rng === 'today' ? 'active' : ''}" onclick="setAnalyticsRange('today')">Today</button>
+      <button type="button" class="tab-pill ${rng === '7d' ? 'active' : ''}" onclick="setAnalyticsRange('7d')">7D</button>
+      <button type="button" class="tab-pill ${rng === '30d' ? 'active' : ''}" onclick="setAnalyticsRange('30d')">30D</button>
+      <button type="button" class="tab-pill ${rng === 'all' ? 'active' : ''}" onclick="setAnalyticsRange('all')">All</button>
       <div class="an-date-pair">
         <input type="date" class="adm-sel" value="${esc(ADMIN_STATE.analyticsFrom)}"
-          aria-label="से तारीख़" onchange="setAnalyticsCustomDate('from', this.value)" />
-        <span class="adm-meta">से</span>
+          aria-label="From" onchange="setAnalyticsCustomDate('from', this.value)" />
+        <span class="adm-meta">-</span>
         <input type="date" class="adm-sel" value="${esc(ADMIN_STATE.analyticsTo)}"
-          aria-label="तक तारीख़" onchange="setAnalyticsCustomDate('to', this.value)" />
+          aria-label="To" onchange="setAnalyticsCustomDate('to', this.value)" />
       </div>
     </div>
 
-    <div class="home-stats" style="margin-bottom:12px;">
+    <div class="home-stats" style="margin-bottom:10px;">
       <div class="stat-card">
-        <span class="stat-lbl">कुल व्यूज़</span>
+        <span class="stat-lbl">Total Views</span>
         <span class="stat-num">${totalViews}</span>
       </div>
       <div class="stat-card">
-        <span class="stat-lbl">यूनिक / रिपीट</span>
+        <span class="stat-lbl">Unique / Repeat</span>
         <span class="stat-num" style="font-size:1rem;">
           <span style="color:#15803D;">${uniqueViews}</span> · <span style="color:#B45309;">${repeatViews}</span>
         </span>
       </div>
       <div class="stat-card">
-        <span class="stat-lbl">डिवाइस</span>
+        <span class="stat-lbl">Devices</span>
         <span class="stat-num" style="font-size:0.95rem;">📱 ${mobileCount} · 💻 ${Math.max(0, totalViews - mobileCount)}</span>
       </div>
     </div>
 
-    <div class="task-page-card" style="margin-bottom:12px;">
-      <div class="modal-title" style="margin-bottom:10px;">डेली व्यूज़ (/invite)</div>
-      <div class="an-chart compact" style="height:105px; grid-template-columns:repeat(${Math.max(1, bars.length)}, 1fr);">${barsHtml}</div>
-    </div>
-
-    <div class="geo-legend">
-      <span><i class="leg-dot uniq"></i> यूनिक व्यूज़</span>
-      <span><i class="leg-dot rep"></i> रिपीट व्यूज़</span>
-    </div>
+    ${totalViews > 0 ? `
+      <div class="task-page-card" style="margin-bottom:10px; padding:12px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <b style="font-size:0.86rem;">Daily Views</b>
+          <span class="adm-meta">Y: Views · X: Date</span>
+        </div>
+        <div class="an-xy-wrap">
+          <div class="an-y-axis">
+            <span>${maxVal}</span>
+            <span>${Math.round(maxVal / 2)}</span>
+            <span>0</span>
+          </div>
+          <div class="an-chart compact" style="flex:1; height:96px; grid-template-columns:repeat(${Math.max(1, bars.length)}, 1fr);">${barsHtml}</div>
+        </div>
+      </div>
+    ` : ''}
 
     <div class="geo-grid">
-      <div class="task-page-card">
-        <div class="modal-title" style="margin-bottom:8px;">राज्य (States)</div>
-        ${renderStackedGeoHtml(stateMap, 'इस अवधि में कोई राज्य डेटा नहीं।')}
+      <div class="task-page-card" style="padding:12px;">
+        <div class="modal-title" style="margin-bottom:6px; font-size:0.94rem;">States</div>
+        ${renderGeoCompactTableHtml(stateMap, 'State', 'No state data')}
       </div>
-      <div class="task-page-card">
-        <div class="modal-title" style="margin-bottom:8px;">शहर (Cities)</div>
-        ${renderStackedGeoHtml(cityMap, 'इस अवधि में कोई शहर डेटा नहीं।')}
+      <div class="task-page-card" style="padding:12px;">
+        <div class="modal-title" style="margin-bottom:6px; font-size:0.94rem;">Cities</div>
+        ${renderGeoCompactTableHtml(cityMap, 'City', 'No city data')}
       </div>
     </div>
   `;
@@ -877,11 +901,14 @@ function renderAdminUsersList(matchAll) {
                 onchange="onAdminRoleChange('${esc(uid)}', this.value)">
                 ${adminUserStatusOptions(st)}
               </select>
+              <input id="admPh_${esc(uid)}" type="tel" class="adm-sel" style="width:105px; font-weight:600;"
+                value="${esc(u.phone || '')}" placeholder="WA Mobile" aria-label="Mobile"
+                oninput="checkAdminUserDirty('${esc(uid)}')" />
               <div class="adm-cr-grp" title="Base (Daily 10) + Bonus (Resets at 12 AM IST)">
                 <span class="adm-cr-tag">${baseCr}/10</span>
                 <span style="font-size:0.74rem; font-weight:800; color:var(--ok);">+</span>
                 <input id="admBonus_${esc(uid)}" data-orig="${bonusCr}" type="number" min="0" max="200" class="adm-cr-inp"
-                  style="width:48px;" value="${bonusCr}" aria-label="Bonus Credits"
+                  style="width:44px;" value="${bonusCr}" aria-label="Bonus Credits"
                   oninput="checkAdminUserDirty('${esc(uid)}')" />
               </div>
               <button id="admBtn_${esc(uid)}" type="button" class="adm-save-btn" disabled
@@ -1454,9 +1481,11 @@ async function execAdminDelete(kind, id) {
 async function saveAdminUserInline(uid, btn) {
   const stEl = document.getElementById('admSt_' + uid);
   const bonusEl = document.getElementById('admBonus_' + uid);
+  const phEl = document.getElementById('admPh_' + uid);
   if (!stEl || !bonusEl) return;
   const status = normalizeUserRole(stEl.value);
   const bonus_credits = Math.max(0, Number(bonusEl.value || 0));
+  const phone = phEl ? phEl.value.trim() : '';
   const todayStr = todayIstKey();
 
   const pool = (APP.allUsers && APP.allUsers.length) ? APP.allUsers : APP.members;
@@ -1479,7 +1508,7 @@ async function saveAdminUserInline(uid, btn) {
   setBtnBusy(btn, true, '');
   const { data: updatedRows, error } = await sb
     .from('users')
-    .update({ status, ai_credits, bonus_credits, ai_credits_date: todayStr, allowed_projects })
+    .update({ status, phone, ai_credits, bonus_credits, ai_credits_date: todayStr, allowed_projects })
     .eq('id', uid)
     .select('id, status');
   setBtnBusy(btn, false);
@@ -1500,7 +1529,7 @@ async function saveAdminUserInline(uid, btn) {
   if (!isStaff && wasStaff) {
     await sb.from('users').update({ can_use_ai: false }).eq('id', uid);
   }
-  if (u) Object.assign(u, { status, ai_credits, bonus_credits, ai_credits_date: todayStr, allowed_projects, can_use_ai: nextCanAi });
+  if (u) Object.assign(u, { status, phone, ai_credits, bonus_credits, ai_credits_date: todayStr, allowed_projects, can_use_ai: nextCanAi });
   if (nextCanAi) ADMIN_STATE.aiEditors.add(uid);
   else ADMIN_STATE.aiEditors.delete(uid);
 

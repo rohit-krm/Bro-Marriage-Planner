@@ -219,6 +219,7 @@ function resolvePersonName(id, customName) {
 }
 
 function toggleTaskDoneCheck(taskId) {
+  if (!requireOnlineAction()) return;
   const t = APP.tasks.find(x => x.task_id === taskId);
   if (!t) return;
   if (!canEditProject(t.project_id)) {
@@ -270,6 +271,7 @@ async function confirmTaskStageToggle(taskId) {
 }
 
 function openQuickAssignModal(taskId) {
+  if (!requireOnlineAction()) return;
   const t = APP.tasks.find(x => x.task_id === taskId);
   if (!t) return;
   if (!canEditProject(t.project_id)) {
@@ -365,7 +367,7 @@ function buildTaskRowHtml(t, prjName) {
           : `<span class="owner-badge">Undecided</span>`));
 
     return `
-      <div class="task-row ${st === 'Ho gaya' ? 'stage-done' : (st === 'Raay' ? 'stage-raay' : 'pakka')} ${overdue ? 'row-overdue' : ''}">
+      <div class="task-row task-row-fixed ${st === 'Ho gaya' ? 'stage-done' : (st === 'Raay' ? 'stage-raay' : 'pakka')} ${overdue ? 'row-overdue' : ''}">
         <div class="task-grid-row">
           <div class="task-lead-slot" style="width:32px;">${leadHtml}</div>
           <div class="task-main-col" style="cursor:pointer;" onclick="openTaskPage('${t.project_id}', '${t.task_id}', false)">
@@ -434,7 +436,7 @@ function buildTaskRowHtml(t, prjName) {
     : (st === 'Pakka' ? 'pakka' : (st === 'Ho gaya' ? 'stage-done' : 'stage-arch'));
 
   return `
-    <div class="task-row ${rowCls} ${overdue ? 'row-overdue' : ''}">
+    <div class="task-row task-row-fixed ${rowCls} ${overdue ? 'row-overdue' : ''}">
       <div class="task-grid-row">
         <div class="task-lead-slot">${leadHtml}</div>
         <div class="task-main-col" style="cursor:pointer;" onclick="openTaskPage('${t.project_id}', '${t.task_id}', false)">
@@ -571,6 +573,7 @@ function renderTasksHtml(pid) {
 }
 
 async function toggleTaskLike(taskId) {
+  if (!requireOnlineAction()) return;
   const t = APP.tasks.find(x => x.task_id === taskId);
   if (!t || !canEditProject(t.project_id)) return;
   const uid = myUid();
@@ -726,6 +729,7 @@ function updateTaskPageBaaki(paidSum) {
 }
 
 function setTaskPageEditMode(editing) {
+  if (editing && !requireOnlineAction()) return;
   if (editing && APP.projectId && !canEditProject(APP.projectId)) {
     return showToast('Aapko sirf dekhne ki anumati hai');
   }
@@ -892,10 +896,12 @@ function renderTaskDetailPageHtml(prj, t) {
                 <h2 class="tsk-sum-title">${esc(t.kaam)}</h2>
               </div>
               <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
-                <button type="button" class="btn-ghost btn-ic" style="padding:7px 11px; font-size:0.8rem;"
-                  onclick="shareTaskSummaryImage('${esc(t.task_id)}')" title="Image share karein">${shareSvg}<span>Share</span></button>
+                <button type="button" class="btn-ghost btn-ic" style="padding:7px 10px; font-size:0.78rem;"
+                  onclick="openSingleTaskExportModal('${esc(t.task_id)}')" title="Task Export">⬇ Export</button>
+                <button type="button" class="btn-ghost btn-ic" style="padding:7px 10px; font-size:0.78rem;"
+                  onclick="shareTaskSummaryImage('${esc(t.task_id)}')" title="Image share karein">${shareSvg}</button>
                 ${canEdit ? `
-                  <button type="button" class="btn-ghost btn-ic" style="padding:7px 11px; font-size:0.8rem;"
+                  <button type="button" class="btn-ghost btn-ic" style="padding:7px 10px; font-size:0.78rem;"
                     onclick="setTaskPageEditMode(true)">${editBtnHtml('Edit')}</button>
                 ` : ''}
               </div>
@@ -1045,6 +1051,7 @@ function renderTaskDetailPageHtml(prj, t) {
 }
 
 function openQuickTaskModal() {
+  if (!requireOnlineAction()) return;
   const editablePrjs = visibleProjectsList().filter(p => canEditProject(p.project_id));
   if (!editablePrjs.length) return showToast('Aapko kaam jodne ki anumati nahi hai');
   initPickers(null);
@@ -1099,6 +1106,7 @@ async function saveQuickTask() {
 }
 
 function openAddTaskModal(prefillTitle, isEncoded) {
+  if (!requireOnlineAction()) return;
   if (!APP.projectId || !canEditProject(APP.projectId)) {
     return showToast('Aapko is project mein kaam jodne ki anumati nahi hai');
   }

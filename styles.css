@@ -2749,3 +2749,160 @@ button, input, textarea, select { font-family: inherit; }
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
 }
+
+/* Chrome-like Slim Black Offline Indicator Bar */
+.offline-bar {
+  background: #18181B;
+  color: #A1A1AA;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-align: center;
+  padding: 4px 10px;
+  letter-spacing: 0.01em;
+  flex-shrink: 0;
+  z-index: 40;
+  transition: background-color 0.25s, color 0.25s;
+}
+.offline-bar.offline-flash {
+  background: #3F3F46;
+  color: #FFFFFF;
+}
+
+/* Fixed Equal Vertical Height for All Task Rows (With or Without Date) */
+.task-row.task-row-fixed {
+  min-height: 62px;
+  display: flex;
+  align-items: center;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
+/* 3-State WhatsApp Icon Button in Compact Guest Table */
+.gst-wa-ic-btn {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.gst-wa-ic-btn.wa-ic-empty {
+  background: #F4F4F5;
+  color: #A1A1AA;
+  border-color: #E4E4E7;
+}
+.gst-wa-ic-btn.wa-ic-ready {
+  background: #DCFCE7;
+  color: #15803D;
+  border-color: #86EFAC;
+}
+.gst-wa-ic-btn.wa-ic-sent {
+  background: #DBEAFE;
+  color: #1D4ED8;
+  border-color: #93C5FD;
+}
+.wa-tick-dot {
+  position: absolute;
+  bottom: -3px;
+  right: -4px;
+  background: #1D4ED8;
+  color: #FFF;
+  font-size: 0.56rem;
+  font-weight: 800;
+  padding: 0 3px;
+  border-radius: 999px;
+  line-height: 1.25;
+}
+
+/* Compact Analytics XY Axis & 5-Column Tables */
+.an-xy-wrap {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+.an-y-axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: var(--muted);
+  padding: 2px 2px 16px 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.an-geo-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+}
+.an-geo-tbl th {
+  text-align: left;
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: var(--muted);
+  padding: 6px 5px;
+  border-bottom: 1px solid var(--line);
+}
+.an-geo-tbl td {
+  padding: 7px 5px;
+  border-bottom: 1px solid #F4F1EA;
+  font-variant-numeric: tabular-nums;
+}
+.an-geo-tbl tr:last-child td {
+  border-bottom: none;
+}
+.an-geo-tbl th.num,
+.an-geo-tbl td.num {
+  text-align: right;
+}
+.an-td-name {
+  font-weight: 700;
+  color: var(--ink);
+  max-width: 110px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Clickable Chat Links & Multi-Select Highlight */
+.chat-link {
+  color: #0369A1;
+  text-decoration: underline;
+  word-break: break-all;
+}
+.msg-bubble.msg-selected {
+  outline: 2px solid var(--accent);
+  background: var(--accent-soft) !important;
+}
+
+/* Fullscreen Circular Export Spinner Overlay */
+.exp-busy-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(24, 24, 27, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.exp-busy-card {
+  background: #FFFFFF;
+  border-radius: 18px;
+  padding: 22px 26px;
+  text-align: center;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+}
+.exp-ring-spin {
+  width: 38px;
+  height: 38px;
+  margin: 0 auto;
+  border-radius: 50%;
+  border: 3.5px solid #FBCFE8;
+  border-top-color: var(--accent);
+  animation: spinSlow 0.75s linear infinite;
+}
