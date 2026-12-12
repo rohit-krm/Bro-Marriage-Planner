@@ -2947,3 +2947,23 @@ button, input, textarea, select { font-family: inherit; }
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
+
+/* Guest Approx Count Badge & Admin-Locked WhatsApp Icon */
+.gst-approx-tag {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #FFF8F1;
+  border: 1px solid #F3DFC1;
+  color: var(--accent);
+  font-size: 0.7rem;
+  font-weight: 800;
+  vertical-align: middle;
+}
+.gst-wa-ic-btn.wa-ic-locked {
+  background: #F4F4F5;
+  color: #D4D4D8;
+  border-color: #E4E4E7;
+  cursor: not-allowed;
+}

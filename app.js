@@ -334,7 +334,7 @@ async function ensureProjectSubDataLoaded(pid, tab) {
 
 async function ensureGuestsLoaded() {
   if (LAZY_LOADED.guestsLoaded || !sb) return;
-  if (typeof isLimitedUser === 'function' && isLimitedUser()) return;
+  if (typeof canAccessGuestsTab === 'function' && !canAccessGuestsTab()) return;
   LAZY_LOADED.guestsLoaded = true;
   const { data } = await sb.from('invite_guests').select('*').order('created_at', { ascending: false }).limit(500);
   if (Array.isArray(data)) {
@@ -346,8 +346,8 @@ async function ensureGuestsLoaded() {
 
 async function loadAllData() {
   const [cfgRes, memRes, prjRes, tskRes, payRes] = await Promise.all([
-    sb.from('app_config').select('key, value').in('key', ['APP_NAME', 'WEDDING_DATE']),
-    sb.from('users').select('id, user_id, name, email, dp, phone, status, can_edit_invite, can_use_ai, allowed_projects'),
+    sb.from('app_config').select('key, value').in('key', ['APP_NAME', 'WEDDING_DATE', 'wa_invite_enabled']),
+    sb.from('users').select('id, user_id, name, email, dp, phone, status, can_edit_invite, can_use_ai, can_access_guests, allowed_projects'),
     sb.from('projects').select('*').neq('status', 'Archived').order('project_id'),
     sb.from('tasks').select('*').order('tarikh', { ascending: true, nullsFirst: false }),
     sb.from('payments').select('*').order('paid_on', { ascending: false }).order('created_at', { ascending: false })
@@ -357,6 +357,7 @@ async function loadAllData() {
   (cfgRes.data || []).forEach(r => { cfg[r.key] = r.value; });
   APP.appName = cfg.APP_NAME || 'Vivah 2027';
   APP.weddingDate = cfg.WEDDING_DATE || '2027-05-05T00:00:00+05:30';
+  APP.waInviteEnabled = String(cfg.wa_invite_enabled || 'false').toLowerCase() === 'true';
 
   const allUsers = memRes.data || [];
   const approved = allUsers.filter(u => isApproved(u.status));

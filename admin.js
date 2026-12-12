@@ -1,4 +1,58 @@
 
+function toggleGuestEditorCheck(uid, checked) {
+  if (checked) ADMIN_STATE.guestEditors.add(uid);
+  else ADMIN_STATE.guestEditors.delete(uid);
+  ADMIN_STATE.guestEditorsDirty = true;
+  const btn = document.getElementById('saveGuestEditorsBtn');
+  if (btn) btn.disabled = false;
+}
+
+async function saveGuestEditorsList() {
+  const btn = document.getElementById('saveGuestEditorsBtn');
+  setBtnBusy(btn, true, 'Save...');
+
+  const pool = (APP.allUsers && APP.allUsers.length) ? APP.allUsers : APP.members;
+  const selectedIds = Array.from(ADMIN_STATE.guestEditors);
+  const updates = pool.map(u => {
+    const r = normalizeUserRole(u.status);
+    const nextVal = r === 'Admin' ? true : (r === 'Member' ? selectedIds.includes(u.id) : false);
+    if (Boolean(u.can_access_guests) === nextVal) return Promise.resolve({ error: null });
+    return sb.from('users').update({ can_access_guests: nextVal }).eq('id', u.id).select('id');
+  });
+
+  const results = await Promise.all(updates);
+  setBtnBusy(btn, false);
+  const failed = results.find(r => r && r.error);
+  if (failed) return showToast('Save fail: ' + (failed.error.message || 'error'));
+
+  pool.forEach(u => {
+    const r = normalizeUserRole(u.status);
+    u.can_access_guests = r === 'Admin' ? true : (r === 'Member' ? selectedIds.includes(u.id) : false);
+    if (APP.profile && APP.profile.id === u.id) {
+      APP.profile.can_access_guests = u.can_access_guests;
+    }
+  });
+  ADMIN_STATE.guestEditorsDirty = false;
+  if (btn) btn.disabled = true;
+  saveCache();
+  showToast('Nimantran List access save ho gaya');
+}
+
+async function toggleMasterWaInvite(enabled) {
+  const val = enabled ? 'true' : 'false';
+  const { error } = await sb
+    .from('app_config')
+    .upsert({ key: 'wa_invite_enabled', value: val }, { onConflict: 'key' });
+  if (error) {
+    showToast('Setting save nahi hui');
+    return;
+  }
+  APP.waInviteEnabled = Boolean(enabled);
+  saveCache();
+  showToast(enabled ? 'WhatsApp Nimantran Send ON ho gaya' : 'WhatsApp Nimantran Send OFF (Lock) ho gaya');
+}
+
+
 function formatBytesReadable(bytes) {
   const b = Math.max(0, Number(bytes) || 0);
   if (b >= 1048576) return (b / 1048576).toFixed(2) + ' MB';
@@ -108,6 +162,8 @@ const ADMIN_STATE = {
   usersLoaded: false,
   inviteEditors: new Set(),
   inviteEditorsDirty: false,
+  guestEditors: new Set(),
+  guestEditorsDirty: false,
   aiEditors: new Set(),
   aiEditorsDirty: false,
   shaadiContextObj: {
@@ -360,7 +416,7 @@ function adminSearchPlaceholder() {
 async function loadAdminUsers() {
   const { data } = await sb
     .from('users')
-    .select('id, name, email, phone, status, ai_credits, bonus_credits, ai_credits_date, can_edit_invite, can_use_ai, allowed_projects')
+    .select('id, name, email, phone, status, ai_credits, bonus_credits, ai_credits_date, can_edit_invite, can_use_ai, can_access_guests, allowed_projects')
     .order('name', { ascending: true });
   if (Array.isArray(data)) {
     APP.allUsers = data;
@@ -369,6 +425,10 @@ async function loadAdminUsers() {
       data.filter(u => Boolean(u.can_edit_invite)).map(u => u.id)
     );
     ADMIN_STATE.inviteEditorsDirty = false;
+    ADMIN_STATE.guestEditors = new Set(
+      data.filter(u => Boolean(u.can_access_guests)).map(u => u.id)
+    );
+    ADMIN_STATE.guestEditorsDirty = false;
     ADMIN_STATE.aiEditors = new Set(
       data.filter(u => {
         const r = normalizeUserRole(u.status);
@@ -1013,7 +1073,51 @@ function renderAdminUsersList(matchAll) {
     </div>
   `;
 
+  const guestEligible = pool.filter(u => normalizeUserRole(u.status) === 'Member');
+  const guestChecksHtml = guestEligible.map(u => {
+    const uid = String(u.id || '');
+    const checked = ADMIN_STATE.guestEditors.has(uid);
+    return `
+      <label style="display:inline-flex; align-items:center; gap:6px; padding:6px 11px; border-radius:999px; border:1px solid ${checked ? 'var(--accent)' : 'var(--line)'}; background:${checked ? 'var(--accent-soft)' : '#FAF8F5'}; color:${checked ? 'var(--accent)' : 'var(--ink)'}; font-size:0.82rem; font-weight:700; cursor:pointer;">
+        <input type="checkbox" ${checked ? 'checked' : ''}
+          onchange="toggleGuestEditorCheck('${esc(uid)}', this.checked)"
+          style="accent-color:var(--accent);" />
+        <span>${esc(firstName(u.name || u.email || uid))}</span>
+      </label>
+    `;
+  }).join('');
+
+  const guestAccessCard = `
+    <div class="task-page-card" style="margin-bottom:12px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px;">
+        <div>
+          <b style="font-size:0.94rem;">Nimantran List Access (Papa, Bhaiya)</b>
+          <div class="task-sub" style="margin-top:1px;">Sirf chune gaye Members ko Nimantran List tab dikhega. Viewers ke liye hamesha band rahega.</div>
+        </div>
+        <button id="saveGuestEditorsBtn" type="button" class="adm-save-btn"
+          ${ADMIN_STATE.guestEditorsDirty ? '' : 'disabled'}
+          onclick="saveGuestEditorsList()">Save</button>
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:7px; margin-top:8px; margin-bottom:10px;">
+        ${guestChecksHtml || '<span class="task-sub">Koi Member user nahi hai.</span>'}
+      </div>
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:9px 11px; border-radius:11px; background:#FFF8F1; border:1px solid #F3DFC1;">
+        <div>
+          <b style="font-size:0.85rem; color:var(--accent);">📲 WhatsApp Invite Send Button</b>
+          <div class="task-sub" style="margin:0;">ON karne par hi Nimantran list se WhatsApp card bheja ja sakega.</div>
+        </div>
+        <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.82rem; font-weight:800; cursor:pointer;">
+          <input type="checkbox" ${APP.waInviteEnabled ? 'checked' : ''}
+            onchange="toggleMasterWaInvite(this.checked)"
+            style="width:18px; height:18px; accent-color:var(--accent);" />
+          <span>${APP.waInviteEnabled ? 'ON' : 'OFF'}</span>
+        </label>
+      </div>
+    </div>
+  `;
+
   return `
+    ${guestAccessCard}
     ${inviteMultiCard}
     ${aiMultiCard}
     <div class="adm-list">${rows || '<div class="empty-state">कोई यूज़र नहीं।</div>'}</div>

@@ -1,3 +1,10 @@
+function canAccessGuestsTab() {
+  if (typeof isAdminUser === 'function' && isAdminUser()) return true;
+  const r = String((APP.profile && (APP.profile.status || APP.profile.role)) || '').trim().toLowerCase();
+  if (r === 'viewer' || r === 'limited' || r === 'pending') return false;
+  return Boolean(APP.profile && APP.profile.can_access_guests);
+}
+
 function isAppOffline() {
   return typeof navigator !== 'undefined' && navigator.onLine === false;
 }
@@ -567,9 +574,16 @@ function switchHomeTab(tab) {
 }
 
 function switchKaamViewMode(mode) {
-  const limited = typeof isLimitedUser === 'function' && isLimitedUser();
-  APP.kaamViewMode = (!limited && mode === 'guests') ? 'guests' : 'tasks';
-  if (APP.kaamViewMode === 'guests' && typeof ensureGuestsLoaded === 'function') ensureGuestsLoaded();
+  const allowGst = canAccessGuestsTab();
+  APP.kaamViewMode = (allowGst && mode === 'guests') ? 'guests' : 'tasks';
+  if (APP.kaamViewMode === 'guests') {
+    if (typeof ensureGuestsLoaded === 'function') ensureGuestsLoaded();
+    if (!APP.inviteCard && sb && !isAppOffline()) {
+      sb.from('invite_card').select('*').eq('id', 'main').maybeSingle().then(({ data }) => {
+        if (data) APP.inviteCard = data;
+      });
+    }
+  }
   syncHeaderMode(null);
   renderHomeView();
 }
@@ -781,11 +795,7 @@ function syncHeaderAction(prj) {
   }
 
   if (APP.homeTab === 'kaam') {
-    if (APP.kaamViewMode === 'guests' && !limited) {
-      if (!canEditAny) {
-        btn.classList.add('hidden');
-        return;
-      }
+    if (APP.kaamViewMode === 'guests' && canAccessGuestsTab()) {
       btn.classList.remove('hidden');
       btn.innerHTML = '<span>+ Naam jodein</span>';
       btn.title = 'Naya atithi jodein';
@@ -1335,7 +1345,9 @@ function renderHomeView() {
   if (APP.homeTab === 'home') {
     bodyHtml = renderHomeDashboardHtml();
   } else if (APP.homeTab === 'kaam') {
-    if (limited) {
+    const allowGst = canAccessGuestsTab();
+    if (!allowGst) {
+      APP.kaamViewMode = 'tasks';
       bodyHtml = renderHomeKaamHtml();
     } else {
       const isGuests = APP.kaamViewMode === 'guests';

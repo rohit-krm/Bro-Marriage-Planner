@@ -462,45 +462,46 @@ function buildReportSectionsHtml(type) {
     return renderDetailedTasksTable(sortedTasks, prjMap, true);
   }
 
-  // Nimantran List Report (Compact Table)
+  // Nimantran List Report (Compact Table — Privacy Protected, No Phone Numbers)
   if (type === 'guests') {
     const list = Array.isArray(APP.guests) ? APP.guests : [];
     const sentN = list.filter(g => g.status === 'Bheja gaya' || g.status === 'Confirm').length;
-    const waN = list.filter(g => Boolean(g.wa_sent)).length;
+    const totalApprox = list.reduce((s, g) => s + (Number(g.approx_count) > 0 ? Math.round(Number(g.approx_count)) : 1), 0);
     const baakiN = Math.max(0, list.length - sentN);
     const rows = list.map((g, i) => {
       const sent = g.status === 'Bheja gaya' || g.status === 'Confirm';
+      const approxN = Number(g.approx_count) > 0 ? Math.round(Number(g.approx_count)) : 1;
       return `
         <tr>
           <td class="c-num">${i + 1}</td>
           <td><b>${esc(g.guest_name)}</b></td>
-          <td>${esc(g.city || g.side || '—')}</td>
-          <td class="nowrap">${esc(g.phone || '—')}</td>
-          <td class="nowrap ${sent ? 'ok' : 'due'}"><b>${sent ? 'Bheja gaya' : 'Baaki'}</b></td>
-          <td class="nowrap">${g.wa_sent ? '✓✓ Sent' : '—'}</td>
+          <td>${esc(g.city || '—')}</td>
+          <td>${esc(g.route_batch || g.side || '—')}</td>
+          <td class="num">~${approxN}</td>
+          <td class="nowrap ${sent ? 'ok' : 'due'}"><b>${sent ? 'भेजा गया' : 'बाकी'}</b></td>
         </tr>
       `;
     }).join('');
 
     return `
       <div class="sum-strip" style="grid-template-columns:repeat(4,1fr);">
-        <div class="sum-cell"><span>Kul Atithi</span><b>${list.length}</b></div>
-        <div class="sum-cell"><span>Bheja gaya</span><b class="ok">${sentN}</b></div>
-        <div class="sum-cell"><span>WA Bheja</span><b style="color:#1D4ED8;">${waN}</b></div>
-        <div class="sum-cell"><span>Baaki</span><b class="due">${baakiN}</b></div>
+        <div class="sum-cell"><span>कुल परिवार</span><b>${list.length}</b></div>
+        <div class="sum-cell"><span>अनुमानित लोग</span><b>~${totalApprox}</b></div>
+        <div class="sum-cell"><span>भेजा गया</span><b class="ok">${sentN}</b></div>
+        <div class="sum-cell"><span>बाकी</span><b class="due">${baakiN}</b></div>
       </div>
       <table>
         <thead>
           <tr>
             <th style="width:24px;">#</th>
-            <th>Atithi</th>
-            <th>Shahar</th>
-            <th>Mobile</th>
-            <th>Card</th>
-            <th>WA</th>
+            <th>अतिथि</th>
+            <th>स्थान</th>
+            <th>बैच / समूह</th>
+            <th class="num">लोग</th>
+            <th>कार्ड</th>
           </tr>
         </thead>
-        <tbody>${rows || '<tr><td colspan="6" class="empty-line">Koi atithi darj nahi hai.</td></tr>'}</tbody>
+        <tbody>${rows || '<tr><td colspan="6" class="empty-line">कोई अतिथि दर्ज नहीं है।</td></tr>'}</tbody>
       </table>
     `;
   }
