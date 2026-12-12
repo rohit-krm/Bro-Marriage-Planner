@@ -1,23 +1,35 @@
 const EXPORT_STATE = {
   open: location.pathname.replace(/^\/+|\/+$/g, '') === 'export',
   selectedType: 'full',
+  // Common / Task filters
   projectFilter: 'all',
   memberFilter: 'all',
   sortBy: 'amount_desc',
+  includePending: true,
+  includeTodo: true,
+  includeDone: true,
+  includeMoneyCols: true,
   onlyMoneyTasks: false,
-  includePinnedNote: false
+  includeReceiptThumb: false,
+  includePinnedNote: false,
+  // Guest filters
+  guestEventFilter: 'all', // 'all' | 'baaraat' | 'bahubhoj'
+  guestBatchFilter: 'all',
+  guestCityFilter: 'all',
+  guestStatusFilter: 'all', // 'all' | 'Baaki' | 'Bheja gaya'
+  guestGroupMode: 'grouped' // 'grouped' | 'flat'
 };
 
 const EXPORT_TYPES = [
   {
     id: 'full',
     title: 'Sampoorna Vivah Report',
-    sub: 'Har project ke andar uske sabhi kaam, hisaab aur kul yog'
+    sub: 'Har project ke andar uske kaam, hisaab aur kul yog'
   },
   {
     id: 'today_tasks',
     title: 'Aaj ka Kaam (Today)',
-    sub: 'Aaj ki tarikh ke saare kaam, zimmedar aur bhugtan vivaran'
+    sub: 'Aaj ki tarikh ke kaam, zimmedar aur bhugtan vivaran'
   },
   {
     id: 'week_tasks',
@@ -37,17 +49,17 @@ const EXPORT_TYPES = [
   {
     id: 'task_hisaab',
     title: 'Kaam-Wise Hisaab Report',
-    sub: 'Jis kaam mein tay rakam hai unka Tay, Diya, Baaki aur sum'
+    sub: 'Paise wale kaam ka Tay, Diya, Baaki aur total sum'
   },
   {
     id: 'guests',
     title: 'Nimantran (Guest) List Report',
-    sub: 'Poori atithi soochi aur card / WhatsApp status'
+    sub: 'Batch-wise ya location-wise poori atithi soochi (bina mobile number)'
   },
   {
     id: 'hisaab',
     title: 'Bhugtan (Payments) Ledger',
-    sub: 'Tarikh-wise saare len-den aur total kharch'
+    sub: 'Tarikh-wise saare len-den, parchi preview aur total kharch'
   }
 ];
 
@@ -64,8 +76,7 @@ async function openExportModal(pushUrl = true, presetType = '') {
   if (typeof INVITE_STUDIO_STATE !== 'undefined') INVITE_STUDIO_STATE.open = false;
 
   if (presetType) {
-    EXPORT_STATE.selectedType = presetType;
-    if (presetType === 'task_hisaab') EXPORT_STATE.onlyMoneyTasks = true;
+    selectExportType(presetType, false);
   }
   EXPORT_STATE.open = true;
   if (pushUrl && location.pathname !== '/export') {
@@ -85,33 +96,20 @@ function closeExportPage(pushUrl = true) {
   renderAll();
 }
 
-function selectExportType(id) {
+function selectExportType(id, shouldRender = true) {
   EXPORT_STATE.selectedType = id;
   EXPORT_STATE.onlyMoneyTasks = id === 'task_hisaab';
-  renderAll();
+  EXPORT_STATE.includeMoneyCols = true;
+  if (shouldRender) renderAll();
 }
 
-function setExportProjectFilter(pid) {
-  EXPORT_STATE.projectFilter = pid || 'all';
-}
-
-function setExportMemberFilter(uid) {
-  EXPORT_STATE.memberFilter = uid || 'all';
-}
-
-function setExportSortBy(val) {
-  EXPORT_STATE.sortBy = val || 'amount_desc';
-}
-
-function toggleExportOnlyMoney(checked) {
-  EXPORT_STATE.onlyMoneyTasks = Boolean(checked);
-}
-
-function toggleExportPinnedNote(checked) {
-  EXPORT_STATE.includePinnedNote = Boolean(checked);
+function updateExportState(key, val, shouldRender = false) {
+  EXPORT_STATE[key] = val;
+  if (shouldRender) renderAll();
 }
 
 function renderExportPageView() {
+  const t = EXPORT_STATE.selectedType;
   const sortedPrjs = typeof sortProjectsList === 'function' ? sortProjectsList(APP.projects || []) : (APP.projects || []);
   const prjOpts = sortedPrjs.map(p =>
     `<option value="${esc(p.project_id)}" ${EXPORT_STATE.projectFilter === p.project_id ? 'selected' : ''}>${esc(p.naam)}</option>`
@@ -121,20 +119,198 @@ function renderExportPageView() {
     `<option value="${esc(m.id)}" ${EXPORT_STATE.memberFilter === m.id ? 'selected' : ''}>${esc(firstName(m.name))}</option>`
   ).join('');
 
-  const showProjectFilter = ['full', 'today_tasks', 'week_tasks', 'member_tasks', 'prj_hisaab', 'task_hisaab', 'hisaab'].includes(EXPORT_STATE.selectedType);
-  const showMemberFilter = ['member_tasks', 'today_tasks', 'week_tasks'].includes(EXPORT_STATE.selectedType);
-  const showMoneyToggle = ['full', 'task_hisaab', 'today_tasks', 'week_tasks', 'member_tasks'].includes(EXPORT_STATE.selectedType);
-
   const optsHtml = EXPORT_TYPES.map(o => `
-    <button type="button" class="exp-opt ${EXPORT_STATE.selectedType === o.id ? 'active' : ''}"
+    <button type="button" class="exp-opt ${t === o.id ? 'active' : ''}"
       data-exp-id="${o.id}" onclick="selectExportType('${o.id}')">
       <div class="exp-opt-top">
         <b>${esc(o.title)}</b>
-        <span class="exp-chk">${EXPORT_STATE.selectedType === o.id ? '✓' : ''}</span>
+        <span class="exp-chk">${t === o.id ? '✓' : ''}</span>
       </div>
       <div class="exp-opt-sub">${esc(o.sub)}</div>
     </button>
   `).join('');
+
+  let controlsHtml = '';
+
+  if (t === 'guests') {
+    // Conditional Guest Export Controls
+    const guestList = Array.isArray(APP.guests) ? APP.guests : [];
+    const batchSet = new Set(typeof GUEST_ROUTE_PRESETS !== 'undefined' ? GUEST_ROUTE_PRESETS : []);
+    guestList.forEach(g => { if (g.route_batch) batchSet.add(g.route_batch); });
+    const batchOpts = Array.from(batchSet).map(b =>
+      `<option value="${esc(b)}" ${EXPORT_STATE.guestBatchFilter === b ? 'selected' : ''}>${esc(b)}</option>`
+    ).join('');
+
+    const citySet = new Set();
+    guestList.forEach(g => { if (g.city) citySet.add(String(g.city).trim()); });
+    const cityOpts = Array.from(citySet).sort((a, b) => a.localeCompare(b)).map(c =>
+      `<option value="${esc(c)}" ${EXPORT_STATE.guestCityFilter === c ? 'selected' : ''}>${esc(c)}</option>`
+    ).join('');
+
+    controlsHtml = `
+      <div class="paise-grid">
+        <div>
+          <label class="modal-lbl">निमंत्रण श्रेणी</label>
+          <select class="modal-sel" onchange="updateExportState('guestEventFilter', this.value)">
+            <option value="all" ${EXPORT_STATE.guestEventFilter === 'all' ? 'selected' : ''}>सभी (बारात + बहुभोज)</option>
+            <option value="baaraat" ${EXPORT_STATE.guestEventFilter === 'baaraat' ? 'selected' : ''}>केवल बारात लिस्ट</option>
+            <option value="bahubhoj" ${EXPORT_STATE.guestEventFilter === 'bahubhoj' ? 'selected' : ''}>बहुभोज लिस्ट</option>
+          </select>
+        </div>
+        <div>
+          <label class="modal-lbl">वितरण बैच (Batch)</label>
+          <select class="modal-sel" onchange="updateExportState('guestBatchFilter', this.value)">
+            <option value="all" ${EXPORT_STATE.guestBatchFilter === 'all' ? 'selected' : ''}>सभी बैच (All)</option>
+            ${batchOpts}
+          </select>
+        </div>
+      </div>
+
+      <div class="paise-grid">
+        <div>
+          <label class="modal-lbl">स्थान (Village / City)</label>
+          <select class="modal-sel" onchange="updateExportState('guestCityFilter', this.value)">
+            <option value="all" ${EXPORT_STATE.guestCityFilter === 'all' ? 'selected' : ''}>सभी स्थान (All)</option>
+            ${cityOpts}
+          </select>
+        </div>
+        <div>
+          <label class="modal-lbl">कार्ड स्टेटस</label>
+          <select class="modal-sel" onchange="updateExportState('guestStatusFilter', this.value)">
+            <option value="all" ${EXPORT_STATE.guestStatusFilter === 'all' ? 'selected' : ''}>सभी (All)</option>
+            <option value="Baaki" ${EXPORT_STATE.guestStatusFilter === 'Baaki' ? 'selected' : ''}>केवल बाकी (Pending)</option>
+            <option value="Bheja gaya" ${EXPORT_STATE.guestStatusFilter === 'Bheja gaya' ? 'selected' : ''}>केवल भेजा गया</option>
+          </select>
+        </div>
+      </div>
+
+      <label class="modal-lbl">रिपोर्ट लेआउट (Grouping)</label>
+      <select class="modal-sel" onchange="updateExportState('guestGroupMode', this.value)">
+        <option value="grouped" ${EXPORT_STATE.guestGroupMode === 'grouped' ? 'selected' : ''}>बैच-वार अलग सेक्शन (Batch-Wise Grouped)</option>
+        <option value="flat" ${EXPORT_STATE.guestGroupMode === 'flat' ? 'selected' : ''}>एक ही क्रमबद्ध टेबल (Single Table)</option>
+      </select>
+    `;
+  } else if (t === 'prj_hisaab') {
+    controlsHtml = `
+      <div class="paise-grid">
+        <div>
+          <label class="modal-lbl">Project</label>
+          <select class="modal-sel" onchange="updateExportState('projectFilter', this.value)">
+            <option value="all" ${EXPORT_STATE.projectFilter === 'all' ? 'selected' : ''}>Sabhi Projects</option>
+            ${prjOpts}
+          </select>
+        </div>
+        <div>
+          <label class="modal-lbl">Kram (Sort Order)</label>
+          <select class="modal-sel" onchange="updateExportState('sortBy', this.value)">
+            <option value="amount_desc" ${EXPORT_STATE.sortBy === 'amount_desc' ? 'selected' : ''}>Rakam: Zyada se Kam</option>
+            <option value="amount_asc" ${EXPORT_STATE.sortBy === 'amount_asc' ? 'selected' : ''}>Rakam: Kam se Zyada</option>
+            <option value="date_desc" ${EXPORT_STATE.sortBy === 'date_desc' ? 'selected' : ''}>Tarikh: Nayi pehle</option>
+            <option value="date_asc" ${EXPORT_STATE.sortBy === 'date_asc' ? 'selected' : ''}>Tarikh: Purani pehle</option>
+          </select>
+        </div>
+      </div>
+    `;
+  } else if (t === 'hisaab') {
+    controlsHtml = `
+      <div class="paise-grid">
+        <div>
+          <label class="modal-lbl">Project</label>
+          <select class="modal-sel" onchange="updateExportState('projectFilter', this.value)">
+            <option value="all" ${EXPORT_STATE.projectFilter === 'all' ? 'selected' : ''}>Sabhi Projects</option>
+            ${prjOpts}
+          </select>
+        </div>
+        <div>
+          <label class="modal-lbl">Kram (Sort Order)</label>
+          <select class="modal-sel" onchange="updateExportState('sortBy', this.value)">
+            <option value="date_desc" ${EXPORT_STATE.sortBy === 'date_desc' ? 'selected' : ''}>Tarikh: Nayi pehle</option>
+            <option value="date_asc" ${EXPORT_STATE.sortBy === 'date_asc' ? 'selected' : ''}>Tarikh: Purani pehle</option>
+            <option value="amount_desc" ${EXPORT_STATE.sortBy === 'amount_desc' ? 'selected' : ''}>Rakam: Zyada se Kam</option>
+            <option value="amount_asc" ${EXPORT_STATE.sortBy === 'amount_asc' ? 'selected' : ''}>Rakam: Kam se Zyada</option>
+          </select>
+        </div>
+      </div>
+      <label class="exp-chk-row">
+        <input type="checkbox" ${EXPORT_STATE.includeReceiptThumb ? 'checked' : ''}
+          onchange="updateExportState('includeReceiptThumb', this.checked)" />
+        <span>🖼️ Attached Parchi (Chhota Square Box Preview) dikhayein</span>
+      </label>
+    `;
+  } else {
+    // Task-based reports: full, today_tasks, week_tasks, member_tasks, task_hisaab
+    const showMemberSel = ['member_tasks', 'today_tasks', 'week_tasks', 'full'].includes(t);
+    controlsHtml = `
+      <div class="paise-grid">
+        <div>
+          <label class="modal-lbl">Project Chunein</label>
+          <select class="modal-sel" onchange="updateExportState('projectFilter', this.value)">
+            <option value="all" ${EXPORT_STATE.projectFilter === 'all' ? 'selected' : ''}>Sabhi Projects</option>
+            ${prjOpts}
+          </select>
+        </div>
+        ${showMemberSel ? `
+          <div>
+            <label class="modal-lbl">Zimmedar (Member)</label>
+            <select class="modal-sel" onchange="updateExportState('memberFilter', this.value)">
+              <option value="all" ${EXPORT_STATE.memberFilter === 'all' ? 'selected' : ''}>Sabhi Members</option>
+              ${memOpts}
+            </select>
+          </div>` : ''}
+      </div>
+
+      <label class="modal-lbl">Kram (Sort Order)</label>
+      <select class="modal-sel" onchange="updateExportState('sortBy', this.value)">
+        <option value="amount_desc" ${EXPORT_STATE.sortBy === 'amount_desc' ? 'selected' : ''}>Rakam: Zyada se Kam (High → Low)</option>
+        <option value="amount_asc" ${EXPORT_STATE.sortBy === 'amount_asc' ? 'selected' : ''}>Rakam: Kam se Zyada (Low → High)</option>
+        <option value="date_desc" ${EXPORT_STATE.sortBy === 'date_desc' ? 'selected' : ''}>Tarikh: Nayi pehle (Newest first)</option>
+        <option value="date_asc" ${EXPORT_STATE.sortBy === 'date_asc' ? 'selected' : ''}>Tarikh: Purani pehle (Oldest first)</option>
+        <option value="az" ${EXPORT_STATE.sortBy === 'az' ? 'selected' : ''}>Naam: A → Z</option>
+      </select>
+
+      <label class="modal-lbl" style="margin-top:4px;">Kaun-kaun se Kaam (Status) Shamil Karein:</label>
+      <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+        <label class="exp-pill-chk">
+          <input type="checkbox" ${EXPORT_STATE.includePending ? 'checked' : ''}
+            onchange="updateExportState('includePending', this.checked)" />
+          <span>⏳ Pending (Undecided)</span>
+        </label>
+        <label class="exp-pill-chk">
+          <input type="checkbox" ${EXPORT_STATE.includeTodo ? 'checked' : ''}
+            onchange="updateExportState('includeTodo', this.checked)" />
+          <span>📌 To Do</span>
+        </label>
+        <label class="exp-pill-chk">
+          <input type="checkbox" ${EXPORT_STATE.includeDone ? 'checked' : ''}
+            onchange="updateExportState('includeDone', this.checked)" />
+          <span>✅ Done</span>
+        </label>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:6px;">
+        <label class="exp-chk-row">
+          <input type="checkbox" ${EXPORT_STATE.includeMoneyCols ? 'checked' : ''}
+            onchange="updateExportState('includeMoneyCols', this.checked)" />
+          <span>💰 Hisaab (Tay / Diya / Baaki) columns shamil karein</span>
+        </label>
+        <label class="exp-chk-row">
+          <input type="checkbox" ${EXPORT_STATE.onlyMoneyTasks ? 'checked' : ''}
+            onchange="updateExportState('onlyMoneyTasks', this.checked)" />
+          <span>🎯 Sirf paise wale kaam dikhayein (jisme Tay rakam hai)</span>
+        </label>
+        <label class="exp-chk-row">
+          <input type="checkbox" ${EXPORT_STATE.includeReceiptThumb ? 'checked' : ''}
+            onchange="updateExportState('includeReceiptThumb', this.checked)" />
+          <span>🖼️ Attached Parchi (Chhota Square Box Preview) row mein dikhayein</span>
+        </label>
+        <label class="exp-chk-row">
+          <input type="checkbox" ${EXPORT_STATE.includePinnedNote ? 'checked' : ''}
+            onchange="updateExportState('includePinnedNote', this.checked)" />
+          <span>📌 Top Pinned Note ka short preview jodein (italic)</span>
+        </label>
+      </div>
+    `;
+  }
 
   return `
     <div class="ws-body">
@@ -145,51 +321,8 @@ function renderExportPageView() {
         </div>
 
         <div class="task-page-card">
-          <div class="modal-title" style="margin-bottom:8px;">2. Filter aur Options</div>
-
-          <div class="paise-grid">
-            ${showProjectFilter ? `
-              <div>
-                <label class="modal-lbl">Project</label>
-                <select class="modal-sel" onchange="setExportProjectFilter(this.value)">
-                  <option value="all" ${EXPORT_STATE.projectFilter === 'all' ? 'selected' : ''}>Sabhi Projects</option>
-                  ${prjOpts}
-                </select>
-              </div>` : ''}
-
-            ${showMemberFilter ? `
-              <div>
-                <label class="modal-lbl">Member (Zimmedar)</label>
-                <select class="modal-sel" onchange="setExportMemberFilter(this.value)">
-                  <option value="all" ${EXPORT_STATE.memberFilter === 'all' ? 'selected' : ''}>Sabhi Members (Categorized)</option>
-                  ${memOpts}
-                </select>
-              </div>` : ''}
-
-            <div>
-              <label class="modal-lbl">Kram (Sort Order)</label>
-              <select class="modal-sel" onchange="setExportSortBy(this.value)">
-                <option value="amount_desc" ${EXPORT_STATE.sortBy === 'amount_desc' ? 'selected' : ''}>Rakam: Zyada se Kam</option>
-                <option value="date_desc" ${EXPORT_STATE.sortBy === 'date_desc' ? 'selected' : ''}>Tarikh: Nayi pehle</option>
-                <option value="date_asc" ${EXPORT_STATE.sortBy === 'date_asc' ? 'selected' : ''}>Tarikh: Purani pehle</option>
-              </select>
-            </div>
-          </div>
-
-          ${showMoneyToggle ? `
-            <label style="display:flex; align-items:center; gap:8px; padding:8px 10px; border-radius:10px; background:#FAF8F5; border:1px solid var(--line); font-size:0.84rem; font-weight:700; cursor:pointer; margin-bottom:7px;">
-              <input type="checkbox" ${EXPORT_STATE.onlyMoneyTasks ? 'checked' : ''}
-                onchange="toggleExportOnlyMoney(this.checked)" style="accent-color:var(--accent); width:16px; height:16px;" />
-              <span>Sirf paise wale kaam (jisme Tay rakam hai)</span>
-            </label>
-          ` : ''}
-
-          <label style="display:flex; align-items:center; gap:8px; padding:8px 10px; border-radius:10px; background:#FAF8F5; border:1px solid var(--line); font-size:0.84rem; font-weight:700; cursor:pointer;">
-            <input type="checkbox" ${EXPORT_STATE.includePinnedNote ? 'checked' : ''}
-              onchange="toggleExportPinnedNote(this.checked)" style="accent-color:var(--accent); width:16px; height:16px;" />
-            <span>Top Pinned Note ka short preview jodein (italic)</span>
-          </label>
-
+          <div class="modal-title" style="margin-bottom:8px;">2. Filter, Status aur Options</div>
+          ${controlsHtml}
           <div class="paise-grid" style="margin-top:14px;">
             <button id="expPdfBtn" type="button" class="btn-primary" style="padding:11px 14px;"
               onclick="runExport('pdf')">📄 PDF Download</button>
@@ -270,8 +403,17 @@ function sortExportTasks(list) {
       if (bb !== ba) return bb - ba;
       return String(b.tarikh || '').localeCompare(String(a.tarikh || ''));
     }
+    if (mode === 'amount_asc') {
+      const ba = Number(a.budget) || 0;
+      const bb = Number(b.budget) || 0;
+      if (ba !== bb) return ba - bb;
+      return compareByDateAsc(a, b);
+    }
     if (mode === 'date_desc') {
       return String(b.tarikh || '0000-00-00').localeCompare(String(a.tarikh || '0000-00-00'));
+    }
+    if (mode === 'az') {
+      return String(a.kaam || '').localeCompare(String(b.kaam || ''));
     }
     return compareByDateAsc(a, b);
   });
@@ -284,12 +426,27 @@ function topPinnedNoteItalicHtml(pid) {
   if (!pinned) return '';
   const raw = String(pinned.body || pinned.title || '').replace(/\s+/g, ' ').trim();
   if (!raw) return '';
-  const clipped = raw.length > 65 ? raw.slice(0, 62) + '...' : raw;
+  const clipped = raw.length > 70 ? raw.slice(0, 67) + '...' : raw;
   return `<div style="font-size:10.5px; font-style:italic; color:#6B7280; padding:4px 10px; background:#FFFDF9; border-left:1px solid #EBD9C5; border-right:1px solid #EBD9C5;">📌 ${esc(clipped)}</div>`;
 }
 
+function receiptSquareThumbsHtml(projectId, taskId, payId) {
+  if (!EXPORT_STATE.includeReceiptThumb) return '';
+  if (typeof projectFilesFor !== 'function') return '';
+  const files = projectFilesFor(projectId, taskId, payId);
+  if (!files || !files.length) return '';
+  const shown = files.slice(0, 3);
+  const imgs = shown.map(f =>
+    `<img src="${esc(f.file_url)}" crossorigin="anonymous" alt="" style="width:28px; height:28px; object-fit:cover; border-radius:5px; border:1px solid #D6D3D1; flex-shrink:0;" />`
+  ).join('');
+  const extra = files.length > 3 ? `<span style="font-size:9.5px; font-weight:700; color:#5B6270;">+${files.length - 3}</span>` : '';
+  return `<div style="display:inline-flex; align-items:center; gap:4px; margin-top:4px;">${imgs}${extra}</div>`;
+}
+
 function renderDetailedTasksTable(tasks, prjMap, showPrjCol) {
+  const showMoney = Boolean(EXPORT_STATE.includeMoneyCols);
   let sumTay = 0, sumDiya = 0, sumBaaki = 0;
+
   const rows = tasks.map((t, i) => {
     const tay = t.budget != null && t.budget !== '' ? (Number(t.budget) || 0) : 0;
     const diya = taskPaidSum(t.task_id);
@@ -300,20 +457,26 @@ function renderDetailedTasksTable(tasks, prjMap, showPrjCol) {
     const who = resolvePersonName(t.owner_id, t.owner_name) || 'Undecided';
     const stLbl = typeof stageDisplayLabel === 'function' ? stageDisplayLabel(taskStage(t)) : taskStage(t);
     const dt = formatDayMon(t.tarikh) || '—';
+    const parchiHtml = receiptSquareThumbsHtml(t.project_id, t.task_id, null);
 
     return `
       <tr>
         <td class="c-num">${i + 1}</td>
         <td>
-          <b>${esc(t.kaam)}</b>
+          <div><b>${esc(t.kaam)}</b></div>
           <div class="sub-note">${showPrjCol ? esc(prjMap[t.project_id] || '') + ' · ' : ''}${esc(dt)} · ${esc(who)} · ${esc(stLbl)}</div>
+          ${parchiHtml}
         </td>
-        <td class="num nowrap">${tay > 0 ? formatINR(tay) : '—'}</td>
-        <td class="num nowrap ok">${formatINR(diya)}</td>
-        <td class="num nowrap ${baaki > 0 ? 'due' : ''}">${tay > 0 ? formatINR(baaki) : '—'}</td>
+        ${showMoney ? `
+          <td class="num nowrap">${tay > 0 ? formatINR(tay) : '—'}</td>
+          <td class="num nowrap ok">${formatINR(diya)}</td>
+          <td class="num nowrap ${baaki > 0 ? 'due' : ''}">${tay > 0 ? formatINR(baaki) : '—'}</td>
+        ` : ''}
       </tr>
     `;
   }).join('');
+
+  const colSpanEmpty = showMoney ? 5 : 2;
 
   return `
     <table>
@@ -321,13 +484,11 @@ function renderDetailedTasksTable(tasks, prjMap, showPrjCol) {
         <tr>
           <th style="width:26px;">#</th>
           <th>Kaam & Vivaran</th>
-          <th class="num">Tay</th>
-          <th class="num">Diya</th>
-          <th class="num">Baaki</th>
+          ${showMoney ? '<th class="num">Tay</th><th class="num">Diya</th><th class="num">Baaki</th>' : ''}
         </tr>
       </thead>
-      <tbody>${rows || '<tr><td colspan="5" class="empty-line">Koi kaam nahi mila.</td></tr>'}</tbody>
-      ${tasks.length ? `
+      <tbody>${rows || `<tr><td colspan="${colSpanEmpty}" class="empty-line">Is filter mein koi kaam nahi mila.</td></tr>`}</tbody>
+      ${tasks.length && showMoney ? `
         <tfoot>
           <tr class="tot-row">
             <td colspan="2"><b>TOTAL (${tasks.length} Kaam)</b></td>
@@ -353,7 +514,14 @@ function buildReportSectionsHtml(type) {
   const scopedPids = new Set(scopedProjects.map(p => p.project_id));
 
   const filterTasksCommon = base => {
-    let out = base.filter(t => taskStage(t) !== 'Archive' && scopedPids.has(t.project_id));
+    let out = base.filter(t => {
+      const st = taskStage(t);
+      if (st === 'Archive') return false;
+      if (st === 'Raay' && !EXPORT_STATE.includePending) return false;
+      if (st === 'Pakka' && !EXPORT_STATE.includeTodo) return false;
+      if (st === 'Ho gaya' && !EXPORT_STATE.includeDone) return false;
+      return scopedPids.has(t.project_id);
+    });
     if (EXPORT_STATE.memberFilter !== 'all') {
       out = out.filter(t => t.owner_id === EXPORT_STATE.memberFilter);
     }
@@ -363,14 +531,12 @@ function buildReportSectionsHtml(type) {
     return sortExportTasks(out);
   };
 
-  // Aaj ka Kaam (Today)
   if (type === 'today_tasks') {
     const today = todayIsoIN();
     const list = filterTasksCommon((APP.tasks || []).filter(t => String(t.tarikh || '').slice(0, 10) === today));
     return renderDetailedTasksTable(list, prjMap, true);
   }
 
-  // Is Hafte ka Kaam (This Week)
   if (type === 'week_tasks') {
     const today = todayIsoIN();
     const end7 = addDaysIso(today, 7);
@@ -381,7 +547,6 @@ function buildReportSectionsHtml(type) {
     return renderDetailedTasksTable(list, prjMap, true);
   }
 
-  // Member-Wise Categorized Kaam
   if (type === 'member_tasks') {
     const list = filterTasksCommon(APP.tasks || []);
     const groups = {};
@@ -395,7 +560,7 @@ function buildReportSectionsHtml(type) {
     if (!keys.length) return '<div class="empty-line">Is filter mein koi kaam nahi mila.</div>';
 
     return keys.map(who => `
-      <div style="margin-bottom:14px; page-break-inside:avoid;">
+      <div style="margin-bottom:14px;">
         <div class="prj-sec-hdr">
           <div><b>👤 ${esc(who)}</b></div>
           <div>Kul Kaam: <b>${groups[who].length}</b></div>
@@ -405,11 +570,11 @@ function buildReportSectionsHtml(type) {
     `).join('');
   }
 
-  // Project-Wise Hisaab Report
   if (type === 'prj_hisaab') {
     let sumTay = 0, sumDiya = 0, sumBaaki = 0;
     const prjRowsData = scopedProjects.map(p => ({ p, ...projectMoneyTotals(p.project_id) }));
     if (EXPORT_STATE.sortBy === 'amount_desc') prjRowsData.sort((a, b) => b.budget - a.budget);
+    else if (EXPORT_STATE.sortBy === 'amount_asc') prjRowsData.sort((a, b) => a.budget - b.budget);
     else if (EXPORT_STATE.sortBy === 'date_desc') prjRowsData.sort((a, b) => String(b.p.tarikh || '').localeCompare(String(a.p.tarikh || '')));
 
     const rows = prjRowsData.map((item, i) => {
@@ -456,32 +621,100 @@ function buildReportSectionsHtml(type) {
     `;
   }
 
-  // Kaam-Wise Hisaab Report
   if (type === 'task_hisaab') {
     const sortedTasks = filterTasksCommon(APP.tasks || []);
     return renderDetailedTasksTable(sortedTasks, prjMap, true);
   }
 
-  // Nimantran List Report (Compact Table — Privacy Protected, No Phone Numbers)
+  // Nimantran List Report (Conditional Filters + Batch-Wise Grouping + Privacy Lock)
   if (type === 'guests') {
-    const list = Array.isArray(APP.guests) ? APP.guests : [];
+    let list = Array.isArray(APP.guests) ? APP.guests.slice() : [];
+    if (EXPORT_STATE.guestEventFilter === 'baaraat') {
+      list = list.filter(g => String(g.event_type || 'both').toLowerCase() !== 'bahubhoj');
+    } else if (EXPORT_STATE.guestEventFilter === 'bahubhoj') {
+      list = list.filter(g => String(g.event_type || 'both').toLowerCase() === 'bahubhoj');
+    }
+    if (EXPORT_STATE.guestBatchFilter !== 'all') {
+      list = list.filter(g => String(g.route_batch || '').trim() === EXPORT_STATE.guestBatchFilter);
+    }
+    if (EXPORT_STATE.guestCityFilter !== 'all') {
+      list = list.filter(g => String(g.city || '').trim() === EXPORT_STATE.guestCityFilter);
+    }
+    if (EXPORT_STATE.guestStatusFilter === 'Baaki') {
+      list = list.filter(g => (g.status || 'Baaki') === 'Baaki');
+    } else if (EXPORT_STATE.guestStatusFilter === 'Bheja gaya') {
+      list = list.filter(g => g.status === 'Bheja gaya' || g.status === 'Confirm');
+    }
+
     const sentN = list.filter(g => g.status === 'Bheja gaya' || g.status === 'Confirm').length;
     const totalApprox = list.reduce((s, g) => s + (Number(g.approx_count) > 0 ? Math.round(Number(g.approx_count)) : 1), 0);
     const baakiN = Math.max(0, list.length - sentN);
-    const rows = list.map((g, i) => {
-      const sent = g.status === 'Bheja gaya' || g.status === 'Confirm';
-      const approxN = Number(g.approx_count) > 0 ? Math.round(Number(g.approx_count)) : 1;
+
+    const renderGuestTbl = items => {
+      const rows = items.map((g, i) => {
+        const sent = g.status === 'Bheja gaya' || g.status === 'Confirm';
+        const approxN = Number(g.approx_count) > 0 ? Math.round(Number(g.approx_count)) : 1;
+        return `
+          <tr>
+            <td class="c-num">${i + 1}</td>
+            <td><b>${esc(g.guest_name)}</b></td>
+            <td>${esc(g.city || '—')}</td>
+            <td>${esc(g.route_batch || g.side || '—')}</td>
+            <td class="num">~${approxN}</td>
+            <td class="nowrap ${sent ? 'ok' : 'due'}"><b>${sent ? 'भेजा गया' : 'बाकी'}</b></td>
+          </tr>
+        `;
+      }).join('');
+
       return `
-        <tr>
-          <td class="c-num">${i + 1}</td>
-          <td><b>${esc(g.guest_name)}</b></td>
-          <td>${esc(g.city || '—')}</td>
-          <td>${esc(g.route_batch || g.side || '—')}</td>
-          <td class="num">~${approxN}</td>
-          <td class="nowrap ${sent ? 'ok' : 'due'}"><b>${sent ? 'भेजा गया' : 'बाकी'}</b></td>
-        </tr>
+        <table>
+          <thead>
+            <tr>
+              <th style="width:26px;">#</th>
+              <th>अतिथि</th>
+              <th>स्थान</th>
+              <th>बैच / समूह</th>
+              <th class="num">लोग</th>
+              <th>कार्ड</th>
+            </tr>
+          </thead>
+          <tbody>${rows || '<tr><td colspan="6" class="empty-line">कोई अतिथि नहीं मिला।</td></tr>'}</tbody>
+        </table>
       `;
-    }).join('');
+    };
+
+    let tablesHtml = '';
+    if (EXPORT_STATE.guestGroupMode === 'grouped' && list.length) {
+      const groups = {};
+      list.forEach(g => {
+        const k = String(g.route_batch || g.side || 'अन्य').trim();
+        if (!groups[k]) groups[k] = [];
+        groups[k].push(g);
+      });
+      const orderRef = typeof GUEST_ROUTE_PRESETS !== 'undefined' ? GUEST_ROUTE_PRESETS : [];
+      const keys = Object.keys(groups).sort((a, b) => {
+        const ia = orderRef.indexOf(a);
+        const ib = orderRef.indexOf(b);
+        if (ia !== -1 && ib !== -1) return ia - ib;
+        if (ia !== -1) return -1;
+        if (ib !== -1) return 1;
+        return a.localeCompare(b);
+      });
+      tablesHtml = keys.map(k => {
+        const grpApprox = groups[k].reduce((s, x) => s + (Number(x.approx_count) > 0 ? Math.round(Number(x.approx_count)) : 1), 0);
+        return `
+          <div style="margin-bottom:12px;">
+            <div class="prj-sec-hdr">
+              <div><b>${esc(k)}</b></div>
+              <div>${groups[k].length} परिवार · ~${grpApprox} लोग</div>
+            </div>
+            ${renderGuestTbl(groups[k])}
+          </div>
+        `;
+      }).join('');
+    } else {
+      tablesHtml = renderGuestTbl(list);
+    }
 
     return `
       <div class="sum-strip" style="grid-template-columns:repeat(4,1fr);">
@@ -490,19 +723,7 @@ function buildReportSectionsHtml(type) {
         <div class="sum-cell"><span>भेजा गया</span><b class="ok">${sentN}</b></div>
         <div class="sum-cell"><span>बाकी</span><b class="due">${baakiN}</b></div>
       </div>
-      <table>
-        <thead>
-          <tr>
-            <th style="width:24px;">#</th>
-            <th>अतिथि</th>
-            <th>स्थान</th>
-            <th>बैच / समूह</th>
-            <th class="num">लोग</th>
-            <th>कार्ड</th>
-          </tr>
-        </thead>
-        <tbody>${rows || '<tr><td colspan="6" class="empty-line">कोई अतिथि दर्ज नहीं है।</td></tr>'}</tbody>
-      </table>
+      ${tablesHtml}
     `;
   }
 
@@ -513,6 +734,7 @@ function buildReportSectionsHtml(type) {
       .slice()
       .sort((a, b) => {
         if (EXPORT_STATE.sortBy === 'amount_desc') return (Number(b.amount) || 0) - (Number(a.amount) || 0);
+        if (EXPORT_STATE.sortBy === 'amount_asc') return (Number(a.amount) || 0) - (Number(b.amount) || 0);
         if (EXPORT_STATE.sortBy === 'date_asc') return String(a.paid_on || '').localeCompare(String(b.paid_on || ''));
         return String(b.paid_on || '').localeCompare(String(a.paid_on || ''));
       });
@@ -521,11 +743,16 @@ function buildReportSectionsHtml(type) {
     const rows = pays.map((p, i) => {
       const by = resolvePersonName(p.paid_by, p.paid_by_name) || '—';
       const desc = p.task_id ? (taskMap[p.task_id] || p.task_id) : (p.paid_to || prjMap[p.project_id] || 'Kharch');
+      const parchiHtml = receiptSquareThumbsHtml(p.project_id, null, p.pay_id);
       return `
         <tr>
           <td class="c-num">${i + 1}</td>
           <td class="nowrap">${esc(formatDayMon(p.paid_on) || '—')}</td>
-          <td><b>${esc(desc)}</b><div class="sub-note">${esc(prjMap[p.project_id] || '')}</div></td>
+          <td>
+            <div><b>${esc(desc)}</b></div>
+            <div class="sub-note">${esc(prjMap[p.project_id] || '')}</div>
+            ${parchiHtml}
+          </td>
           <td>${esc(by)}</td>
           <td class="num nowrap ok">${formatINR(p.amount)}</td>
         </tr>
@@ -554,7 +781,7 @@ function buildReportSectionsHtml(type) {
     `;
   }
 
-  // Sampoorna Report (Project-wise grouped tasks + optional Top Pinned Note italic preview)
+  // Sampoorna Report (Project-wise grouped tasks + status checkboxes + optional Pinned Note + Parchi thumbnails)
   let grandTay = 0, grandDiya = 0, grandBaaki = 0;
   const sections = scopedProjects.map(p => {
     const m = projectMoneyTotals(p.project_id);
@@ -562,17 +789,14 @@ function buildReportSectionsHtml(type) {
     grandDiya += m.paid;
     grandBaaki += m.baaki;
 
-    let pTasks = (APP.tasks || []).filter(t => t.project_id === p.project_id && taskStage(t) !== 'Archive');
-    if (EXPORT_STATE.onlyMoneyTasks) {
-      pTasks = pTasks.filter(t => t.budget != null && t.budget !== '' && Number(t.budget) > 0);
-    }
-    pTasks = sortExportTasks(pTasks);
+    const pTasks = filterTasksCommon((APP.tasks || []).filter(t => t.project_id === p.project_id));
+    if (!pTasks.length && EXPORT_STATE.projectFilter === 'all') return '';
 
     return `
-      <div style="margin-bottom:14px; page-break-inside:avoid;">
+      <div style="margin-bottom:14px;">
         <div class="prj-sec-hdr">
           <div><b>${esc(p.naam)}</b> <span style="font-weight:500; opacity:0.85;">(${esc(formatDayMon(p.tarikh) || 'No date')})</span></div>
-          <div>Tay: <b>${formatINR(m.budget)}</b> · Diya: <b>${formatINR(m.paid)}</b> · Baaki: <b>${formatINR(m.baaki)}</b></div>
+          ${EXPORT_STATE.includeMoneyCols ? `<div>Tay: <b>${formatINR(m.budget)}</b> · Diya: <b>${formatINR(m.paid)}</b> · Baaki: <b>${formatINR(m.baaki)}</b></div>` : ''}
         </div>
         ${topPinnedNoteItalicHtml(p.project_id)}
         ${renderDetailedTasksTable(pTasks, prjMap, false)}
@@ -581,12 +805,13 @@ function buildReportSectionsHtml(type) {
   }).join('');
 
   return `
-    <div class="sum-strip">
-      <div class="sum-cell"><span>Grand Tay</span><b>${formatINR(grandTay)}</b></div>
-      <div class="sum-cell"><span>Grand Diya</span><b class="ok">${formatINR(grandDiya)}</b></div>
-      <div class="sum-cell"><span>Grand Baaki</span><b class="due">${formatINR(grandBaaki)}</b></div>
-    </div>
-    ${sections || '<div class="empty-line">Koi project nahi mila.</div>'}
+    ${EXPORT_STATE.includeMoneyCols ? `
+      <div class="sum-strip">
+        <div class="sum-cell"><span>Grand Tay</span><b>${formatINR(grandTay)}</b></div>
+        <div class="sum-cell"><span>Grand Diya</span><b class="ok">${formatINR(grandDiya)}</b></div>
+        <div class="sum-cell"><span>Grand Baaki</span><b class="due">${formatINR(grandBaaki)}</b></div>
+      </div>` : ''}
+    ${sections || '<div class="empty-line">Is filter mein koi project ya kaam nahi mila.</div>'}
   `;
 }
 
@@ -597,20 +822,22 @@ function createExportHostDom(titleText, innerHtml) {
   const host = document.createElement('div');
   host.style.cssText = 'position:fixed; left:0; top:0; width:680px; margin:0; padding:0; z-index:-1; pointer-events:none; background:#FFFFFF;';
   host.innerHTML = `
-    <div id="pdfRenderRoot" style="width:680px; background:#FFFFFF; color:#18181B; font-family:'Plus Jakarta Sans',sans-serif; padding:22px; box-sizing:border-box;">
+    <div id="pdfRenderRoot" style="width:680px; background:#FFFFFF; color:#18181B; font-family:'Plus Jakarta Sans',sans-serif; padding:20px; box-sizing:border-box;">
       <style>
-        #pdfRenderRoot .rep-banner { background:linear-gradient(135deg,#680D28 0%,#9E1F3B 60%,#C97A16 100%); color:#FFF; border-radius:12px; padding:14px 18px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; }
+        #pdfRenderRoot .rep-banner { background:linear-gradient(135deg,#680D28 0%,#9E1F3B 60%,#C97A16 100%); color:#FFF; border-radius:12px; padding:14px 18px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; break-inside:avoid; page-break-inside:avoid; }
         #pdfRenderRoot .rep-banner h1 { margin:0; font-size:18px; font-weight:800; }
         #pdfRenderRoot .rep-banner .sub-b { font-size:11px; opacity:0.92; font-weight:700; margin-top:2px; }
         #pdfRenderRoot .rep-meta-r { text-align:right; font-size:11px; line-height:1.45; }
-        #pdfRenderRoot .prj-sec-hdr { background:#FFF8F1; border:1px solid #EBD9C5; border-bottom:none; border-radius:8px 8px 0 0; padding:7px 10px; display:flex; justify-content:space-between; align-items:center; font-size:11.5px; color:#881337; }
-        #pdfRenderRoot .sum-strip { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:12px; }
+        #pdfRenderRoot .prj-sec-hdr { background:#FFF8F1; border:1px solid #EBD9C5; border-bottom:none; border-radius:8px 8px 0 0; padding:7px 10px; display:flex; justify-content:space-between; align-items:center; font-size:11.5px; color:#881337; break-inside:avoid; page-break-inside:avoid; break-after:avoid; page-break-after:avoid; }
+        #pdfRenderRoot .sum-strip { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:12px; break-inside:avoid; page-break-inside:avoid; }
         #pdfRenderRoot .sum-cell { background:#FFF8F1; border:1px solid #EBD9C5; border-radius:9px; padding:8px 11px; }
         #pdfRenderRoot .sum-cell span { display:block; font-size:10.5px; color:#5B6270; font-weight:700; }
         #pdfRenderRoot .sum-cell b { font-size:14px; font-weight:800; color:#18181B; }
         #pdfRenderRoot .sum-cell b.ok, #pdfRenderRoot .ok { color:#15803D; }
         #pdfRenderRoot .sum-cell b.due, #pdfRenderRoot .due { color:#DC2626; }
         #pdfRenderRoot table { width:100%; border-collapse:collapse; font-size:11.5px; border:1px solid #E4DFD7; }
+        #pdfRenderRoot thead { display:table-header-group; }
+        #pdfRenderRoot tr { break-inside:avoid !important; page-break-inside:avoid !important; }
         #pdfRenderRoot th { background:#FAF8F5; color:#5B6270; font-weight:800; text-align:left; padding:7px 9px; border-bottom:1.5px solid #E4DFD7; }
         #pdfRenderRoot td { padding:7px 9px; border-bottom:1px solid #EFECE6; vertical-align:top; }
         #pdfRenderRoot .tot-row td { background:#FFF8F1; border-top:1.5px solid #881337; }
@@ -660,6 +887,7 @@ async function runExport(format) {
         margin: [8, 8, 8, 8],
         filename: `${meta.id}_${stamp}.pdf`,
         image: { type: 'jpeg', quality: 0.96 },
+        pagebreak: { mode: ['avoid-all', 'css', 'legacy'] },
         html2canvas: { scale: 2, x: 0, y: 0, scrollX: 0, scrollY: 0, width: 680, windowWidth: 680, useCORS: true, logging: false, backgroundColor: '#FFFFFF' },
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
       }).from(rootEl).outputPdf('blob');
@@ -765,6 +993,7 @@ async function runSingleTaskExport(taskId, format) {
         margin: [8, 8, 8, 8],
         filename: `${t.task_id}_${stamp}.pdf`,
         image: { type: 'jpeg', quality: 0.96 },
+        pagebreak: { mode: ['avoid-all', 'css', 'legacy'] },
         html2canvas: { scale: 2, x: 0, y: 0, scrollX: 0, scrollY: 0, width: 680, windowWidth: 680, useCORS: true, logging: false, backgroundColor: '#FFFFFF' },
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
       }).from(rootEl).outputPdf('blob');
