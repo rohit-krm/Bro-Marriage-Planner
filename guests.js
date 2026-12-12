@@ -1,25 +1,46 @@
 const GUEST_STATE = {
-  eventMode: 'baaraat', // 'baaraat' | 'bahubhoj'
   filter: 'all',        // 'all' | 'card_sent' | 'wa_sent' | 'baaki'
-  groupBy: 'route',     // 'none' | 'route' | 'side' | 'city'
+  groupBy: 'route',     // 'route' | 'side' | 'city' | 'none'
   sortBy: 'default',    // 'default' | 'az' | 'za' | 'approx_desc' | 'baaki_first'
+  selectedBatches: [],  // [] = All Batches, or array of selected route_batch values
+  batchPickerOpen: false,
   query: '',
-  limit: 60
+  limit: 80
 };
 
-const GUEST_SIDE_PRESETS = ['घर', 'पड़ोसी', 'गाँव', 'रिश्तेदार', 'मित्र'];
+const GUEST_SIDE_PRESETS = ['Ghar', 'Padosi', 'Gaon', 'Rishtedar', 'Mitra'];
 const GUEST_ROUTE_PRESETS = [
-  'घर',
-  'पड़ोसी',
-  'गाँव',
-  'डमरुआ',
-  'रसिकापुर',
-  'बदलापुर',
-  'मछलीशहर',
-  'मड़ियाहूँ',
-  'जौनपुर',
+  'Ghar',
+  'Padosi',
+  'Gaon',
+  'Damarua',
+  'Rasikapur',
+  'Badlapur',
+  'Machhlishahr',
+  'Mariyahu',
+  'Jaunpur',
   'Outside'
 ];
+
+// Normalize legacy Devanagari batch/side names to clean Hinglish seamlessly
+function normBatchLabel(val) {
+  const s = String(val || '').trim();
+  const map = {
+    'घर': 'Ghar',
+    'पड़ोसी': 'Padosi',
+    'गाँव': 'Gaon',
+    'डमरुआ': 'Damarua',
+    'रसिकापुर': 'Rasikapur',
+    'सराय-रसिकापुर': 'Rasikapur',
+    'बदलापुर': 'Badlapur',
+    'मछलीशहर': 'Machhlishahr',
+    'मड़ियाहूँ': 'Mariyahu',
+    'जौनपुर': 'Jaunpur',
+    'रिश्तेदार': 'Rishtedar',
+    'मित्र': 'Mitra'
+  };
+  return map[s] || s;
+}
 
 function canEditGuests() {
   if (typeof canAccessGuestsTab === 'function') return canAccessGuestsTab();
@@ -42,16 +63,9 @@ async function loadInviteGuests() {
   else if (!Array.isArray(APP.guests)) APP.guests = [];
 }
 
-function setGuestEventMode(mode) {
-  GUEST_STATE.eventMode = mode === 'bahubhoj' ? 'bahubhoj' : 'baaraat';
-  GUEST_STATE.filter = 'all';
-  GUEST_STATE.limit = 60;
-  renderHomeView();
-}
-
 function setGuestFilter(f) {
   GUEST_STATE.filter = ['all', 'card_sent', 'wa_sent', 'baaki'].includes(f) ? f : 'all';
-  GUEST_STATE.limit = 60;
+  GUEST_STATE.limit = 80;
   renderHomeView();
 }
 
@@ -65,6 +79,25 @@ function setGuestSortBy(val) {
   renderHomeView();
 }
 
+function toggleGuestBatchPicker() {
+  GUEST_STATE.batchPickerOpen = !GUEST_STATE.batchPickerOpen;
+  renderHomeView();
+}
+
+function toggleGuestBatchMulti(batchName) {
+  const idx = GUEST_STATE.selectedBatches.indexOf(batchName);
+  if (idx >= 0) GUEST_STATE.selectedBatches.splice(idx, 1);
+  else GUEST_STATE.selectedBatches.push(batchName);
+  GUEST_STATE.limit = 80;
+  renderHomeView();
+}
+
+function clearGuestBatches() {
+  GUEST_STATE.selectedBatches = [];
+  GUEST_STATE.limit = 80;
+  renderHomeView();
+}
+
 function setGuestQuery(val) {
   GUEST_STATE.query = val || '';
   const mount = document.getElementById('guestListMount');
@@ -72,7 +105,7 @@ function setGuestQuery(val) {
 }
 
 function seeMoreGuests() {
-  GUEST_STATE.limit += 60;
+  GUEST_STATE.limit += 80;
   renderHomeView();
 }
 
@@ -95,18 +128,11 @@ function guestApproxNum(g) {
   return Number.isFinite(n) && n > 0 ? Math.round(n) : 1;
 }
 
-function eventScopedGuestsList() {
-  const list = Array.isArray(APP.guests) ? APP.guests : [];
-  if (GUEST_STATE.eventMode === 'bahubhoj') {
-    return list;
-  }
-  return list.filter(g => String(g.event_type || 'both').toLowerCase() !== 'bahubhoj');
-}
-
 function filteredGuestsList() {
-  const base = eventScopedGuestsList();
+  const base = Array.isArray(APP.guests) ? APP.guests : [];
   const q = GUEST_STATE.query.trim().toLowerCase();
   const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+  const selBatches = GUEST_STATE.selectedBatches;
 
   const filtered = base.filter(g => {
     const cardSent = isGuestCardSent(g);
@@ -114,9 +140,14 @@ function filteredGuestsList() {
     if (GUEST_STATE.filter === 'card_sent' && !cardSent) return false;
     if (GUEST_STATE.filter === 'wa_sent' && !waSent) return false;
     if (GUEST_STATE.filter === 'baaki' && cardSent) return false;
+
+    const batchNorm = normBatchLabel(g.route_batch || '');
+    if (selBatches.length > 0 && !selBatches.includes(batchNorm)) return false;
+
     if (!tokens.length) return true;
     const byName = resolvePersonName(g.given_by, g.given_by_name);
-    const hay = [g.guest_name, g.city, g.side, g.route_batch, byName, g.note]
+    const sideNorm = normBatchLabel(g.side || '');
+    const hay = [g.guest_name, g.city, sideNorm, batchNorm, byName, g.note]
       .filter(Boolean)
       .join(' ')
       .toLowerCase();
@@ -144,15 +175,15 @@ function promptGuestCardToggle(guestId) {
   if (!g) return;
   const goingSent = !isGuestCardSent(g);
   const title = goingSent
-    ? 'क्या आपने निमंत्रण कार्ड दे दिया / भेज दिया है?'
-    : 'क्या इसे वापस बाकी करना है?';
+    ? 'Kya aapne nimantran card de diya / bhej diya hai?'
+    : 'Kya ise wapas Baaki karna hai?';
 
   openModal(`
     <h3 class="modal-title">${title}</h3>
     <div class="task-sub" style="margin-bottom:12px;"><b>${esc(g.guest_name)}</b></div>
     <div class="modal-actions">
-      <button type="button" class="btn-ghost" onclick="closeModal()">नहीं</button>
-      <button id="gstConfirmBtn" type="button" class="btn-primary" onclick="confirmGuestCardToggle('${esc(g.guest_id)}')">हाँ</button>
+      <button type="button" class="btn-ghost" onclick="closeModal()">Nahi</button>
+      <button id="gstConfirmBtn" type="button" class="btn-primary" onclick="confirmGuestCardToggle('${esc(g.guest_id)}')">Haan</button>
     </div>
   `);
 }
@@ -170,7 +201,7 @@ async function confirmGuestCardToggle(guestId) {
   }
 
   const btn = document.getElementById('gstConfirmBtn');
-  setBtnBusy(btn, true, 'सेव...');
+  setBtnBusy(btn, true, 'Save...');
   const { error } = await sb.from('invite_guests').update(patch).eq('guest_id', guestId);
   setBtnBusy(btn, false);
   if (error) return showToast('Update fail: ' + (error.message || 'error'));
@@ -178,7 +209,7 @@ async function confirmGuestCardToggle(guestId) {
   Object.assign(g, patch);
   saveCache();
   closeModal();
-  showToast(nextStatus === 'Bheja gaya' ? 'कार्ड भेजा गया मार्क हुआ' : 'बाकी मार्क हुआ');
+  showToast(nextStatus === 'Bheja gaya' ? 'Bheja gaya mark hua' : 'Baaki mark hua');
   renderHomeView();
 }
 
@@ -194,9 +225,6 @@ function handleGuestWaIconClick(guestId) {
   }
   const g = (APP.guests || []).find(x => x.guest_id === guestId);
   if (!g) return;
-  if (String(g.event_type || 'both').toLowerCase() === 'bahubhoj') {
-    return showToast('Bahubhoj atithiyon ke liye abhi WhatsApp nimantran band hai');
-  }
 
   if (!hasGuestPhone(g)) {
     if (!canEditGuests()) return showToast('Mobile number add nahi hai');
@@ -255,8 +283,8 @@ function buildRoyalCardHtml(guestName, guestCity) {
   const sched = Array.isArray(c.schedule_rows) && c.schedule_rows.length
     ? c.schedule_rows
     : [
-        { label: 'बारात प्रस्थान', value: 'बुधवार, 05 मई 2027 · सायं 6:00 बजे' },
-        { label: 'जयमाल व प्रीतिभोज', value: 'रात्रि 8:00 बजे से' }
+        { label: 'Baarat Prasthan', value: 'Budhwar, 05 May 2027 · Shaam 6:00 PM' },
+        { label: 'Jaimal & Preetibhoj', value: 'Raat 8:00 PM se' }
       ];
 
   const schedRowsHtml = sched.map(r => `
@@ -269,29 +297,29 @@ function buildRoyalCardHtml(guestName, guestCity) {
   return `
     <div id="hdCardCanvasRoot" style="width:520px; padding:22px; background:${palette.bg}; border:4px double ${palette.border}; border-radius:20px; font-family:'Plus Jakarta Sans',sans-serif; color:${palette.ink}; text-align:center; box-sizing:border-box;">
       <div style="font-size:12px; font-weight:800; color:${palette.hdr}; letter-spacing:0.04em;">${esc(c.tag_text || '॥ श्री गणेशाय नमः ॥')}</div>
-      <div style="display:inline-block; margin:6px 0 8px; padding:3px 14px; border-radius:999px; background:${palette.hdr}; color:#FFF; font-size:11px; font-weight:800;">${esc(c.subtitle || 'सस्नेह निमंत्रण')}</div>
-      <h1 style="margin:4px 0 6px; font-size:24px; font-weight:800; color:${palette.hdr}; line-height:1.25;">${esc(c.title || 'रोशन भैया का शुभ विवाह')}</h1>
+      <div style="display:inline-block; margin:6px 0 8px; padding:3px 14px; border-radius:999px; background:${palette.hdr}; color:#FFF; font-size:11px; font-weight:800;">${esc(c.subtitle || 'Sasneh Nimantran')}</div>
+      <h1 style="margin:4px 0 6px; font-size:24px; font-weight:800; color:${palette.hdr}; line-height:1.25;">${esc(c.title || 'Roshan Bhaiya ka Shubh Vivah')}</h1>
 
       ${(c.groom_name || c.bride_name) ? `
         <div style="font-size:14px; font-weight:800; color:${palette.ink}; margin:4px 0 10px;">
-          ${esc(c.groom_name || 'रोशन मौर्य')} ${c.bride_name ? `संग ${esc(c.bride_name)}` : ''}
+          ${esc(c.groom_name || 'Roshan Maurya')} ${c.bride_name ? `sang ${esc(c.bride_name)}` : ''}
         </div>
       ` : ''}
 
       <div style="margin:10px auto; padding:12px 14px; border-radius:14px; background:${palette.pillBg}; border:1.5px solid ${palette.pillBorder}; box-shadow:0 4px 12px rgba(0,0,0,0.05);">
-        <div style="font-size:11px; font-weight:700; color:#6B7280;">सादर आमंत्रित</div>
-        <div style="font-size:18px; font-weight:800; color:${palette.hdr}; margin-top:2px;">आदरणीय ${esc(guestName)} जी</div>
+        <div style="font-size:11px; font-weight:700; color:#6B7280;">Sadar Aamantrit</div>
+        <div style="font-size:18px; font-weight:800; color:${palette.hdr}; margin-top:2px;">Aadarniya ${esc(guestName)} Ji</div>
         ${guestCity ? `<div style="font-size:11.5px; font-weight:700; color:#5B6270; margin-top:2px;">(${esc(guestCity)})</div>` : ''}
       </div>
 
-      <div style="font-size:14px; font-weight:800; color:${palette.hdr}; margin:10px 0 8px;">📅 ${esc(c.date_text || 'बुधवार, 05 मई 2027')}</div>
+      <div style="font-size:14px; font-weight:800; color:${palette.hdr}; margin:10px 0 8px;">📅 ${esc(c.date_text || 'Budhwar, 05 May 2027')}</div>
 
       <div style="background:rgba(255,255,255,0.78); border:1px solid ${palette.border}44; border-radius:12px; overflow:hidden; text-align:left; margin-bottom:10px;">
         ${schedRowsHtml}
       </div>
 
       <div style="font-size:12px; font-weight:700; color:${palette.ink}; margin-bottom:6px;">
-        📍 ${esc(c.venue_name || 'ग्राम चकशिवरामगिरी (बनपुरवा), जौनपुर')}
+        📍 ${esc(c.venue_name || 'Chakshivramgiri (Banpurwa), Jaunpur')}
       </div>
       ${c.note_text ? `<div style="font-size:11px; font-style:italic; color:#4B5563; line-height:1.45; margin-top:6px;">"${esc(c.note_text)}"</div>` : ''}
     </div>
@@ -403,35 +431,31 @@ async function generateAndSendGuestCard(guestId, actionMode) {
 
 function renderGuestTableBlock(items) {
   const canEdit = canEditGuests();
-  const isBahubhoj = GUEST_STATE.eventMode === 'bahubhoj';
   const waMasterOn = Boolean(APP.waInviteEnabled);
 
   const trs = items.map(g => {
     const sent = isGuestCardSent(g);
     const waDone = isGuestWaSent(g);
     const hasNum = hasGuestPhone(g);
-    const cityTxt = String(g.city || g.side || '—').trim();
+    const cityTxt = String(g.city || normBatchLabel(g.side) || '—').trim();
     const approxN = guestApproxNum(g);
-    const isBahubhojOnly = String(g.event_type || 'both').toLowerCase() === 'bahubhoj';
 
     const chkHtml = `<button type="button" class="task-chk gst-chk-sm ${sent ? 'checked' : ''}"
       ${canEdit ? `onclick="event.stopPropagation(); promptGuestCardToggle('${esc(g.guest_id)}')"` : 'disabled'}
-      title="${sent ? 'कार्ड दिया गया' : 'कार्ड भेजा गया मार्क करें'}">${sent ? '✓' : ''}</button>`;
+      title="${sent ? 'Card Bheja Gaya' : 'Bheja Gaya Mark Karein'}">${sent ? '✓' : ''}</button>`;
 
-    let waCellHtml = '';
-    if (!isBahubhoj && !isBahubhojOnly) {
-      const waBtnCls = !waMasterOn
-        ? 'wa-ic-locked'
-        : (waDone ? 'wa-ic-sent' : (hasNum ? 'wa-ic-ready' : 'wa-ic-empty'));
-      const waTitle = !waMasterOn
-        ? 'Admin ne WhatsApp send OFF rakha hai'
-        : (waDone ? 'WhatsApp भेजा जा चुका' : (hasNum ? 'HD Card & WhatsApp भेजें' : 'Mobile number जोड़ें'));
-      waCellHtml = `
-        <button type="button" class="gst-wa-ic-btn ${waBtnCls}" title="${waTitle}"
-          onclick="handleGuestWaIconClick('${esc(g.guest_id)}')">
-          ${waIconSvg()}${waDone ? '<span class="wa-tick-dot">✓✓</span>' : ''}
-        </button>`;
-    }
+    const waBtnCls = !waMasterOn
+      ? 'wa-ic-locked'
+      : (waDone ? 'wa-ic-sent' : (hasNum ? 'wa-ic-ready' : 'wa-ic-empty'));
+    const waTitle = !waMasterOn
+      ? 'Admin ne WhatsApp send OFF rakha hai'
+      : (waDone ? 'WhatsApp Bheja Ja Chuka' : (hasNum ? 'HD Card & WhatsApp Bhejein' : 'Mobile number jodein'));
+
+    const waCellHtml = `
+      <button type="button" class="gst-wa-ic-btn ${waBtnCls}" title="${waTitle}"
+        onclick="handleGuestWaIconClick('${esc(g.guest_id)}')">
+        ${waIconSvg()}${waDone ? '<span class="wa-tick-dot">✓✓</span>' : ''}
+      </button>`;
 
     return `
       <tr class="${sent ? 'gst-tr-done' : ''}" onclick="openGuestDetailModal('${esc(g.guest_id)}')">
@@ -441,7 +465,7 @@ function renderGuestTableBlock(items) {
           ${approxN > 1 ? `<span class="gst-approx-tag">×${approxN}</span>` : ''}
         </td>
         <td class="gst-td-loc">${esc(cityTxt)}</td>
-        ${!isBahubhoj ? `<td style="text-align:right; width:1%;" onclick="event.stopPropagation()">${waCellHtml}</td>` : ''}
+        <td style="text-align:right; width:1%;" onclick="event.stopPropagation()">${waCellHtml}</td>
       </tr>
     `;
   }).join('');
@@ -453,9 +477,9 @@ function renderGuestTableBlock(items) {
           <thead>
             <tr>
               <th style="width:28px;"></th>
-              <th>अतिथि</th>
-              <th>स्थान</th>
-              ${!isBahubhoj ? '<th style="text-align:right;">WA</th>' : ''}
+              <th>Atithi</th>
+              <th>Location</th>
+              <th style="text-align:right;">WA</th>
             </tr>
           </thead>
           <tbody>${trs}</tbody>
@@ -468,7 +492,7 @@ function renderGuestTableBlock(items) {
 function renderGuestRowsHtml() {
   const filtered = filteredGuestsList();
   if (!filtered.length) {
-    return '<div class="empty-state">कोई नाम नहीं मिला — ऊपर "+ नाम जोड़ें" दबाएं।</div>';
+    return '<div class="empty-state">Koi naam nahi mila — upar "+ Naam jodein" dabayein.</div>';
   }
 
   const shown = filtered.slice(0, GUEST_STATE.limit);
@@ -481,10 +505,10 @@ function renderGuestRowsHtml() {
     const groups = {};
     shown.forEach(g => {
       const key = grpMode === 'route'
-        ? (String(g.route_batch || g.side || 'अन्य').trim())
+        ? (normBatchLabel(g.route_batch || g.side) || 'Other')
         : (grpMode === 'side'
-          ? (String(g.side || 'अन्य').trim())
-          : (String(g.city || 'अन्य').trim()));
+          ? (normBatchLabel(g.side) || 'Other')
+          : (String(g.city || 'Other').trim()));
       if (!groups[key]) groups[key] = [];
       groups[key].push(g);
     });
@@ -508,7 +532,7 @@ function renderGuestRowsHtml() {
         <div class="gst-grp-sec">
           <div class="gst-grp-hd">
             <span>${esc(k)}</span>
-            <span class="gst-grp-cnt">${items.length} परिवार · ~${grpApprox} लोग</span>
+            <span class="gst-grp-cnt">${items.length} Parivar · ~${grpApprox} Log</span>
           </div>
           ${renderGuestTableBlock(items)}
         </div>
@@ -518,72 +542,95 @@ function renderGuestRowsHtml() {
 
   const rem = Math.max(0, filtered.length - GUEST_STATE.limit);
   const moreHtml = rem > 0
-    ? `<div class="more-wrap"><button type="button" class="more-btn" onclick="seeMoreGuests()">See more (${rem} और)</button></div>`
+    ? `<div class="more-wrap"><button type="button" class="more-btn" onclick="seeMoreGuests()">See more (${rem} aur)</button></div>`
     : '';
 
   return `${bodyHtml}${moreHtml}`;
 }
 
 function renderHomeGuestsHtml() {
-  const scoped = eventScopedGuestsList();
-  const totalFamilies = scoped.length;
-  const totalApproxPeople = scoped.reduce((s, g) => s + guestApproxNum(g), 0);
-  const cardSentN = scoped.filter(g => isGuestCardSent(g)).length;
-  const waSentN = scoped.filter(g => isGuestWaSent(g)).length;
+  const all = Array.isArray(APP.guests) ? APP.guests : [];
+  const totalFamilies = all.length;
+  const totalApproxPeople = all.reduce((s, g) => s + guestApproxNum(g), 0);
+  const cardSentN = all.filter(g => isGuestCardSent(g)).length;
+  const waSentN = all.filter(g => isGuestWaSent(g)).length;
   const baakiN = Math.max(0, totalFamilies - cardSentN);
   const f = GUEST_STATE.filter;
-  const isBahubhoj = GUEST_STATE.eventMode === 'bahubhoj';
   const canExport = !(typeof isRestrictedReadOnlyRole === 'function' && isRestrictedReadOnlyRole());
+
+  const selCnt = GUEST_STATE.selectedBatches.length;
+  const batchBtnLabel = selCnt === 0
+    ? 'All Batches'
+    : (selCnt === 1 ? GUEST_STATE.selectedBatches[0] : `${selCnt} Batches Selected`);
+
+  const batchMultiChips = GUEST_ROUTE_PRESETS.map(b => {
+    const active = GUEST_STATE.selectedBatches.includes(b);
+    return `
+      <button type="button" class="ai-chip ${active ? 'active-chip' : ''}"
+        style="padding:5px 10px; font-size:0.76rem; ${active ? 'background:var(--accent); color:#FFF; border-color:var(--accent);' : ''}"
+        onclick="toggleGuestBatchMulti('${esc(b)}')">${active ? '✓ ' : ''}${esc(b)}</button>
+    `;
+  }).join('');
 
   return `
     <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
-      <div class="tab-pills">
-        <button type="button" class="tab-pill ${!isBahubhoj ? 'active' : ''}" onclick="setGuestEventMode('baaraat')">🐎 बारात लिस्ट</button>
-        <button type="button" class="tab-pill ${isBahubhoj ? 'active' : ''}" onclick="setGuestEventMode('bahubhoj')">🍽️ बहुभोज लिस्ट</button>
+      <div class="prj-money-chip-sm" style="padding:5px 11px; font-size:0.8rem; background:#FFF8F1; border-color:#F3DFC1;">
+        <span>Kul Anumanit Log: <b style="color:var(--accent);">~${totalApproxPeople}</b></span>
       </div>
-      <div class="prj-money-chip-sm" style="padding:4px 10px; font-size:0.78rem; background:#FFF8F1; border-color:#F3DFC1;">
-        <span>कुल अनुमानित लोग: <b style="color:var(--accent);">~${totalApproxPeople}</b></span>
-      </div>
+      <button type="button" class="hdr-act-btn" style="height:32px; font-size:0.78rem;" onclick="toggleGuestBatchPicker()">
+        <span>📍 Batch: ${esc(batchBtnLabel)}</span>
+        <span>${GUEST_STATE.batchPickerOpen ? '▴' : '▾'}</span>
+      </button>
     </div>
+
+    ${GUEST_STATE.batchPickerOpen ? `
+      <div class="task-page-card" style="padding:10px; margin-bottom:10px; background:#FFFDF9;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <span style="font-size:0.76rem; font-weight:800; color:var(--muted);">Multi-Select Batches (1 ya zyada chunein):</span>
+          ${selCnt > 0 ? `<button type="button" style="border:none; background:transparent; color:var(--no); font-size:0.75rem; font-weight:800; cursor:pointer;" onclick="clearGuestBatches()">All Reset</button>` : ''}
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:6px;">${batchMultiChips}</div>
+      </div>
+    ` : ''}
 
     <div class="four-stat-grid" style="margin-bottom:10px;">
       <button type="button" class="stat-box-btn ${f === 'all' ? 'active' : ''}" onclick="setGuestFilter('all')">
-        <span class="stat-lbl">कुल परिवार</span>
+        <span class="stat-lbl">Kul Parivar</span>
         <span class="stat-num">${totalFamilies}</span>
       </button>
       <button type="button" class="stat-box-btn ${f === 'card_sent' ? 'active' : ''}" onclick="setGuestFilter('card_sent')">
-        <span class="stat-lbl">भेजा गया</span>
+        <span class="stat-lbl">Bheja Gaya</span>
         <span class="stat-num" style="color:var(--ok);">${cardSentN}</span>
       </button>
       <button type="button" class="stat-box-btn ${f === 'wa_sent' ? 'active' : ''}" onclick="setGuestFilter('wa_sent')">
-        <span class="stat-lbl">WA भेजा</span>
+        <span class="stat-lbl">WA Bheja</span>
         <span class="stat-num" style="color:#1D4ED8;">${waSentN}</span>
       </button>
       <button type="button" class="stat-box-btn ${f === 'baaki' ? 'active' : ''}" onclick="setGuestFilter('baaki')">
-        <span class="stat-lbl">बाकी</span>
+        <span class="stat-lbl">Baaki</span>
         <span class="stat-num" style="color:var(--no);">${baakiN}</span>
       </button>
     </div>
 
     <div style="display:flex; gap:6px; align-items:center; margin-bottom:8px;">
       <select class="adm-sel" style="flex:1; height:34px;" onchange="setGuestGroupBy(this.value)">
-        <option value="route" ${GUEST_STATE.groupBy === 'route' ? 'selected' : ''}>Group: वितरण बैच (Route)</option>
-        <option value="side" ${GUEST_STATE.groupBy === 'side' ? 'selected' : ''}>Group: समूह (घर/पड़ोसी/गाँव)</option>
-        <option value="city" ${GUEST_STATE.groupBy === 'city' ? 'selected' : ''}>Group: स्थान (Location)</option>
-        <option value="none" ${GUEST_STATE.groupBy === 'none' ? 'selected' : ''}>Group: सभी एक साथ (Flat)</option>
+        <option value="route" ${GUEST_STATE.groupBy === 'route' ? 'selected' : ''}>Group: Batch</option>
+        <option value="side" ${GUEST_STATE.groupBy === 'side' ? 'selected' : ''}>Group: Samooh</option>
+        <option value="city" ${GUEST_STATE.groupBy === 'city' ? 'selected' : ''}>Group: Location</option>
+        <option value="none" ${GUEST_STATE.groupBy === 'none' ? 'selected' : ''}>Group: Flat List</option>
       </select>
       <select class="adm-sel" style="flex:1; height:34px;" onchange="setGuestSortBy(this.value)">
         <option value="default" ${GUEST_STATE.sortBy === 'default' ? 'selected' : ''}>Sort: Default</option>
         <option value="az" ${GUEST_STATE.sortBy === 'az' ? 'selected' : ''}>Sort: A → Z</option>
         <option value="za" ${GUEST_STATE.sortBy === 'za' ? 'selected' : ''}>Sort: Z → A</option>
-        <option value="approx_desc" ${GUEST_STATE.sortBy === 'approx_desc' ? 'selected' : ''}>Sort: ज़्यादा लोग पहले</option>
-        <option value="baaki_first" ${GUEST_STATE.sortBy === 'baaki_first' ? 'selected' : ''}>Sort: बाकी पहले</option>
+        <option value="approx_desc" ${GUEST_STATE.sortBy === 'approx_desc' ? 'selected' : ''}>Sort: Zyada Log Pehle</option>
+        <option value="baaki_first" ${GUEST_STATE.sortBy === 'baaki_first' ? 'selected' : ''}>Sort: Baaki Pehle</option>
       </select>
     </div>
 
     <div style="display:flex; gap:6px; align-items:center; margin-bottom:10px;">
       <input class="modal-inp adm-search" style="margin-bottom:0; flex:1;" value="${esc(GUEST_STATE.query)}"
-        oninput="setGuestQuery(this.value)" placeholder="नाम, स्थान या बैच खोजें..." />
+        oninput="setGuestQuery(this.value)" placeholder="Naam, location ya batch khojein..." />
       ${canExport ? `<button type="button" class="hdr-act-btn" style="height:40px; border-radius:10px;"
         onclick="openExportModal(true, 'guests')" title="Nimantran List Export">⬇ Export</button>` : ''}
     </div>
@@ -601,10 +648,10 @@ function buildGuestWhatsAppMessage(g) {
     return customTpl
       .replace(/\{name\}/gi, g.guest_name || '')
       .replace(/\{link\}/gi, inviteUrl)
-      .replace(/\{date\}/gi, c.date_text || '05 मई 2027')
-      .replace(/\{venue\}/gi, c.venue_name || 'जौनपुर');
+      .replace(/\{date\}/gi, c.date_text || '05 May 2027')
+      .replace(/\{venue\}/gi, c.venue_name || 'Jaunpur');
   }
-  return `॥ श्री गणेशाय नमः ॥\n\nसस्नेह निमंत्रण 🙏\n\nआदरणीय ${g.guest_name} जी,\nरोशन भैया के शुभ विवाह (05 मई 2027) में आप सपरिवार सादर आमंत्रित हैं।\n\nडिजिटल निमंत्रण देखें:\n${inviteUrl}`;
+  return `॥ श्री गणेशाय नमः ॥\n\nSasneh Nimantran 🙏\n\nAadarniya ${g.guest_name} Ji,\nRoshan Bhaiya ke shubh vivah (05 May 2027) mein aap saparivar sadar aamantrit hain.\n\nDigital card dekhein:\n${inviteUrl}`;
 }
 
 function openGuestDetailModal(guestId) {
@@ -617,8 +664,6 @@ function openGuestDetailModal(guestId) {
   const canDel = typeof isAdminUser === 'function' && isAdminUser();
   const canEdit = canEditGuests();
   const approxN = guestApproxNum(g);
-  const evLabel = String(g.event_type || 'both') === 'bahubhoj' ? 'केवल बहुभोज' : 'बारात + बहुभोज';
-  const isBahubhojOnly = String(g.event_type || 'both').toLowerCase() === 'bahubhoj';
 
   const icRow = (svg, val) => val ? `
     <div class="gst-ic-row">
@@ -635,26 +680,24 @@ function openGuestDetailModal(guestId) {
   openModal(`
     <div class="inv-modal-head">
       <h3 class="modal-title" style="margin:0;">${esc(g.guest_name)}</h3>
-      <span class="gst-pill ${sent ? 'gst-ok' : 'gst-due'}">${sent ? '✓ कार्ड भेजा' : 'बाकी'}</span>
+      <span class="gst-pill ${sent ? 'gst-ok' : 'gst-due'}">${sent ? '✓ Bheja Gaya' : 'Baaki'}</span>
     </div>
 
     <div class="gst-ic-list">
-      ${icRow(pinSvg, [g.city, g.route_batch].filter(Boolean).join(' · '))}
-      ${icRow(tagSvg, [g.side, evLabel].filter(Boolean).join(' · '))}
-      ${icRow(usersSvg, `अनुमानित अतिथि: ~${approxN} लोग`)}
+      ${icRow(pinSvg, [g.city, normBatchLabel(g.route_batch)].filter(Boolean).join(' · '))}
+      ${icRow(tagSvg, normBatchLabel(g.side))}
+      ${icRow(usersSvg, `Anumanit Log: ~${approxN}`)}
       ${icRow(userSvg, `${by} · ${dt}`)}
       ${icRow(noteSvg, g.note)}
     </div>
 
-    ${!isBahubhojOnly ? `
-      <div style="margin-top:12px;">
-        ${waDone ? `<div style="font-size:0.8rem; font-weight:800; color:#1D4ED8; text-align:center; margin-bottom:6px;">✓✓ WhatsApp पर निमंत्रण भेज दिया गया</div>` : ''}
-        <button type="button" class="paise-toggle" style="margin:0; justify-content:center; gap:8px; color:${APP.waInviteEnabled ? '#15803D' : 'var(--muted)'}; border-color:${APP.waInviteEnabled ? '#BBF7D0' : 'var(--line)'}; background:${APP.waInviteEnabled ? '#F0FDF4' : '#F4F4F5'};"
-          onclick="handleGuestWaIconClick('${esc(g.guest_id)}')">
-          <span>📲 ${APP.waInviteEnabled ? 'HD Card & WhatsApp भेजें' : 'WhatsApp Send अभी Admin से OFF है'}</span>
-        </button>
-      </div>
-    ` : ''}
+    <div style="margin-top:12px;">
+      ${waDone ? `<div style="font-size:0.8rem; font-weight:800; color:#1D4ED8; text-align:center; margin-bottom:6px;">✓✓ WhatsApp par nimantran bhej diya gaya</div>` : ''}
+      <button type="button" class="paise-toggle" style="margin:0; justify-content:center; gap:8px; color:${APP.waInviteEnabled ? '#15803D' : 'var(--muted)'}; border-color:${APP.waInviteEnabled ? '#BBF7D0' : 'var(--line)'}; background:${APP.waInviteEnabled ? '#F0FDF4' : '#F4F4F5'};"
+        onclick="handleGuestWaIconClick('${esc(g.guest_id)}')">
+        <span>📲 ${APP.waInviteEnabled ? 'HD Card & WhatsApp Bhejein' : 'WhatsApp Send Abhi Admin se OFF hai'}</span>
+      </button>
+    </div>
 
     <div class="modal-actions" style="justify-content:space-between;">
       ${canDel
@@ -685,9 +728,9 @@ function openGuestFormModal(guestId = '') {
   PICK.paidByName = g && !g.given_by ? (g.given_by_name || '') : '';
 
   const st = g ? (g.status || 'Baaki') : 'Baaki';
-  const evType = g ? (g.event_type || 'both') : (GUEST_STATE.eventMode === 'bahubhoj' ? 'bahubhoj' : 'both');
   const approxVal = g ? guestApproxNum(g) : 1;
-  const routeVal = g ? (g.route_batch || '') : '';
+  const routeVal = g ? normBatchLabel(g.route_batch || '') : '';
+  const sideVal = g ? normBatchLabel(g.side || '') : '';
 
   const sideChips = GUEST_SIDE_PRESETS.map(s =>
     `<button type="button" class="ai-chip" style="padding:4px 10px; font-size:0.75rem;" onclick="pickGuestSideChip('${esc(s)}')">${esc(s)}</button>`
@@ -699,75 +742,69 @@ function openGuestFormModal(guestId = '') {
 
   openModal(`
     <div class="inv-modal-head">
-      <h3 class="modal-title" style="margin:0;">${isEdit ? 'अतिथि विवरण एडिट' : 'नया निमंत्रण नाम'}</h3>
-      <button type="button" class="inv-modal-close" onclick="closeModal()" aria-label="बंद करें">✕</button>
+      <h3 class="modal-title" style="margin:0;">${isEdit ? 'Atithi Vivaran Edit' : 'Naya Nimantran Naam'}</h3>
+      <button type="button" class="inv-modal-close" onclick="closeModal()" aria-label="Close">✕</button>
     </div>
 
-    <label class="modal-lbl">नाम *</label>
-    <input id="mGstName" class="modal-inp" value="${esc(g ? g.guest_name : '')}" placeholder="श्री राजेश मौर्य (सपरिवार)" />
+    <label class="modal-lbl">Naam *</label>
+    <input id="mGstName" class="modal-inp" value="${esc(g ? g.guest_name : '')}" placeholder="Shri Rajesh Maurya" />
 
     <div class="paise-grid">
       <div>
-        <label class="modal-lbl">निमंत्रण श्रेणी</label>
-        <select id="mGstEventType" class="modal-sel">
-          <option value="both" ${evType === 'both' || evType === 'baaraat' ? 'selected' : ''}>बारात + बहुभोज</option>
-          <option value="bahubhoj" ${evType === 'bahubhoj' ? 'selected' : ''}>केवल बहुभोज</option>
-        </select>
+        <label class="modal-lbl">Location (Village / City)</label>
+        <input id="mGstCity" class="modal-inp" value="${esc(g ? g.city : '')}" placeholder="Chakshivramgiri / Jaunpur" />
       </div>
       <div>
-        <label class="modal-lbl">अनुमानित लोग (Approx)</label>
+        <label class="modal-lbl">Anumanit Log (Approx)</label>
         <input id="mGstApprox" type="number" min="1" max="50" class="modal-inp" value="${approxVal}" />
       </div>
     </div>
 
     <div class="paise-grid">
       <div>
-        <label class="modal-lbl">स्थान (Village / City)</label>
-        <input id="mGstCity" class="modal-inp" value="${esc(g ? g.city : '')}" placeholder="Chakshivramgiri / Jaunpur" />
+        <label class="modal-lbl">Batch</label>
+        <select id="mGstRoute" class="modal-sel">
+          <option value="">-- Batch Chunein --</option>
+          ${routeOpts}
+        </select>
       </div>
       <div>
-        <label class="modal-lbl">समूह (Side)</label>
-        <input id="mGstSide" class="modal-inp" value="${esc(g ? g.side : '')}" placeholder="पड़ोसी / रिश्तेदार..." />
+        <label class="modal-lbl">Samooh (Side)</label>
+        <input id="mGstSide" class="modal-inp" value="${esc(sideVal)}" placeholder="Padosi / Rishtedar..." />
       </div>
     </div>
     <div style="display:flex; flex-wrap:wrap; gap:5px; margin:-4px 0 9px;">${sideChips}</div>
 
-    <label class="modal-lbl">वितरण बैच / दिशा (Route Batch)</label>
-    <select id="mGstRoute" class="modal-sel">
-      <option value="">-- बैच चुनें --</option>
-      ${routeOpts}
-    </select>
-
     <div class="paise-grid">
       <div>
-        <label class="modal-lbl">मोबाइल नंबर (Hidden in List)</label>
-        <input id="mGstPhone" type="tel" class="modal-inp" value="${esc(g ? g.phone : '')}" placeholder="10 अंक" />
+        <label class="modal-lbl">Mobile Number (Hidden in List)</label>
+        <input id="mGstPhone" type="tel" class="modal-inp" value="${esc(g ? g.phone : '')}" placeholder="10 ank" />
       </div>
       <div>
-        <label class="modal-lbl">कार्ड स्टेटस</label>
+        <label class="modal-lbl">Card Status</label>
         <select id="mGstStatus" class="modal-sel">
-          <option value="Baaki" ${st === 'Baaki' ? 'selected' : ''}>बाकी</option>
-          <option value="Bheja gaya" ${st === 'Bheja gaya' ? 'selected' : ''}>भेजा गया</option>
-          <option value="Confirm" ${st === 'Confirm' ? 'selected' : ''}>कन्फ़र्म</option>
+          <option value="Baaki" ${st === 'Baaki' ? 'selected' : ''}>Baaki</option>
+          <option value="Bheja gaya" ${st === 'Bheja gaya' ? 'selected' : ''}>Bheja Gaya</option>
+          <option value="Confirm" ${st === 'Confirm' ? 'selected' : ''}>Confirm</option>
         </select>
       </div>
     </div>
 
     <div class="paise-grid">
       <div>
-        <label class="modal-lbl">किसने दिया</label>
+        <label class="modal-lbl">Kisne Diya</label>
         <div id="paidPickerMount">${renderCollapsiblePicker('paid')}</div>
       </div>
       <div>
-        <label class="modal-lbl">कब दिया</label>
+        <label class="modal-lbl">Kab Diya</label>
         <input id="mGstDate" type="date" class="modal-inp" value="${esc(g && g.given_on ? g.given_on : '')}" />
       </div>
     </div>
 
-    <textarea id="mGstNote" class="modal-inp grow-inp" rows="1" oninput="autoGrowInput(this)" placeholder="नोट (वैकल्पिक)">${esc(g ? g.note : '')}</textarea>
+    <textarea id="mGstNote" class="modal-inp grow-inp" rows="1" oninput="autoGrowInput(this)" placeholder="Note (optional)">${esc(g ? g.note : '')}</textarea>
 
     <div class="modal-actions">
-      <button type="button" class="btn-ghost" onclick="closeModal()">रद्द करें</button>
+      <button type="button" class="btn-ghost" onclick="closeModal()">Cancel</button>
       <button id="saveGuestBtn" type="button" class="btn-primary" onclick="saveInviteGuest('${esc(guestId)}')">Save</button>
     </div>
   `);
@@ -777,9 +814,8 @@ async function saveInviteGuest(editId = '') {
   if (!requireOnlineAction()) return;
   if (!canEditGuests()) return;
   const guest_name = (document.getElementById('mGstName')?.value || '').trim();
-  if (!guest_name) return showToast('अतिथि का नाम लिखें');
+  if (!guest_name) return showToast('Atithi ka naam likhein');
 
-  const event_type = document.getElementById('mGstEventType')?.value || 'both';
   const approx_count = Math.max(1, Number(document.getElementById('mGstApprox')?.value || 1));
   const city = (document.getElementById('mGstCity')?.value || '').trim();
   const side = (document.getElementById('mGstSide')?.value || '').trim();
@@ -793,10 +829,10 @@ async function saveInviteGuest(editId = '') {
   const note = (document.getElementById('mGstNote')?.value || '').trim();
 
   const btn = document.getElementById('saveGuestBtn');
-  setBtnBusy(btn, true, 'सेव...');
+  setBtnBusy(btn, true, 'Save...');
 
   if (editId) {
-    const patch = { guest_name, event_type, approx_count, city, side, route_batch, phone, status, given_by, given_by_name, given_on, note };
+    const patch = { guest_name, event_type: 'both', approx_count, city, side, route_batch, phone, status, given_by, given_by_name, given_on, note };
     const { error } = await sb.from('invite_guests').update(patch).eq('guest_id', editId);
     setBtnBusy(btn, false);
     if (error) return showToast('Update fail: ' + (error.message || 'error'));
@@ -805,7 +841,7 @@ async function saveInviteGuest(editId = '') {
     if (existing) Object.assign(existing, patch);
   } else {
     const guest_id = 'GST-' + Date.now().toString(36).toUpperCase();
-    const row = { guest_id, guest_name, event_type, approx_count, city, side, route_batch, phone, status, given_by, given_by_name, given_on, note, wa_sent: false };
+    const row = { guest_id, guest_name, event_type: 'both', approx_count, city, side, route_batch, phone, status, given_by, given_by_name, given_on, note, wa_sent: false };
     const { error } = await sb.from('invite_guests').insert(row);
     setBtnBusy(btn, false);
     if (error) return showToast('Save fail: ' + (error.message || 'error'));
@@ -815,7 +851,7 @@ async function saveInviteGuest(editId = '') {
       logActivity({
         projectId: null,
         actionType: 'guest_add',
-        summary: `निमंत्रण सूची में जोड़ा: ${guest_name}${city ? ' (' + city + ')' : ''}`
+        summary: `Nimantran list mein joda: ${guest_name}${city ? ' (' + city + ')' : ''}`
       });
     }
   }
@@ -833,7 +869,7 @@ async function deleteInviteGuest(guestId) {
   if (!g) return;
 
   const btn = document.getElementById('delGuestBtn');
-  setBtnBusy(btn, true, 'डिलीट...');
+  setBtnBusy(btn, true, 'Delete...');
   const { error } = await sb.from('invite_guests').delete().eq('guest_id', guestId);
   setBtnBusy(btn, false);
   if (error) return showToast('Delete fail: ' + (error.message || 'error'));
@@ -841,6 +877,6 @@ async function deleteInviteGuest(guestId) {
   APP.guests = (APP.guests || []).filter(x => x.guest_id !== guestId);
   saveCache();
   closeModal();
-  showToast('डिलीट हो गया');
+  showToast('Delete ho gaya');
   renderHomeView();
 }
