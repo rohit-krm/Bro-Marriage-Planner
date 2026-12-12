@@ -13,13 +13,12 @@ const GUEST_ROUTE_PRESETS = [
   'पड़ोसी',
   'गाँव',
   'डमरुआ',
-  'सराय-रसिकापुर',
+  'रसिकापुर',
   'बदलापुर',
   'मछलीशहर',
   'मड़ियाहूँ',
   'जौनपुर',
-  'Within UP (अन्य जिला)',
-  'Outside UP (बाहर राज्य)'
+  'Outside'
 ];
 
 function canEditGuests() {
