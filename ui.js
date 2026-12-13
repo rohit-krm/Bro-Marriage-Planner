@@ -1398,11 +1398,20 @@ function renderHomeView() {
   } else if (APP.homeTab === 'hisaab') {
     bodyHtml = renderHomeHisaabHtml();
   } else {
-    const rows = visPrjs.map((pr, idx) => {
-      const seq = projectSeqLabel(pr.project_id, idx);
+    const qPrj = (APP.projectSearchQuery || '').trim().toLowerCase();
+    const filteredPrjs = qPrj
+      ? visPrjs.filter(p => String(p.naam || '').toLowerCase().includes(qPrj) || String(p.note || '').toLowerCase().includes(qPrj))
+      : visPrjs;
+
+    const allNonArch = visTsks.filter(t => taskStage(t) !== 'Archive');
+    const totPrjs = visPrjs.length;
+    const totUndecided = allNonArch.filter(t => taskStage(t) === 'Raay').length;
+    const totTodo = allNonArch.filter(t => taskStage(t) === 'Pakka').length;
+    const totOverdue = allNonArch.filter(t => typeof isTaskOverdue === 'function' && isTaskOverdue(t)).length;
+
+    const rows = filteredPrjs.map((pr, idx) => {
       const dateShort = formatDayMon(pr.tarikh);
       const money = projectMoneyTotals(pr.project_id);
-      const noteText = String(pr.note || '').trim();
       const prjTasks = visTsks.filter(t => t.project_id === pr.project_id && taskStage(t) !== 'Archive');
       const undecidedN = prjTasks.filter(t => taskStage(t) === 'Raay').length;
       const todoN = prjTasks.filter(t => taskStage(t) === 'Pakka').length;
@@ -1414,12 +1423,13 @@ function renderHomeView() {
         : '';
 
       const overdueChip = overdueN > 0 ? `<span class="overdue-date-blink">⚠ ${overdueN}</span>` : '';
-      let statusChip = '';
-      if (undecidedN > 0) {
-        statusChip = `<span class="prj-raay-chip">${undecidedN} undecided</span>`;
-      } else if (todoN > 0 || doneN > 0) {
-        statusChip = `<span class="prj-task-stat"><b>${doneN}</b>/${todoN + doneN} done</span>`;
-      }
+      const countParts = [];
+      if (undecidedN > 0) countParts.push(`${undecidedN} undecided`);
+      if (todoN > 0) countParts.push(`${todoN} to do`);
+      if (!countParts.length && doneN > 0) countParts.push(`${doneN} done`);
+      const statusChip = countParts.length
+        ? `<span class="prj-task-stat" style="font-weight:500;">${esc(countParts.join(' · '))}</span>`
+        : '';
 
       const rightHtml = `
         <div style="display:flex; align-items:center; gap:6px;">
@@ -1430,7 +1440,7 @@ function renderHomeView() {
       `;
 
       return `
-        <button type="button" class="rec-row ${overdueN > 0 ? 'row-overdue' : ''}"
+        <button type="button" class="rec-row ${idx % 2 === 1 ? 'rec-row-alt' : ''} ${overdueN > 0 ? 'row-overdue' : ''}"
           onpointerdown="startProjectHold('${esc(pr.project_id)}')"
           onpointerup="cancelProjectHold()"
           onpointerleave="cancelProjectHold()"
@@ -1458,7 +1468,37 @@ function renderHomeView() {
       `;
     }).join('');
 
-    bodyHtml = `<div class="recycler">${rows || '<div class="empty-state">Abhi koi project nahi hai.</div>'}</div>`;
+    const canExport = !(typeof isRestrictedReadOnlyRole === 'function' && isRestrictedReadOnlyRole());
+
+    bodyHtml = `
+      <div class="four-stat-grid" style="margin-bottom:10px;">
+        <button type="button" class="stat-box-btn" onclick="openProjectsSummaryBucketModal('all')">
+          <span class="stat-lbl">Projects</span>
+          <span class="stat-num">${totPrjs}</span>
+        </button>
+        <button type="button" class="stat-box-btn" onclick="openProjectsSummaryBucketModal('undecided')">
+          <span class="stat-lbl">Undecided</span>
+          <span class="stat-num" style="color:var(--no);">${totUndecided}</span>
+        </button>
+        <button type="button" class="stat-box-btn" onclick="openProjectsSummaryBucketModal('todo')">
+          <span class="stat-lbl">To Do</span>
+          <span class="stat-num" style="color:var(--accent);">${totTodo}</span>
+        </button>
+        <button type="button" class="stat-box-btn" onclick="openProjectsSummaryBucketModal('overdue')">
+          <span class="stat-lbl">Overdue</span>
+          <span class="stat-num" style="color:#DC2626;">${totOverdue}</span>
+        </button>
+      </div>
+
+      <div style="display:flex; gap:6px; align-items:center; margin-bottom:10px;">
+        <input class="modal-inp adm-search" style="margin-bottom:0; flex:1;" value="${esc(APP.projectSearchQuery || '')}"
+          oninput="APP.projectSearchQuery=this.value; renderHomeView();" placeholder="Project khojein..." />
+        ${canExport ? `<button type="button" class="hdr-act-btn" style="height:40px; border-radius:10px;"
+          onclick="openExportModal(true, 'prj_hisaab')" title="Projects Export">⬇ Export</button>` : ''}
+      </div>
+
+      <div class="recycler">${rows || '<div class="empty-state">Koi project nahi mila.</div>'}</div>
+    `;
   }
 
   home.innerHTML = `<div class="home-inner">${bodyHtml}</div>`;
@@ -1736,3 +1776,36 @@ if ('serviceWorker' in navigator) {
 }
 setInterval(renderTypingLine, 1200);
 initApp();
+
+function openProjectsSummaryBucketModal(mode) {
+  const visPrjs = sortProjectsList(typeof visibleProjectsList === 'function' ? visibleProjectsList() : APP.projects);
+  const visTsks = typeof visibleTasksList === 'function' ? visibleTasksList() : APP.tasks;
+  const titleMap = {
+    all: 'Sabhi Projects Summary',
+    undecided: 'Undecided Kaam (Project-Wise)',
+    todo: 'To Do Kaam (Project-Wise)',
+    overdue: 'Overdue Kaam (Project-Wise)'
+  };
+  const rows = visPrjs.map(p => {
+    const pTasks = visTsks.filter(t => t.project_id === p.project_id && taskStage(t) !== 'Archive');
+    let cnt = pTasks.length;
+    if (mode === 'undecided') cnt = pTasks.filter(t => taskStage(t) === 'Raay').length;
+    else if (mode === 'todo') cnt = pTasks.filter(t => taskStage(t) === 'Pakka').length;
+    else if (mode === 'overdue') cnt = pTasks.filter(t => typeof isTaskOverdue === 'function' && isTaskOverdue(t)).length;
+    if (mode !== 'all' && cnt === 0) return '';
+    return `
+      <button type="button" class="dd-item" onclick="closeModal(); openProject('${esc(p.project_id)}')">
+        <span>${esc(p.naam)}</span>
+        <span style="font-weight:700; color:var(--accent);">${cnt}</span>
+      </button>
+    `;
+  }).filter(Boolean).join('');
+
+  openModal(`
+    <div class="inv-modal-head" style="margin-bottom:8px;">
+      <h3 class="modal-title" style="margin:0; font-size:0.95rem;">${esc(titleMap[mode] || 'Summary')}</h3>
+      <button type="button" class="inv-modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="dd-list">${rows || '<div class="empty-state" style="padding:14px;">Is category mein koi item nahi hai.</div>'}</div>
+  `);
+}

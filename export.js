@@ -18,6 +18,8 @@ const EXPORT_STATE = {
   selectedLocations: [],
   selectedWorkTypes: ['Booking', 'Shopping', 'Vyavastha', ''],
   memberFilter: 'all',
+  paidToFilter: '',
+  includePaidToCol: true,
   sortBy: _savedExp.sortBy || 'status_pending_first',
   includePending: true,
   includeTodo: true,
@@ -252,7 +254,7 @@ function buildHeaderCustomizeInputs() {
   `;
 }
 
-function buildShortOptionToggles(showProjectToggle = true) {
+function buildShortOptionToggles(showProjectToggle = true, showBudgetOnlyToggle = true) {
   const item = (key, lbl, checked) => `
     <label class="exp-chk-row" style="padding:5px 7px; font-size:0.77rem;">
       <input type="checkbox" ${checked ? 'checked' : ''} style="width:14px; height:14px;"
@@ -269,6 +271,7 @@ function buildShortOptionToggles(showProjectToggle = true) {
       ${item('includeMoneyCols', 'Hisaab', EXPORT_STATE.includeMoneyCols)}
       ${item('includeChecklist', 'Sub-tasks', EXPORT_STATE.includeChecklist)}
       ${item('includeReceiptThumb', 'Files', EXPORT_STATE.includeReceiptThumb)}
+      ${showBudgetOnlyToggle ? item('onlyMoneyTasks', 'Sirf Tay Rakam', EXPORT_STATE.onlyMoneyTasks) : ''}
     </div>
   `;
 }
@@ -339,10 +342,67 @@ function renderExportPageView() {
         </div>
       </div>
     `;
+  } else if (t === 'hisaab') {
+    bodyControls = `
+      ${renderCompactMultiDropdown({ ddId: 'projects', label: 'Projects', summaryText: prjSummary, optionsHtml: prjOptsHtml, isModal: false })}
+      <div class="paise-grid" style="gap:7px;">
+        <div>
+          <label class="modal-lbl" style="font-size:0.74rem; margin-bottom:3px;">Kisne Diya</label>
+          <select class="modal-sel" style="height:34px; font-size:0.8rem;" onchange="updateExportState('memberFilter', this.value)">
+            <option value="all" ${EXPORT_STATE.memberFilter === 'all' ? 'selected' : ''}>All Members</option>
+            ${memOpts}
+          </select>
+        </div>
+        <div>
+          <label class="modal-lbl" style="font-size:0.74rem; margin-bottom:3px;">Kisko Diya (Filter)</label>
+          <input class="modal-inp" style="height:34px; font-size:0.8rem; margin-bottom:0;" value="${esc(EXPORT_STATE.paidToFilter || '')}"
+            oninput="updateExportState('paidToFilter', this.value)" placeholder="Naam likhein..." />
+        </div>
+      </div>
+      <div style="margin-top:7px; margin-bottom:7px;">
+        <label class="modal-lbl" style="font-size:0.74rem; margin-bottom:3px;">Sort Order</label>
+        <select class="modal-sel" style="height:34px; font-size:0.8rem; margin-bottom:0;" onchange="updateExportState('sortBy', this.value)">
+          <option value="date_desc" ${EXPORT_STATE.sortBy === 'date_desc' ? 'selected' : ''}>Date: Newest → Oldest</option>
+          <option value="date_asc" ${EXPORT_STATE.sortBy === 'date_asc' ? 'selected' : ''}>Date: Oldest → Newest</option>
+          <option value="amount_desc" ${EXPORT_STATE.sortBy === 'amount_desc' ? 'selected' : ''}>Rakam: High → Low</option>
+          <option value="amount_asc" ${EXPORT_STATE.sortBy === 'amount_asc' ? 'selected' : ''}>Rakam: Low → High</option>
+        </select>
+      </div>
+      <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:5px; margin-bottom:10px;">
+        <label class="exp-chk-row" style="padding:5px 7px; font-size:0.77rem;">
+          <input type="checkbox" ${EXPORT_STATE.includeProjectName ? 'checked' : ''} style="width:14px; height:14px;"
+            onchange="updateExportState('includeProjectName', this.checked)" />
+          <span>Project</span>
+        </label>
+        <label class="exp-chk-row" style="padding:5px 7px; font-size:0.77rem;">
+          <input type="checkbox" ${EXPORT_STATE.includePaidToCol ? 'checked' : ''} style="width:14px; height:14px;"
+            onchange="updateExportState('includePaidToCol', this.checked)" />
+          <span>Kisko Diya</span>
+        </label>
+        <label class="exp-chk-row" style="padding:5px 7px; font-size:0.77rem;">
+          <input type="checkbox" ${EXPORT_STATE.includeReceiptThumb ? 'checked' : ''} style="width:14px; height:14px;"
+            onchange="updateExportState('includeReceiptThumb', this.checked)" />
+          <span>Files</span>
+        </label>
+      </div>
+    `;
+  } else if (t === 'prj_hisaab') {
+    bodyControls = `
+      ${renderCompactMultiDropdown({ ddId: 'projects', label: 'Projects', summaryText: prjSummary, optionsHtml: prjOptsHtml, isModal: false })}
+      <div style="margin-bottom:8px;">
+        <label class="modal-lbl" style="font-size:0.74rem; margin-bottom:3px;">Sort Order</label>
+        <select class="modal-sel" style="height:34px; font-size:0.8rem; margin-bottom:0;" onchange="updateExportState('sortBy', this.value)">
+          <option value="amount_desc" ${EXPORT_STATE.sortBy === 'amount_desc' ? 'selected' : ''}>Rakam: High → Low</option>
+          <option value="amount_asc" ${EXPORT_STATE.sortBy === 'amount_asc' ? 'selected' : ''}>Rakam: Low → High</option>
+          <option value="date_asc" ${EXPORT_STATE.sortBy === 'date_asc' ? 'selected' : ''}>Date: Oldest → Newest</option>
+          <option value="date_desc" ${EXPORT_STATE.sortBy === 'date_desc' ? 'selected' : ''}>Date: Newest → Oldest</option>
+        </select>
+      </div>
+    `;
   } else {
     bodyControls = `
       ${renderCompactMultiDropdown({ ddId: 'projects', label: 'Projects', summaryText: prjSummary, optionsHtml: prjOptsHtml, isModal: false })}
-      ${t !== 'prj_hisaab' && t !== 'hisaab' ? buildStatusAndCategoryDropdowns(false) : ''}
+      ${buildStatusAndCategoryDropdowns(false)}
       <div class="paise-grid" style="gap:7px;">
         ${buildSortOrderSelectHtml(false)}
         ${['member_tasks', 'today_tasks', 'week_tasks', 'full'].includes(t) ? `
@@ -354,7 +414,7 @@ function renderExportPageView() {
             </select>
           </div>` : ''}
       </div>
-      ${t !== 'prj_hisaab' ? buildShortOptionToggles(true) : ''}
+      ${buildShortOptionToggles(true, true)}
     `;
   }
 
@@ -432,6 +492,58 @@ function openKaamTabExportDialog() {
     <div class="paise-grid" style="gap:7px;">
       <button type="button" class="btn-primary" style="padding:9px; font-size:0.82rem;" onclick="_activeExportModalKind=''; closeModal(); EXPORT_STATE.selectedType='task_hisaab'; runExport('pdf', 'Kaam')">PDF</button>
       <button type="button" class="btn-ghost" style="padding:9px; font-size:0.82rem;" onclick="_activeExportModalKind=''; closeModal(); EXPORT_STATE.selectedType='task_hisaab'; runExport('image', 'Kaam')">Image (PNG)</button>
+    </div>
+  `);
+}
+
+
+function openHisaabTabExportDialog() {
+  EXPORT_STATE.selectedProjects = [];
+  EXPORT_STATE.customTitle = 'Hisaab Report';
+  const memOpts = (APP.members || []).map(m =>
+    `<option value="${esc(m.id)}" ${EXPORT_STATE.memberFilter === m.id ? 'selected' : ''}>${esc(firstName(m.name))}</option>`
+  ).join('');
+
+  openModal(`
+    <div class="inv-modal-head" style="margin-bottom:8px;">
+      <h3 class="modal-title" style="margin:0; font-size:0.96rem;">Export Hisaab</h3>
+      <button type="button" class="inv-modal-close" onclick="closeModal()">✕</button>
+    </div>
+    ${buildHeaderCustomizeInputs()}
+    <div class="paise-grid" style="gap:7px;">
+      <div>
+        <label class="modal-lbl" style="font-size:0.74rem; margin-bottom:3px;">Kisne Diya</label>
+        <select class="modal-sel" style="height:34px; font-size:0.8rem;" onchange="updateExportState('memberFilter', this.value)">
+          <option value="all">All Members</option>
+          ${memOpts}
+        </select>
+      </div>
+      <div>
+        <label class="modal-lbl" style="font-size:0.74rem; margin-bottom:3px;">Kisko Diya</label>
+        <input class="modal-inp" style="height:34px; font-size:0.8rem; margin-bottom:6px;" value="${esc(EXPORT_STATE.paidToFilter || '')}"
+          oninput="updateExportState('paidToFilter', this.value)" placeholder="Naam likhein..." />
+      </div>
+    </div>
+    <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:5px; margin-bottom:10px;">
+      <label class="exp-chk-row" style="padding:5px 7px; font-size:0.77rem;">
+        <input type="checkbox" ${EXPORT_STATE.includeProjectName ? 'checked' : ''} style="width:14px; height:14px;"
+          onchange="updateExportState('includeProjectName', this.checked)" />
+        <span>Project</span>
+      </label>
+      <label class="exp-chk-row" style="padding:5px 7px; font-size:0.77rem;">
+        <input type="checkbox" ${EXPORT_STATE.includePaidToCol ? 'checked' : ''} style="width:14px; height:14px;"
+          onchange="updateExportState('includePaidToCol', this.checked)" />
+        <span>Kisko</span>
+      </label>
+      <label class="exp-chk-row" style="padding:5px 7px; font-size:0.77rem;">
+        <input type="checkbox" ${EXPORT_STATE.includeReceiptThumb ? 'checked' : ''} style="width:14px; height:14px;"
+          onchange="updateExportState('includeReceiptThumb', this.checked)" />
+        <span>Files</span>
+      </label>
+    </div>
+    <div class="paise-grid" style="gap:7px;">
+      <button type="button" class="btn-primary" style="padding:9px; font-size:0.82rem;" onclick="closeModal(); EXPORT_STATE.selectedType='hisaab'; runExport('pdf', 'Hisaab')">PDF</button>
+      <button type="button" class="btn-ghost" style="padding:9px; font-size:0.82rem;" onclick="closeModal(); EXPORT_STATE.selectedType='hisaab'; runExport('image', 'Hisaab')">Image (PNG)</button>
     </div>
   `);
 }
@@ -638,15 +750,15 @@ function renderDetailedTasksTable(tasks, prjMap, showPrjCol) {
 
     const chips = [];
     if (showPrjChip && prjMap[t.project_id]) {
-      chips.push(`<span style="display:inline-block; padding:1px 6px; border-radius:4px; background:#F4F1EA; color:#5B6270; font-size:9.5px; font-weight:500;">${esc(prjMap[t.project_id])}</span>`);
+      chips.push(`<span style="display:inline-block; padding:1px 6px; border-radius:4px; background:#F4F1EA; color:#5B6270; font-size:9.5px; font-weight:400;">${esc(prjMap[t.project_id])}</span>`);
     }
     if (!showOwnerAsCol) {
-      chips.push(`<span style="display:inline-block; padding:1px 6px; border-radius:4px; background:#FAF8F5; border:1px solid #E4DFD7; color:#3F3F46; font-size:9.5px; font-weight:500;">${esc(who)}</span>`);
+      chips.push(`<span style="display:inline-block; padding:1px 6px; border-radius:4px; background:#FAF8F5; border:1px solid #E4DFD7; color:#3F3F46; font-size:9.5px; font-weight:400;">${esc(who)}</span>`);
     }
     if (showFilesChip) {
       const fCnt = countAllTaskAndHisaabFiles(t.project_id, t.task_id);
       if (fCnt > 0) {
-        chips.push(`<span style="display:inline-block; padding:1px 6px; border-radius:4px; background:#EFF6FF; color:#1D4ED8; font-size:9.5px; font-weight:500;">Files: ${fCnt}</span>`);
+        chips.push(`<span style="display:inline-block; padding:1px 6px; border-radius:4px; background:#EFF6FF; color:#1D4ED8; font-size:9.5px; font-weight:400;">Files: ${fCnt}</span>`);
       }
     }
 
@@ -943,8 +1055,11 @@ function buildReportSectionsHtml(type) {
   }
 
   if (type === 'hisaab') {
+    const qPaidTo = String(EXPORT_STATE.paidToFilter || '').trim().toLowerCase();
     const pays = (APP.payments || [])
       .filter(p => scopedPids.has(p.project_id))
+      .filter(p => EXPORT_STATE.memberFilter === 'all' || p.paid_by === EXPORT_STATE.memberFilter)
+      .filter(p => !qPaidTo || String(p.paid_to || '').toLowerCase().includes(qPaidTo))
       .slice()
       .sort((a, b) => {
         if (EXPORT_STATE.sortBy === 'amount_desc') return (Number(b.amount) || 0) - (Number(a.amount) || 0);
@@ -953,25 +1068,36 @@ function buildReportSectionsHtml(type) {
         return String(b.paid_on || '').localeCompare(String(a.paid_on || ''));
       });
     const sumPaid = pays.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+    const showPrjChip = Boolean(EXPORT_STATE.includeProjectName);
+    const showPaidTo = Boolean(EXPORT_STATE.includePaidToCol);
 
     const rows = pays.map((p, i) => {
       const by = resolvePersonName(p.paid_by, p.paid_by_name) || '—';
       const desc = p.task_id ? (taskMap[p.task_id] || p.task_id) : (p.paid_to || prjMap[p.project_id] || 'Kharch');
       const fCnt = (APP.files || []).filter(f => f.payment_id === p.pay_id).length;
+      const chips = [];
+      if (showPrjChip && prjMap[p.project_id]) {
+        chips.push(`<span style="display:inline-block; padding:1px 6px; border-radius:4px; background:#F4F1EA; color:#5B6270; font-size:9.5px; font-weight:400;">${esc(prjMap[p.project_id])}</span>`);
+      }
+      if (EXPORT_STATE.includeReceiptThumb && fCnt > 0) {
+        chips.push(`<span style="display:inline-block; padding:1px 6px; border-radius:4px; background:#EFF6FF; color:#1D4ED8; font-size:9.5px; font-weight:400;">Files: ${fCnt}</span>`);
+      }
       return `
         <tr>
           <td class="c-num">${i + 1}</td>
           <td class="nowrap">${esc(formatDayMon(p.paid_on) || '—')}</td>
           <td>
             <div><b>${esc(desc)}</b></div>
-            <div class="sub-note">${esc(prjMap[p.project_id] || '')}${EXPORT_STATE.includeReceiptThumb && fCnt > 0 ? ` · Files: ${fCnt}` : ''}</div>
+            ${chips.length ? `<div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:2px;">${chips.join('')}</div>` : ''}
           </td>
           <td>${esc(by)}</td>
+          ${showPaidTo ? `<td>${esc(p.paid_to || '—')}</td>` : ''}
           <td class="num nowrap ok">${formatINR(p.amount)}</td>
         </tr>
       `;
     }).join('');
 
+    const footColSpan = showPaidTo ? 5 : 4;
     return `
       <table>
         <thead>
@@ -980,13 +1106,14 @@ function buildReportSectionsHtml(type) {
             <th>Tarikh</th>
             <th>Vivaran</th>
             <th>Kisne</th>
+            ${showPaidTo ? '<th>Kisko</th>' : ''}
             <th class="num">Rakam</th>
           </tr>
         </thead>
-        <tbody>${rows || '<tr><td colspan="5" class="empty-line">Koi bhugtan nahi.</td></tr>'}</tbody>
+        <tbody>${rows || `<tr><td colspan="${footColSpan + 1}" class="empty-line">Koi bhugtan nahi.</td></tr>`}</tbody>
         <tfoot>
           <tr class="tot-row">
-            <td colspan="4"><b>TOTAL (${pays.length} Bhugtan)</b></td>
+            <td colspan="${footColSpan}"><b>TOTAL (${pays.length} Bhugtan)</b></td>
             <td class="num nowrap ok"><b>${formatINR(sumPaid)}</b></td>
           </tr>
         </tfoot>
@@ -1029,7 +1156,7 @@ function buildReportSectionsHtml(type) {
 }
 
 function insertCleanA4PageBreaks(rootEl) {
-  const PAGE_HEIGHT_PX = 1018;
+  const PAGE_HEIGHT_PX = 1002;
   const rootRect = rootEl.getBoundingClientRect();
   const blocks = Array.from(rootEl.querySelectorAll('.rep-banner, .action-note-box, .sum-strip, .prj-sec-hdr, tr, .empty-line'));
 

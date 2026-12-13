@@ -252,8 +252,12 @@ function renderHomeHisaabHtml() {
         <span class="stat-num">${formatINR(tot.baaki)}</span>
       </div>
     </div>
-    <input class="modal-inp adm-search" value="${esc(HISAAB_QUERY)}"
-      oninput="setHisaabQuery(this.value)" placeholder="Kaam, project, kisko ya kisne diya khojein..." />
+    <div style="display:flex; gap:6px; align-items:center; margin-bottom:10px;">
+      <input class="modal-inp adm-search" style="margin-bottom:0; flex:1;" value="${esc(HISAAB_QUERY)}"
+        oninput="setHisaabQuery(this.value)" placeholder="Kaam, project, kisko ya kisne diya khojein..." />
+      ${!(typeof isRestrictedReadOnlyRole === 'function' && isRestrictedReadOnlyRole()) ? `<button type="button" class="hdr-act-btn" style="height:40px; border-radius:10px;"
+        onclick="openHisaabTabExportDialog()" title="Hisaab Export">⬇ Export</button>` : ''}
+    </div>
     <div id="hisaabTableMount">${renderFilteredHomeHisaabTable()}</div>
   `;
 }

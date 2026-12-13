@@ -1,6 +1,6 @@
 function pendingClockIconSvg() {
-  return `<span class="pending-ic-badge" title="Pending (Undecided)" aria-label="Pending">
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+  return `<span class="pending-ic-badge" style="width:22px; height:22px;" title="Pending (Undecided)" aria-label="Pending">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
       <circle cx="12" cy="12" r="9"></circle>
       <polyline points="12 7 12 12 15 14"></polyline>
     </svg>
@@ -708,17 +708,15 @@ function buildTaskRowHtml(t, prjName) {
   const fileCount = typeof projectFilesFor === 'function' ? projectFilesFor(t.project_id, t.task_id).length : 0;
   const isHomeKaamList = Boolean(prjName);
 
-  const dateTagHtml = dateShort
-    ? (overdue
-      ? `<span class="overdue-date-blink">⚠ ${esc(dateShort)}</span>`
-      : `<span class="task-meta-date-short">${esc(dateShort)}</span>`)
+  const overdueRightHtml = overdue && dateShort
+    ? `<span class="overdue-date-blink">⚠ ${esc(dateShort)}</span>`
     : '';
 
   const leadHtml = st === 'Raay'
     ? pendingClockIconSvg()
     : (st === 'Archive'
       ? `<span class="stage-pill stage-arch-pill">Arch</span>`
-      : `<button type="button" class="task-chk ${st === 'Ho gaya' ? 'checked' : ''}" style="margin-top:0; ${canEdit ? '' : 'opacity:0.55; cursor:default;'}"
+      : `<button type="button" class="task-chk ${st === 'Ho gaya' ? 'checked' : ''}" style="margin-top:0; width:22px; height:22px; ${canEdit ? '' : 'opacity:0.55; cursor:default;'}"
           ${canEdit ? `onclick="toggleTaskDoneCheck('${t.task_id}')"` : 'disabled'} title="${canEdit ? 'Status badlein' : 'View Only'}">${st === 'Ho gaya' ? '✓' : ''}</button>`);
 
   const ownerBadgeHtml = isMe
@@ -731,7 +729,7 @@ function buildTaskRowHtml(t, prjName) {
 
   const subParts = [];
   if (wtBadge) subParts.push(wtBadge);
-  if (dateTagHtml) subParts.push(dateTagHtml);
+  if (!overdue && dateShort) subParts.push(`<span class="task-meta-date-short">${esc(dateShort)}</span>`);
   if (moneyShort) subParts.push(`<span class="tsk-money-chip-sm">${esc(moneyShort)}</span>`);
   if (chkChip) subParts.push(chkChip);
   if (fileCount > 0) subParts.push(`<span class="tsk-money-chip-sm">${fileThumbIconSvg()}${fileCount}</span>`);
@@ -756,12 +754,13 @@ function buildTaskRowHtml(t, prjName) {
   return `
     <div class="task-row task-row-fixed ${rowCls} ${overdue ? 'row-overdue' : ''}" ${holdAttrs}>
       <div class="task-grid-row">
-        <div class="task-lead-slot" style="width:32px;">${leadHtml}</div>
+        <div class="task-lead-slot" style="width:28px;">${leadHtml}</div>
         <div class="task-main-col" style="cursor:pointer;" onclick="openTaskPage('${t.project_id}', '${t.task_id}', false)">
           <div class="task-title tsk-title-1line">${esc(t.kaam)}</div>
           ${subHtml}
         </div>
         <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;" onclick="openTaskPage('${t.project_id}', '${t.task_id}', false)">
+          ${overdueRightHtml}
           ${ownerBadgeHtml}
           ${rupeeAction}
         </div>

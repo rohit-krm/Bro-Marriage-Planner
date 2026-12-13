@@ -3014,7 +3014,7 @@ button, input, textarea, select { font-family: inherit; }
   padding: 1px 7px;
   border-radius: 999px;
   font-size: 0.68rem;
-  font-weight: 700;
+  font-weight: 500;
   line-height: 1.3;
   flex-shrink: 0;
 }
@@ -3170,4 +3170,9 @@ button, input, textarea, select { font-family: inherit; }
 .modal-card .modal-inp,
 .modal-card .modal-sel {
   font-size: 0.84rem;
+}
+
+/* Alternate Subtle Shading on Projects List */
+.rec-row-alt {
+  background: #FCFBF9;
 }
