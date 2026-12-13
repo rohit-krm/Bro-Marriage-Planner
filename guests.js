@@ -364,7 +364,6 @@ function buildRoyalCardHtml(guestName, guestCity) {
       ? { bg: 'radial-gradient(circle at 50% 42%, #065F46 0%, #044130 62%, #022C22 100%)', archBg: '#011C15', border: '#EBC058', gold: '#FFE89E', accent: '#A7F3D0', pillBg: 'linear-gradient(90deg,#F7CE68,#C2861B)', pillInk: '#022C22' }
       : { bg: 'radial-gradient(circle at 50% 42%, #8A0E22 0%, #580513 62%, #33020A 100%)', archBg: '#3E030D', border: '#EBC058', gold: '#FFE89E', accent: '#ECCBB3', pillBg: 'linear-gradient(90deg,#F7CE68,#C2861B)', pillInk: '#33020A' });
 
-  // Filter out any old प्रीतिभोज row and default to बारात प्रस्थान (शाम 7:00 बजे) & विदाई (प्रातः 5:00 बजे)
   const rawSched = Array.isArray(c.schedule_rows) && c.schedule_rows.length
     ? c.schedule_rows.filter(r => !String(r.label || '').includes('प्रीतिभोज') && !String(r.label || '').includes('जयमाल'))
     : [];
@@ -376,24 +375,30 @@ function buildRoyalCardHtml(guestName, guestCity) {
       ];
 
   const schedRowsHtml = sched.map((r, idx) => `
-    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 14px; ${idx > 0 ? 'border-top:1px solid rgba(246,206,104,0.28);' : ''} font-size:13.5px;">
-      <span style="color:#F6CE68; font-weight:700;">${esc(r.label)}</span>
-      <span style="color:#FFF8EB; font-weight:700; text-align:right;">${esc(r.value)}</span>
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 14px; ${idx > 0 ? 'border-top:1px solid rgba(246,206,104,0.28);' : ''} font-size:13px;">
+      <span style="color:#F6CE68; font-weight:700; white-space:nowrap;">${esc(r.label)}</span>
+      <span style="color:#FFF8EB; font-weight:700; text-align:right; white-space:nowrap;">${esc(r.value)}</span>
     </div>
   `).join('');
 
   const groomTxt = String(c.groom_name || 'राहुल').trim();
   const brideTxt = String(c.bride_name || 'ज्योति').trim();
+  const combinedCoupleLen = groomTxt.length + brideTxt.length;
+  const coupleFontSize = combinedCoupleLen > 24 ? '21px' : (combinedCoupleLen > 16 ? '24px' : '32px');
+
+  const rawTag = String(c.tag_text || '').trim();
+  const topMantra = rawTag && rawTag !== 'सस्नेह निमंत्रण' ? rawTag : '॥ श्री गणेशाय नमः ॥';
+  const pillSubtitle = (c.subtitle && c.subtitle !== topMantra) ? c.subtitle : 'सस्नेह निमंत्रण';
+
   const venueTxt = String(c.venue_name || 'ग्राम चकशिवरामगिरी (बनपुरवा), जौनपुर').trim();
   const hostTxt = String(c.host_name || c.contact_name || 'समस्त मौर्य परिवार').trim();
-  const coupleEn = (groomTxt === 'राहुल' && brideTxt === 'ज्योति') ? 'RAHUL MAURYA weds JYOTI MAURYA' : '';
 
   return `
     <div id="hdCardCanvasRoot" style="position:relative; width:540px; height:675px; border-radius:18px; overflow:hidden; background:${palette.bg}; border:4px solid ${palette.border}; color:#FFF8EB; font-family:'Tiro Devanagari Hindi','Noto Sans Devanagari',serif; box-sizing:border-box;">
-      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&family=Cormorant+Garamond:ital,wght@0,600;1,600&family=Rozha+One&family=Tiro+Devanagari+Hindi&display=swap" />
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&family=Rozha+One&family=Tiro+Devanagari+Hindi&display=swap" />
 
-      <!-- Royal Rajasthani Jharokha Palace SVG Architecture (Design #1) -->
-      <svg style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none;" viewBox="0 0 540 675">
+      <!-- Royal Rajasthani Jharokha Palace SVG Architecture (Full 540x675 ViewBox) -->
+      <svg width="540" height="675" style="position:absolute; left:0; top:0; width:540px; height:675px; pointer-events:none;" viewBox="0 0 540 675">
         <defs>
           <linearGradient id="jharokhaGold" x1="0%" y1="0%" x2="0%" y2="100%">
             <stop offset="0%" stop-color="#FFF7D6" />
@@ -413,7 +418,7 @@ function buildRoyalCardHtml(guestName, guestCity) {
 
         <!-- Multi-Cusped Rajasthani Jharokha Arch -->
         <path d="M36 648 V215 C36 165, 62 135, 95 122 C110 92, 145 78, 178 82 C198 54, 236 42, 270 28 C304 42, 342 54, 362 82 C395 78, 430 92, 445 122 C478 135, 504 165, 504 215 V648 Z"
-              fill="${palette.archBg}" fill-opacity="0.76" stroke="#F6CE68" stroke-width="2.2" />
+              fill="${palette.archBg}" fill-opacity="0.78" stroke="#F6CE68" stroke-width="2.2" />
         <path d="M44 640 V218 C44 172, 68 144, 100 131 C114 103, 146 90, 178 94 C198 67, 236 55, 270 42 C304 55, 342 67, 362 94 C394 90, 426 103, 440 131 C472 144, 496 172, 496 218 V640 Z"
               fill="none" stroke="#F6CE68" stroke-width="0.9" stroke-dasharray="2 3" />
 
@@ -423,8 +428,8 @@ function buildRoyalCardHtml(guestName, guestCity) {
         <rect x="24" y="636" width="28" height="14" rx="2" fill="url(#jharokhaGold)" />
         <rect x="488" y="636" width="28" height="14" rx="2" fill="url(#jharokhaGold)" />
 
-        <!-- Perched Royal Peacocks on Arch Shoulders -->
-        <g transform="translate(105, 105) scale(0.92)">
+        <!-- Perched Royal Peacocks on Arch Shoulders (Placed cleanly above couple line) -->
+        <g transform="translate(102, 102) scale(0.86)">
           <path d="M-6 8 C-25 12, -48 25, -66 39 C-47 37, -26 30, -8 20 Z" fill="#0F766E" />
           <ellipse cx="-34" cy="24" rx="4.4" ry="2.7" transform="rotate(-22 -34 24)" fill="#FACC15" />
           <ellipse cx="-49" cy="31" rx="4.8" ry="2.9" transform="rotate(-22 -49 31)" fill="#FACC15" />
@@ -433,7 +438,7 @@ function buildRoyalCardHtml(guestName, guestCity) {
           <path d="M12 -12 L17 -10.5 L12 -9.5 Z" fill="#F59E0B" />
           <circle cx="9.5" cy="-12.2" r="1" fill="#FFFFFF" />
         </g>
-        <g transform="translate(435, 105) scale(-0.92, 0.92)">
+        <g transform="translate(438, 102) scale(-0.86, 0.86)">
           <path d="M-6 8 C-25 12, -48 25, -66 39 C-47 37, -26 30, -8 20 Z" fill="#0F766E" />
           <ellipse cx="-34" cy="24" rx="4.4" ry="2.7" transform="rotate(-22 -34 24)" fill="#FACC15" />
           <ellipse cx="-49" cy="31" rx="4.8" ry="2.9" transform="rotate(-22 -49 31)" fill="#FACC15" />
@@ -444,13 +449,13 @@ function buildRoyalCardHtml(guestName, guestCity) {
         </g>
 
         <!-- Hanging Brass Diya Lamps -->
-        <g transform="translate(76, 134) scale(0.85)">
+        <g transform="translate(74, 132) scale(0.82)">
           <line x1="0" y1="0" x2="0" y2="26" stroke="#F2C14E" stroke-width="1.4" stroke-dasharray="2 2" />
           <path d="M-10 26 L0 20 L10 26 Z" fill="url(#jharokhaGold)" />
           <path d="M-12 28 Q0 38 12 28 Z" fill="url(#jharokhaGold)" />
           <path d="M0 14 C3 18, 3 22, 0 24 C-3 22, -3 18, 0 14 Z" fill="#F97316" />
         </g>
-        <g transform="translate(464, 134) scale(0.85)">
+        <g transform="translate(466, 132) scale(0.82)">
           <line x1="0" y1="0" x2="0" y2="26" stroke="#F2C14E" stroke-width="1.4" stroke-dasharray="2 2" />
           <path d="M-10 26 L0 20 L10 26 Z" fill="url(#jharokhaGold)" />
           <path d="M-12 28 Q0 38 12 28 Z" fill="url(#jharokhaGold)" />
@@ -474,7 +479,7 @@ function buildRoyalCardHtml(guestName, guestCity) {
       </svg>
 
       <!-- Center Jharokha Content -->
-      <div style="position:relative; z-index:2; width:100%; height:100%; padding:54px 56px 34px; display:flex; flex-direction:column; align-items:center; justify-content:space-between; text-align:center; box-sizing:border-box;">
+      <div style="position:relative; z-index:2; width:100%; height:100%; padding:54px 52px 34px; display:flex; flex-direction:column; align-items:center; justify-content:space-between; text-align:center; box-sizing:border-box;">
         <div style="display:flex; flex-direction:column; align-items:center;">
           <!-- Seated Shri Ganesha -->
           <svg width="44" height="40" viewBox="0 0 100 90" style="color:#F6CE68;">
@@ -487,21 +492,21 @@ function buildRoyalCardHtml(guestName, guestCity) {
             <path d="M30 69 Q50 62 70 69 C74 73, 70 77, 50 77 C30 77, 26 73, 30 69 Z" fill="currentColor" fill-opacity="0.92" />
             <path d="M24 79 Q50 73 76 79 Q62 85 50 85 Q38 85 24 79 Z" fill="currentColor" />
           </svg>
-          <div style="font-size:13px; font-weight:700; color:#F6CE68; letter-spacing:0.03em;">${esc(c.tag_text || '॥ श्री गणेशाय नमः ॥')}</div>
+          <div style="font-size:13px; font-weight:700; color:#F6CE68; letter-spacing:0.03em;">${esc(topMantra)}</div>
         </div>
 
         <div style="padding:3px 20px; border-radius:999px; font-size:13px; font-weight:700; background:${palette.pillBg}; color:${palette.pillInk}; border:1px solid #FFF5D1;">
-          ❖ ${esc(c.subtitle || 'सस्नेह निमंत्रण')} ❖
+          ❖ ${esc(pillSubtitle)} ❖
         </div>
 
-        <div style="display:flex; flex-direction:column; align-items:center;">
-          <h2 style="margin:0; font-family:'Rozha One','Tiro Devanagari Hindi',serif; font-size:36px; line-height:1.35; color:${palette.gold}; font-weight:400;">
-            ${esc(groomTxt)} <span style="font-family:'Tiro Devanagari Hindi',serif; font-size:23px; color:#F6CE68;">संग</span> ${esc(brideTxt)}
+        <!-- Single-Line Couple Heading (Never wraps onto 2nd line) -->
+        <div style="width:100%; display:flex; flex-direction:column; align-items:center; padding:4px 0;">
+          <h2 style="margin:0; font-family:'Rozha One','Tiro Devanagari Hindi',serif; font-size:${coupleFontSize}; line-height:1.35; color:${palette.gold}; font-weight:400; white-space:nowrap;">
+            ${esc(groomTxt)} <span style="font-family:'Tiro Devanagari Hindi',serif; font-size:20px; color:#F6CE68;">संग</span> ${esc(brideTxt)}
           </h2>
-          ${coupleEn ? `<div style="font-family:'Cinzel Decorative',serif; font-size:13.5px; font-weight:700; color:#FFF8EB; letter-spacing:0.06em; margin-top:-2px;">${coupleEn}</div>` : ''}
         </div>
 
-        <div style="width:100%; border-radius:16px; background:rgba(41,2,8,0.86); border:1px solid rgba(246,206,104,0.8); padding:10px 16px; display:flex; flex-direction:column; align-items:center; box-sizing:border-box;">
+        <div style="width:100%; border-radius:16px; background:rgba(41,2,8,0.88); border:1px solid rgba(246,206,104,0.82); padding:11px 16px; display:flex; flex-direction:column; align-items:center; box-sizing:border-box;">
           <span style="font-size:11.5px; color:${palette.accent};">सादर आमंत्रित अतिथि</span>
           <div style="font-size:19.5px; font-weight:700; color:${palette.gold}; margin-top:2px;">
             आदरणीय ${esc(guestName)} जी (सपरिवार)
@@ -513,7 +518,7 @@ function buildRoyalCardHtml(guestName, guestCity) {
           विवाह तिथि: ${esc(c.date_text || 'बुधवार, 05 मई 2027')}
         </div>
 
-        <div style="width:100%; border-radius:12px; background:rgba(41,2,8,0.82); border:1px solid rgba(246,206,104,0.65); overflow:hidden; text-align:left;">
+        <div style="width:100%; border-radius:12px; background:rgba(41,2,8,0.84); border:1px solid rgba(246,206,104,0.68); overflow:hidden; text-align:left;">
           <div style="padding:4px 14px; background:rgba(246,206,104,0.2); border-bottom:1px solid rgba(246,206,104,0.4); display:flex; justify-content:space-between; font-size:12.5px; font-weight:700; color:${palette.gold};">
             <span>मांगलिक कार्यक्रम</span><span>शुभ वेला</span>
           </div>
@@ -535,9 +540,11 @@ function previewPersonalizedGuestCard(sampleName, sampleCity) {
       <h3 class="modal-title" style="margin:0;">HD Card Preview</h3>
       <button type="button" class="inv-modal-close" onclick="closeModal()">✕</button>
     </div>
-    <div style="overflow-x:auto; padding:4px 0;">
-      <div style="transform:scale(0.68); transform-origin:top left; width:540px; height:455px;">
-        ${buildRoyalCardHtml(sampleName, sampleCity)}
+    <div style="overflow:hidden; padding:4px 0; display:flex; justify-content:center;">
+      <div style="width:313px; height:392px; overflow:hidden;">
+        <div style="transform:scale(0.58); transform-origin:top left; width:540px; height:675px;">
+          ${buildRoyalCardHtml(sampleName, sampleCity)}
+        </div>
       </div>
     </div>
     <div class="modal-actions">
@@ -553,14 +560,16 @@ function openPersonalizedGuestCardModal(g) {
       <button type="button" class="inv-modal-close" onclick="closeModal()">✕</button>
     </div>
     <div class="task-sub" style="margin-bottom:8px;"><b>${esc(g.guest_name)}</b> ke naam ka HD Card taiyar hai:</div>
-    <div style="overflow-x:auto; margin-bottom:10px;">
-      <div style="transform:scale(0.66); transform-origin:top left; width:540px; height:445px;">
-        ${buildRoyalCardHtml(g.guest_name, g.city)}
+    <div style="overflow:hidden; margin-bottom:10px; display:flex; justify-content:center;">
+      <div style="width:302px; height:378px; overflow:hidden;">
+        <div style="transform:scale(0.56); transform-origin:top left; width:540px; height:675px;">
+          ${buildRoyalCardHtml(g.guest_name, g.city)}
+        </div>
       </div>
     </div>
     <div class="paise-grid">
-      <button id="dlHdCardBtn" type="button" class="btn-ghost" onclick="generateAndSendGuestCard('${esc(g.guest_id)}', 'download')">🖼️ HD Card PNG</button>
-      <button id="sendHdWaBtn" type="button" class="btn-primary" onclick="generateAndSendGuestCard('${esc(g.guest_id)}', 'whatsapp')">📲 Send WhatsApp</button>
+      <button id="dlHdCardBtn" type="button" class="btn-ghost" onclick="generateAndSendGuestCard('${esc(g.guest_id)}', 'download')">HD Card PNG</button>
+      <button id="sendHdWaBtn" type="button" class="btn-primary" onclick="generateAndSendGuestCard('${esc(g.guest_id)}', 'whatsapp')">Send WhatsApp</button>
     </div>
   `);
 }
@@ -574,14 +583,29 @@ async function generateAndSendGuestCard(guestId, actionMode) {
   let host = null;
   try {
     const html2pdf = await loadHtml2PdfLib();
+    // Render at full unclipped 540x675 offscreen so mobile viewport width NEVER crops the right edge
     host = document.createElement('div');
-    host.style.cssText = 'position:fixed; left:0; top:0; width:540px; height:675px; z-index:-1; pointer-events:none; background:#FFF;';
+    host.style.cssText = 'position:absolute; left:-9999px; top:0; width:540px; height:675px; overflow:visible; pointer-events:none; background:transparent;';
     host.innerHTML = buildRoyalCardHtml(g.guest_name, g.city);
     document.body.appendChild(host);
     const rootEl = host.querySelector('#hdCardCanvasRoot');
+    await new Promise(r => setTimeout(r, 80));
 
     const canvas = await html2pdf().set({
-      html2canvas: { scale: 2, x: 0, y: 0, scrollX: 0, scrollY: 0, width: 540, height: 675, windowWidth: 540, useCORS: true, logging: false }
+      html2canvas: {
+        scale: 2,
+        x: 0,
+        y: 0,
+        scrollX: 0,
+        scrollY: 0,
+        width: 540,
+        height: 675,
+        windowWidth: 1200,
+        windowHeight: 900,
+        useCORS: true,
+        logging: false,
+        backgroundColor: null
+      }
     }).from(rootEl).toCanvas().get('canvas');
     const pngBlob = await new Promise(res => canvas.toBlob(b => res(b), 'image/png'));
     host.remove();
