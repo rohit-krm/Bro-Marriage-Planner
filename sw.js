@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vivah27-shell-v27';
+const CACHE_NAME = 'vivah27-shell-v28';
 const SHELL_ASSETS = [
   '/',
   '/index.html',

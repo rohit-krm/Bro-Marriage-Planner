@@ -869,7 +869,7 @@ function renderDetailedTasksTable(tasks, prjMap, showPrjCol) {
         ${showDate ? `<td class="nowrap" style="font-size:10.5px; color:#3F3F46;">${esc(dt)}</td>` : ''}
         ${showMoney ? `
           <td class="num nowrap">${tay > 0 ? formatINR(tay) : '—'}</td>
-          <td class="num nowrap ok">${formatINR(diya)}</td>
+          <td class="num nowrap ${diya > 0 ? 'ok' : ''}">${diya > 0 ? formatINR(diya) : '—'}</td>
           <td class="num nowrap ${baaki > 0 ? 'due' : ''}">${tay > 0 ? formatINR(baaki) : '—'}</td>
         ` : ''}
       </tr>
@@ -1009,9 +1009,9 @@ function buildReportSectionsHtml(type) {
         <tr>
           <td class="c-num">${i + 1}</td>
           <td><b>${esc(item.p.naam)}</b><div class="sub-note">${esc(formatDayMon(item.p.tarikh) || '—')}</div></td>
-          <td class="num nowrap">${formatINR(item.budget)}</td>
-          <td class="num nowrap ok">${formatINR(item.paid)}</td>
-          <td class="num nowrap ${item.baaki > 0 ? 'due' : ''}">${formatINR(item.baaki)}</td>
+          <td class="num nowrap">${item.budget > 0 ? formatINR(item.budget) : '—'}</td>
+          <td class="num nowrap ${item.paid > 0 ? 'ok' : ''}">${item.paid > 0 ? formatINR(item.paid) : '—'}</td>
+          <td class="num nowrap ${item.baaki > 0 ? 'due' : ''}">${item.baaki > 0 ? formatINR(item.baaki) : '—'}</td>
         </tr>
       `;
     }).join('');
