@@ -359,53 +359,77 @@ function buildRoyalCardHtml(guestName, guestCity) {
   const c = APP.inviteCard || {};
   const theme = c.card_theme || 'royal_maroon';
   const palette = theme === 'sacred_saffron'
-    ? { bg: 'linear-gradient(145deg,#FFF7ED 0%,#FFEDD5 55%,#FDE68A 100%)', border: '#D97706', hdr: '#9A3412', ink: '#431407', pillBg: '#FEF3C7', pillBorder: '#F59E0B' }
+    ? { bg: 'linear-gradient(155deg,#FFF7ED 0%,#FFEDD5 55%,#FDE68A 100%)', border: '#C2410C', gold: '#D97706', hdr: '#9A3412', ink: '#431407', pillBg: '#FFFBEB', pillBorder: '#F59E0B' }
     : (theme === 'emerald_gold'
-      ? { bg: 'linear-gradient(145deg,#ECFDF5 0%,#D1FAE5 55%,#FEF3C7 100%)', border: '#047857', hdr: '#065F46', ink: '#022C22', pillBg: '#FFFFFF', pillBorder: '#10B981' }
-      : { bg: 'linear-gradient(145deg,#FFF8F1 0%,#FDF2F4 55%,#FEF3C7 100%)', border: '#881337', hdr: '#881337', ink: '#271018', pillBg: '#FFFFFF', pillBorder: '#F59E0B' });
+      ? { bg: 'linear-gradient(155deg,#ECFDF5 0%,#D1FAE5 55%,#FEF3C7 100%)', border: '#047857', gold: '#D97706', hdr: '#065F46', ink: '#022C22', pillBg: '#FFFFFF', pillBorder: '#10B981' }
+      : { bg: 'linear-gradient(155deg,#FFF8F1 0%,#FDF2F4 55%,#FEF3C7 100%)', border: '#881337', gold: '#D97706', hdr: '#881337', ink: '#271018', pillBg: '#FFFFFF', pillBorder: '#D97706' });
 
   const sched = Array.isArray(c.schedule_rows) && c.schedule_rows.length
     ? c.schedule_rows
     : [
-        { label: 'Baarat Prasthan', value: 'Budhwar, 05 May 2027 · Shaam 6:00 PM' },
-        { label: 'Jaimal & Preetibhoj', value: 'Raat 8:00 PM se' }
+        { label: 'बारात प्रस्थान', value: 'बुधवार, 05 मई 2027 · सायं 6:00 बजे' },
+        { label: 'जयमाल एवं प्रीतिभोज', value: 'रात्रि 8:00 बजे से' }
       ];
 
   const schedRowsHtml = sched.map(r => `
-    <div style="display:flex; justify-content:space-between; padding:6px 10px; border-bottom:1px dashed ${palette.border}33; font-size:12.5px;">
+    <div style="display:flex; justify-content:space-between; gap:10px; padding:7px 12px; border-bottom:1px dashed ${palette.border}33; font-size:12.5px;">
       <span style="font-weight:700; color:${palette.hdr};">${esc(r.label)}</span>
-      <span style="font-weight:800; color:${palette.ink};">${esc(r.value)}</span>
+      <span style="font-weight:700; color:${palette.ink}; text-align:right;">${esc(r.value)}</span>
     </div>
   `).join('');
 
+  // Traditional Shubh Kalash / Diya SVG header ornament + floral garland top & bottom
+  const kalashDiyaSvg = `
+    <svg width="42" height="36" viewBox="0 0 64 56" fill="none" style="margin:0 auto 4px; display:block;">
+      <path d="M32 6 C35 12, 37 16, 32 21 C27 16, 29 12, 32 6 Z" fill="#F59E0B"/>
+      <path d="M32 10 C33.5 13.5, 34 16, 32 18.5 C30 16, 30.5 13.5, 32 10 Z" fill="#FEF3C7"/>
+      <ellipse cx="32" cy="24" rx="14" ry="4" fill="${palette.gold}"/>
+      <path d="M18 24 C18 38, 22 48, 32 48 C42 48, 46 38, 46 24 Z" fill="${palette.hdr}"/>
+      <path d="M22 33 Q32 38 42 33" stroke="#FDE68A" stroke-width="2" fill="none"/>
+      <rect x="24" y="48" width="16" height="4" rx="2" fill="${palette.gold}"/>
+    </svg>
+  `;
+
+  const garlandDots = Array.from({ length: 17 }).map((_, i) => {
+    const col = i % 2 === 0 ? '#F59E0B' : palette.hdr;
+    const r = i % 2 === 0 ? 4.5 : 3.5;
+    return `<circle cx="${16 + i * 28}" cy="10" r="${r}" fill="${col}" opacity="0.85"/>`;
+  }).join('');
+
   return `
-    <div id="hdCardCanvasRoot" style="width:520px; padding:22px; background:${palette.bg}; border:4px double ${palette.border}; border-radius:20px; font-family:'Plus Jakarta Sans',sans-serif; color:${palette.ink}; text-align:center; box-sizing:border-box;">
-      <div style="font-size:12px; font-weight:800; color:${palette.hdr}; letter-spacing:0.04em;">${esc(c.tag_text || '॥ श्री गणेशाय नमः ॥')}</div>
-      <div style="display:inline-block; margin:6px 0 8px; padding:3px 14px; border-radius:999px; background:${palette.hdr}; color:#FFF; font-size:11px; font-weight:800;">${esc(c.subtitle || 'Sasneh Nimantran')}</div>
-      <h1 style="margin:4px 0 6px; font-size:24px; font-weight:800; color:${palette.hdr}; line-height:1.25;">${esc(c.title || 'Roshan Bhaiya ka Shubh Vivah')}</h1>
+    <div id="hdCardCanvasRoot" style="width:520px; padding:16px; background:${palette.bg}; border:3px solid ${palette.border}; border-radius:20px; font-family:'Noto Sans Devanagari','Plus Jakarta Sans',sans-serif; color:${palette.ink}; text-align:center; box-sizing:border-box; position:relative;">
+      <div style="border:1.5px solid ${palette.gold}; border-radius:14px; padding:16px 18px; position:relative;">
+        <svg width="100%" height="18" viewBox="0 0 480 20" style="display:block; margin-bottom:4px;">${garlandDots}</svg>
+        ${kalashDiyaSvg}
+        <div style="font-size:12.5px; font-weight:700; color:${palette.hdr}; letter-spacing:0.03em;">${esc(c.tag_text || '॥ श्री गणेशाय नमः ॥')}</div>
+        <div style="display:inline-block; margin:6px 0 8px; padding:3px 16px; border-radius:999px; background:${palette.hdr}; color:#FFF; font-size:11.5px; font-weight:700;">${esc(c.subtitle || 'सस्नेह निमंत्रण')}</div>
+        <h1 style="margin:4px 0 6px; font-size:23px; font-weight:800; color:${palette.hdr}; line-height:1.3;">${esc(c.title || 'रोशन भैया का शुभ विवाह')}</h1>
 
-      ${(c.groom_name || c.bride_name) ? `
-        <div style="font-size:14px; font-weight:800; color:${palette.ink}; margin:4px 0 10px;">
-          ${esc(c.groom_name || 'Roshan Maurya')} ${c.bride_name ? `sang ${esc(c.bride_name)}` : ''}
+        ${(c.groom_name || c.bride_name) ? `
+          <div style="font-size:14.5px; font-weight:700; color:${palette.ink}; margin:4px 0 10px;">
+            ${esc(c.groom_name || 'रोशन मौर्य')} ${c.bride_name ? `संग ${esc(c.bride_name)}` : ''}
+          </div>
+        ` : ''}
+
+        <div style="margin:10px auto; padding:11px 14px; border-radius:14px; background:${palette.pillBg}; border:1.5px solid ${palette.pillBorder}; box-shadow:0 4px 12px rgba(0,0,0,0.04);">
+          <div style="font-size:11px; font-weight:700; color:#6B7280;">सादर आमंत्रित</div>
+          <div style="font-size:18px; font-weight:800; color:${palette.hdr}; margin-top:2px;">आदरणीय ${esc(guestName)} जी (सपरिवार)</div>
+          ${guestCity ? `<div style="font-size:11.5px; font-weight:600; color:#5B6270; margin-top:2px;">(${esc(guestCity)})</div>` : ''}
         </div>
-      ` : ''}
 
-      <div style="margin:10px auto; padding:12px 14px; border-radius:14px; background:${palette.pillBg}; border:1.5px solid ${palette.pillBorder}; box-shadow:0 4px 12px rgba(0,0,0,0.05);">
-        <div style="font-size:11px; font-weight:700; color:#6B7280;">Sadar Aamantrit</div>
-        <div style="font-size:18px; font-weight:800; color:${palette.hdr}; margin-top:2px;">Aadarniya ${esc(guestName)} Ji</div>
-        ${guestCity ? `<div style="font-size:11.5px; font-weight:700; color:#5B6270; margin-top:2px;">(${esc(guestCity)})</div>` : ''}
+        <div style="font-size:14px; font-weight:700; color:${palette.hdr}; margin:10px 0 8px;">विवाह तिथि: ${esc(c.date_text || 'बुधवार, 05 मई 2027')}</div>
+
+        <div style="background:rgba(255,255,255,0.85); border:1px solid ${palette.gold}66; border-radius:12px; overflow:hidden; text-align:left; margin-bottom:10px;">
+          <div style="background:${palette.hdr}12; padding:5px 12px; font-size:11px; font-weight:700; color:${palette.hdr}; border-bottom:1px solid ${palette.gold}44;">मांगलिक कार्यक्रम</div>
+          ${schedRowsHtml}
+        </div>
+
+        <div style="font-size:12.5px; font-weight:700; color:${palette.ink}; margin-bottom:6px;">
+          विवाह स्थल: ${esc(c.venue_name || 'ग्राम चकशिवरामगिरी (बनपुरवा), जौनपुर')}
+        </div>
+        ${c.note_text ? `<div style="font-size:11.5px; color:#4B5563; line-height:1.5; margin-top:6px;">"${esc(c.note_text)}"</div>` : ''}
+        <svg width="100%" height="18" viewBox="0 0 480 20" style="display:block; margin-top:8px;">${garlandDots}</svg>
       </div>
-
-      <div style="font-size:14px; font-weight:800; color:${palette.hdr}; margin:10px 0 8px;">📅 ${esc(c.date_text || 'Budhwar, 05 May 2027')}</div>
-
-      <div style="background:rgba(255,255,255,0.78); border:1px solid ${palette.border}44; border-radius:12px; overflow:hidden; text-align:left; margin-bottom:10px;">
-        ${schedRowsHtml}
-      </div>
-
-      <div style="font-size:12px; font-weight:700; color:${palette.ink}; margin-bottom:6px;">
-        📍 ${esc(c.venue_name || 'Chakshivramgiri (Banpurwa), Jaunpur')}
-      </div>
-      ${c.note_text ? `<div style="font-size:11px; font-style:italic; color:#4B5563; line-height:1.45; margin-top:6px;">"${esc(c.note_text)}"</div>` : ''}
     </div>
   `;
 }

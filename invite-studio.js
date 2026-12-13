@@ -254,7 +254,7 @@ function renderInviteStudioView() {
           <button type="button" class="hdr-act-btn" onclick="previewPersonalizedGuestCard('श्री इन्द्रजीत मौर्य जी (सपरिवार)', 'Gota')">👁️ Sample Card</button>
         </div>
 
-        <label class="modal-lbl">Card Theme Style</label>
+        <label class="modal-lbl">कार्ड थीम (रंग शैली)</label>
         <select id="stuCardTheme" class="modal-sel">
           <option value="royal_maroon" ${theme === 'royal_maroon' ? 'selected' : ''}>Royal Maroon & Gold (शाही मैरून-गोल्ड)</option>
           <option value="sacred_saffron" ${theme === 'sacred_saffron' ? 'selected' : ''}>Sacred Saffron & Cream (केसरिया-क्रीम)</option>
@@ -263,34 +263,34 @@ function renderInviteStudioView() {
 
         <div class="paise-grid">
           <div>
-            <label class="modal-lbl">Shubh Mantra / Top Tag</label>
+            <label class="modal-lbl">शुभ मंत्र / ऊपर का टैग</label>
             <input id="stuTag" class="modal-inp" value="${esc(c.tag_text || '')}" placeholder="॥ श्री गणेशाय नमः ॥" />
           </div>
           <div>
-            <label class="modal-lbl">Up-Shirshak</label>
+            <label class="modal-lbl">उप-शीर्षक</label>
             <input id="stuSub" class="modal-inp" value="${esc(c.subtitle || '')}" placeholder="सस्नेह निमंत्रण" />
           </div>
         </div>
 
-        <label class="modal-lbl">Mukhya Shirshak (Card Heading)</label>
+        <label class="modal-lbl">मुख्य शीर्षक (कार्ड हेडिंग)</label>
         <input id="stuTitle" class="modal-inp" value="${esc(c.title || '')}" placeholder="रोशन भैया का शुभ विवाह" />
 
         <div class="paise-grid">
           <div>
-            <label class="modal-lbl">Var (Dulha) ka Naam</label>
+            <label class="modal-lbl">वर (दूल्हा) का नाम</label>
             <input id="stuGroomName" class="modal-inp" value="${esc(c.groom_name || '')}" placeholder="रोशन मौर्य" />
           </div>
           <div>
-            <label class="modal-lbl">Vadhu (Dulhan) ka Naam</label>
+            <label class="modal-lbl">वधू (दुल्हन) का नाम</label>
             <input id="stuBrideName" class="modal-inp" value="${esc(c.bride_name || '')}" placeholder="आयुष्मती ..." />
           </div>
         </div>
 
-        <label class="modal-lbl">Vivah Tithi (Date Text)</label>
+        <label class="modal-lbl">विवाह तिथि</label>
         <input id="stuDate" class="modal-inp" value="${esc(c.date_text || '')}" placeholder="बुधवार, 05 मई 2027" />
 
         <div style="display:flex; justify-content:space-between; align-items:center; margin:6px 0 4px;">
-          <label class="modal-lbl" style="margin:0;">Mangalik Karyakram (Card par chhapne wale)</label>
+          <label class="modal-lbl" style="margin:0;">मांगलिक कार्यक्रम (कार्ड पर छपने वाले)</label>
           <button type="button" class="adm-save-btn" onclick="addStudioScheduleRow()">+ Line jodein</button>
         </div>
         <div id="stuSchedBox">
@@ -303,16 +303,16 @@ function renderInviteStudioView() {
           `).join('')}
         </div>
 
-        <label class="modal-lbl">Sthan (Venue)</label>
+        <label class="modal-lbl">विवाह स्थल</label>
         <input id="stuVenue" class="modal-inp" value="${esc(c.venue_name || '')}" />
 
-        <label class="modal-lbl">Poora Pata</label>
+        <label class="modal-lbl">पूरा पता</label>
         <input id="stuAddr" class="modal-inp" value="${esc(c.venue_address || '')}" />
 
         <label class="modal-lbl">Google Maps Link</label>
         <input id="stuMap" class="modal-inp" value="${esc(c.map_url || '')}" />
 
-        <label class="modal-lbl">Vishesh Aagrah Sandesh (Card ke neeche)</label>
+        <label class="modal-lbl">विशेष आग्रह संदेश (कार्ड के नीचे)</label>
         <textarea id="stuNote" class="modal-inp" rows="2">${esc(c.note_text || '')}</textarea>
 
         <div class="modal-actions">

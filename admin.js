@@ -60,6 +60,49 @@ function formatBytesReadable(bytes) {
   return b + ' B';
 }
 
+
+async function saveAdminAnnouncement() {
+  const enabled = Boolean(document.getElementById('admAnnEnabledChk')?.checked);
+  const text = (document.getElementById('admAnnTextInp')?.value || '').trim();
+  const btn = document.getElementById('admAnnSaveBtn');
+  setBtnBusy(btn, true, 'Save...');
+  const [r1, r2] = await Promise.all([
+    sb.from('app_config').upsert({ key: 'announcement_enabled', value: enabled ? 'true' : 'false' }, { onConflict: 'key' }),
+    sb.from('app_config').upsert({ key: 'announcement_text', value: text }, { onConflict: 'key' })
+  ]);
+  setBtnBusy(btn, false);
+  if ((r1 && r1.error) || (r2 && r2.error)) return showToast('Save failed');
+
+  APP.announcementEnabled = enabled;
+  APP.announcementText = text;
+  saveCache();
+  showToast(enabled ? 'Home Notice ON ho gaya' : 'Home Notice OFF ho gaya');
+}
+
+function buildAdminAnnouncementCard() {
+  return `
+    <div class="task-page-card" style="margin-bottom:12px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+        <div>
+          <b style="font-size:0.92rem; color:var(--accent);">Home Announcement Banner</b>
+          <div class="task-sub" style="margin-top:1px;">ON karne par sabhi members ke Home page par sabse upar dikhega.</div>
+        </div>
+        <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.82rem; font-weight:700; cursor:pointer;">
+          <input id="admAnnEnabledChk" type="checkbox" ${APP.announcementEnabled ? 'checked' : ''}
+            style="width:17px; height:17px; accent-color:var(--accent);" />
+          <span>ON</span>
+        </label>
+      </div>
+      <div style="display:flex; gap:6px; align-items:center;">
+        <input id="admAnnTextInp" class="modal-inp" style="margin-bottom:0; flex:1;"
+          value="${esc(APP.announcementText || '')}" placeholder="Notice message likhein..." />
+        <button id="admAnnSaveBtn" type="button" class="adm-save-btn" style="height:38px; padding:0 14px;"
+          onclick="saveAdminAnnouncement()">Save</button>
+      </div>
+    </div>
+  `;
+}
+
 function buildAdminSystemOverviewCard() {
   const prjCnt = (APP.projects || []).length;
   const tskCnt = (APP.tasks || []).length;
@@ -184,6 +227,7 @@ const ADMIN_STATE = {
   analyticsData: null,
   analyticsLoaded: false,
   analyticsRange: '7d',
+  analyticsChartMode: 'stacked_6h',
   analyticsFrom: '',
   analyticsTo: '',
   liveCount: 0,
@@ -500,6 +544,13 @@ async function loadAdminAnalytics() {
 
 function setAnalyticsRange(range) {
   ADMIN_STATE.analyticsRange = range;
+  if (range === 'today') ADMIN_STATE.analyticsChartMode = 'stacked_6h';
+  const mount = document.getElementById('admListMount');
+  if (mount) mount.innerHTML = renderAdminAnalyticsView();
+}
+
+function setAnalyticsChartMode(mode) {
+  ADMIN_STATE.analyticsChartMode = mode === 'daily' ? 'daily' : 'stacked_6h';
   const mount = document.getElementById('admListMount');
   if (mount) mount.innerHTML = renderAdminAnalyticsView();
 }
@@ -631,7 +682,20 @@ function renderAdminAnalyticsView() {
   const uniqueViews = uniqueSet.size + anonFallback;
   const repeatViews = Math.max(0, totalViews - uniqueViews);
 
-  const chartDays = rng === 'today' ? 1 : (rng === '30d' ? 14 : 7);
+  // Build 4 sequential 6-hour slot buckets per day:
+  // Slot 0: 12am-6am (00-05) | Slot 1: 6am-12pm (06-11) | Slot 2: 12pm-6pm (12-17) | Slot 3: 6pm-12am (18-23)
+  const slotCountsByDay = {};
+  const hourFmt = new Intl.DateTimeFormat('en-GB', { timeZone: IST, hour: '2-digit', hour12: false });
+  filtered.forEach(v => {
+    const dt = new Date(v.viewed_at);
+    const dk = fmtDay(dt);
+    const hr = Number(hourFmt.format(dt)) || 0;
+    const slotIdx = hr < 6 ? 0 : (hr < 12 ? 1 : (hr < 18 ? 2 : 3));
+    if (!slotCountsByDay[dk]) slotCountsByDay[dk] = [0, 0, 0, 0];
+    slotCountsByDay[dk][slotIdx]++;
+  });
+
+  const chartDays = rng === 'today' ? 1 : (rng === '30d' ? 10 : 7);
   const bars = [];
   let maxVal = 0;
   const anchorEnd = endStr ? new Date(`${endStr}T12:00:00+05:30`) : now;
@@ -640,18 +704,39 @@ function renderAdminAnalyticsView() {
     const key = fmtDay(d);
     if (startStr && key < startStr) continue;
     const label = new Intl.DateTimeFormat('en-IN', { timeZone: IST, day: '2-digit', month: 'short' }).format(d);
-    const cnt = dayCounts[key] || 0;
+    const slots = slotCountsByDay[key] || [0, 0, 0, 0];
+    const cnt = slots[0] + slots[1] + slots[2] + slots[3];
     if (cnt > maxVal) maxVal = cnt;
-    bars.push({ label, cnt });
+    bars.push({ label, cnt, slots });
   }
 
+  const cMode = ADMIN_STATE.analyticsChartMode || 'stacked_6h';
+  const slotColors = ['#6366F1', '#10B981', '#F59E0B', '#881337'];
+  const slotNames = ['12am–6am', '6am–12pm', '12pm–6pm', '6pm–12am'];
+
   const barsHtml = bars.map(b => {
-    const pct = b.cnt <= 0 || maxVal <= 0 ? 0 : Math.round((b.cnt / maxVal) * 100);
+    const totalPct = b.cnt <= 0 || maxVal <= 0 ? 0 : Math.round((b.cnt / maxVal) * 100);
+    if (cMode === 'stacked_6h' && b.cnt > 0 && maxVal > 0) {
+      const segs = b.slots.map((sc, idx) => {
+        if (sc <= 0) return '';
+        const segPct = Math.max(6, Math.round((sc / maxVal) * 100));
+        return `<div title="${slotNames[idx]}: ${sc}" style="width:100%; height:${segPct}%; background:${slotColors[idx]};"></div>`;
+      }).join('');
+      return `
+        <div class="an-col">
+          <span class="an-val">${b.cnt}</span>
+          <div class="an-bar-wrap" style="justify-content:flex-end;">
+            <div style="width:74%; max-width:24px; height:100%; display:flex; flex-direction:column-reverse; border-radius:5px 5px 0 0; overflow:hidden;">${segs}</div>
+          </div>
+          <span class="an-lbl">${esc(b.label)}</span>
+        </div>
+      `;
+    }
     return `
       <div class="an-col">
         <span class="an-val">${b.cnt}</span>
         <div class="an-bar-wrap">
-          ${pct > 0 ? `<div class="an-bar" style="height:${pct}%"></div>` : ''}
+          ${totalPct > 0 ? `<div class="an-bar" style="height:${totalPct}%"></div>` : ''}
         </div>
         <span class="an-lbl">${esc(b.label)}</span>
       </div>
@@ -704,17 +789,27 @@ function renderAdminAnalyticsView() {
 
     ${totalViews > 0 ? `
       <div class="task-page-card" style="margin-bottom:10px; padding:12px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-          <b style="font-size:0.86rem;">Daily Views</b>
-          <span class="adm-meta">Y: Views · X: Date</span>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px; flex-wrap:wrap;">
+          <b style="font-size:0.86rem;">Views Breakdown</b>
+          <div style="display:flex; gap:4px;">
+            <button type="button" class="wt-sub-chip ${cMode === 'stacked_6h' ? 'active' : ''}" style="padding:3px 8px; font-size:0.72rem;"
+              onclick="setAnalyticsChartMode('stacked_6h')">6h Time Slots</button>
+            <button type="button" class="wt-sub-chip ${cMode === 'daily' ? 'active' : ''}" style="padding:3px 8px; font-size:0.72rem;"
+              onclick="setAnalyticsChartMode('daily')">Simple Daily</button>
+          </div>
         </div>
+        ${cMode === 'stacked_6h' ? `
+          <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:8px; font-size:0.7rem; color:var(--muted);">
+            ${slotNames.map((nm, idx) => `<span style="display:inline-flex; align-items:center; gap:4px;"><span style="width:9px; height:9px; border-radius:2px; background:${slotColors[idx]}; display:inline-block;"></span>${nm}</span>`).join('')}
+          </div>
+        ` : ''}
         <div class="an-xy-wrap">
           <div class="an-y-axis">
             <span>${maxVal}</span>
             <span>${Math.round(maxVal / 2)}</span>
             <span>0</span>
           </div>
-          <div class="an-chart compact" style="flex:1; height:96px; grid-template-columns:repeat(${Math.max(1, bars.length)}, 1fr);">${barsHtml}</div>
+          <div class="an-chart compact" style="flex:1; height:104px; grid-template-columns:repeat(${Math.max(1, bars.length)}, 1fr);">${barsHtml}</div>
         </div>
       </div>
     ` : ''}
@@ -1117,6 +1212,7 @@ function renderAdminUsersList(matchAll) {
   `;
 
   return `
+    ${buildAdminAnnouncementCard()}
     ${guestAccessCard}
     ${inviteMultiCard}
     ${aiMultiCard}

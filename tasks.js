@@ -167,6 +167,13 @@ function workTypeBadgeHtml(t, clickable = false) {
   return `<span class="wt-chip ${cls}" ${clickAttr}>${esc(wt)}</span>`;
 }
 
+function isActionableTodoTask(t) {
+  if (!t || taskStage(t) !== 'Pakka') return false;
+  const wt = normWorkType(t.work_type);
+  if (wt === 'Booking' || wt === 'Vyavastha') return false;
+  return true;
+}
+
 function taskChecklistItems(t) {
   return Array.isArray(t && t.checklist) ? t.checklist : [];
 }
@@ -805,7 +812,7 @@ function renderKaamFilteredListHtml() {
   const nonArchived = visibleTasksList().filter(t => taskStage(t) !== 'Archive');
   const filtered = nonArchived.filter(t => {
     const st = taskStage(t);
-    if (KAAM_FILTER === 'todo' && st !== 'Pakka') return false;
+    if (KAAM_FILTER === 'todo' && !isActionableTodoTask(t)) return false;
     if (KAAM_FILTER === 'undecided' && st !== 'Raay') return false;
     if (KAAM_FILTER === 'done' && st !== 'Ho gaya') return false;
     if (KAAM_WORK_TYPE !== 'all' && normWorkType(t.work_type) !== KAAM_WORK_TYPE) return false;
@@ -841,7 +848,7 @@ function renderKaamFilteredListHtml() {
 function renderHomeKaamHtml() {
   const nonArchived = visibleTasksList().filter(t => taskStage(t) !== 'Archive');
   const totalN = nonArchived.length;
-  const todoN = nonArchived.filter(t => taskStage(t) === 'Pakka').length;
+  const todoN = nonArchived.filter(t => isActionableTodoTask(t)).length;
   const undN = nonArchived.filter(t => taskStage(t) === 'Raay').length;
   const doneN = nonArchived.filter(t => taskStage(t) === 'Ho gaya').length;
 
