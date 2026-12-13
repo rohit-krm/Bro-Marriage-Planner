@@ -30,6 +30,7 @@ const EXPORT_STATE = {
   includeDateCol: _savedExp.includeDateCol !== undefined ? Boolean(_savedExp.includeDateCol) : true,
   includeMoneyCols: _savedExp.includeMoneyCols !== undefined ? Boolean(_savedExp.includeMoneyCols) : true,
   onlyMoneyTasks: false,
+  taskScopePreset: 'all',
   includeChecklist: false,
   includeReceiptThumb: false,
   includePinnedNote: false,
@@ -106,6 +107,7 @@ function closeExportPage(pushUrl = true) {
 function selectExportType(id, shouldRender = true) {
   EXPORT_STATE.selectedType = id;
   EXPORT_STATE.onlyMoneyTasks = (id === 'task_hisaab');
+  EXPORT_STATE.taskScopePreset = (id === 'task_hisaab') ? 'money_only' : 'all';
   EXPORT_STATE.includeMoneyCols = true;
   const meta = EXPORT_TYPES.find(x => x.id === id);
   EXPORT_STATE.customTitle = meta ? meta.title : '';
@@ -168,6 +170,59 @@ function renderCompactMultiDropdown({ ddId, label, summaryText, optionsHtml, isM
           <div class="dd-list">${optionsHtml}</div>
         </div>
       ` : ''}
+    </div>
+  `;
+}
+
+function setExportTaskPreset(preset, isModal = false) {
+  EXPORT_STATE.taskScopePreset = preset || 'all';
+  if (preset === 'actionable_todo') {
+    EXPORT_STATE.includePending = true;
+    EXPORT_STATE.includeTodo = true;
+    EXPORT_STATE.includeDone = false;
+    EXPORT_STATE.selectedWorkTypes = ['Booking', 'Shopping', 'Vyavastha', ''];
+    EXPORT_STATE.onlyMoneyTasks = false;
+    EXPORT_STATE.taskScopePreset = 'all';
+  } else if (preset === 'booked_planned_done') {
+    EXPORT_STATE.includePending = false;
+    EXPORT_STATE.includeTodo = true;
+    EXPORT_STATE.includeDone = true;
+    EXPORT_STATE.selectedWorkTypes = ['Booking', 'Shopping', 'Vyavastha', ''];
+    EXPORT_STATE.onlyMoneyTasks = false;
+    EXPORT_STATE.taskScopePreset = 'all';
+  } else if (preset === 'money_only') {
+    EXPORT_STATE.includePending = true;
+    EXPORT_STATE.includeTodo = true;
+    EXPORT_STATE.includeDone = true;
+    EXPORT_STATE.selectedWorkTypes = ['Booking', 'Shopping', 'Vyavastha', ''];
+    EXPORT_STATE.onlyMoneyTasks = true;
+  } else {
+    EXPORT_STATE.includePending = true;
+    EXPORT_STATE.includeTodo = true;
+    EXPORT_STATE.includeDone = true;
+    EXPORT_STATE.selectedWorkTypes = ['Booking', 'Shopping', 'Vyavastha', ''];
+    EXPORT_STATE.onlyMoneyTasks = false;
+    EXPORT_STATE.taskScopePreset = 'all';
+  }
+  if (isModal && typeof _refreshActiveExportDialog === 'function') {
+    _refreshActiveExportDialog();
+  } else {
+    renderAll();
+  }
+}
+
+function buildQuickTaskPresetSelectHtml(isModal) {
+  const p = EXPORT_STATE.taskScopePreset || 'all';
+  return `
+    <div style="margin-bottom:7px;">
+      <label class="modal-lbl" style="font-size:0.74rem; margin-bottom:3px;">Kaam Filter Preset</label>
+      <select class="modal-sel" style="margin-bottom:0; height:34px; font-size:0.8rem; padding:0 8px; font-weight:600;"
+        onchange="setExportTaskPreset(this.value, ${isModal ? 'true' : 'false'})">
+        <option value="all" ${p === 'all' ? 'selected' : ''}>Sabhi Kaam (All Tasks)</option>
+        <option value="actionable_todo" ${p === 'actionable_todo' ? 'selected' : ''}>Sirf To-Do List (Booked & Planned chhodkar)</option>
+        <option value="booked_planned_done" ${p === 'booked_planned_done' ? 'selected' : ''}>Done + Booked + Planned List</option>
+        <option value="money_only" ${p === 'money_only' ? 'selected' : ''}>Tay Rakam Wale Kaam (Money Involved)</option>
+      </select>
     </div>
   `;
 }
@@ -403,6 +458,7 @@ function renderExportPageView() {
   } else {
     bodyControls = `
       ${renderCompactMultiDropdown({ ddId: 'projects', label: 'Projects', summaryText: prjSummary, optionsHtml: prjOptsHtml, isModal: false })}
+      ${buildQuickTaskPresetSelectHtml(false)}
       ${buildStatusAndCategoryDropdowns(false)}
       <div class="paise-grid" style="gap:7px;">
         ${buildSortOrderSelectHtml(false)}
@@ -462,6 +518,7 @@ function openProjectExportDialog(pid, resetFilters = true) {
   if (resetFilters) {
     EXPORT_STATE.memberFilter = 'all';
     EXPORT_STATE.onlyMoneyTasks = false;
+    EXPORT_STATE.taskScopePreset = 'all';
     EXPORT_STATE.includePending = true;
     EXPORT_STATE.includeTodo = true;
     EXPORT_STATE.includeDone = true;
@@ -475,6 +532,7 @@ function openProjectExportDialog(pid, resetFilters = true) {
       <button type="button" class="inv-modal-close" onclick="_activeExportModalKind=''; closeModal()">✕</button>
     </div>
     ${buildHeaderCustomizeInputs()}
+    ${buildQuickTaskPresetSelectHtml(true)}
     ${buildStatusAndCategoryDropdowns(true)}
     ${buildSortOrderSelectHtml(true)}
     ${buildShortOptionToggles(false)}
@@ -492,6 +550,7 @@ function openKaamTabExportDialog(resetFilters = true) {
   if (resetFilters) {
     EXPORT_STATE.memberFilter = 'all';
     EXPORT_STATE.onlyMoneyTasks = false;
+    EXPORT_STATE.taskScopePreset = 'all';
     EXPORT_STATE.includePending = true;
     EXPORT_STATE.includeTodo = true;
     EXPORT_STATE.includeDone = true;
@@ -505,6 +564,7 @@ function openKaamTabExportDialog(resetFilters = true) {
       <button type="button" class="inv-modal-close" onclick="_activeExportModalKind=''; closeModal()">✕</button>
     </div>
     ${buildHeaderCustomizeInputs()}
+    ${buildQuickTaskPresetSelectHtml(true)}
     ${buildStatusAndCategoryDropdowns(true)}
     ${buildSortOrderSelectHtml(true)}
     ${buildShortOptionToggles(true)}
@@ -859,26 +919,38 @@ function buildReportSectionsHtml(type) {
   const scopedPids = new Set(scopedProjects.map(p => p.project_id));
 
   const filterTasksCommon = base => {
+    const preset = EXPORT_STATE.taskScopePreset || 'all';
     let out = base.filter(t => {
       const st = taskStage(t);
       if (st === 'Archive') return false;
-      if (st === 'Raay' && !EXPORT_STATE.includePending) return false;
-      if (st === 'Pakka' && !EXPORT_STATE.includeTodo) return false;
-      if (st === 'Ho gaya' && !EXPORT_STATE.includeDone) return false;
-      if (Array.isArray(EXPORT_STATE.selectedWorkTypes)) {
-        if (EXPORT_STATE.selectedWorkTypes.length === 0) return false;
-        if (EXPORT_STATE.selectedWorkTypes.length < 4) {
-          const w = typeof normWorkType === 'function' ? normWorkType(t.work_type) : '';
-          if (!EXPORT_STATE.selectedWorkTypes.includes(w)) return false;
+      if (!scopedPids.has(t.project_id)) return false;
+
+      const w = typeof normWorkType === 'function' ? normWorkType(t.work_type) : '';
+      if (preset === 'actionable_todo') {
+        if (st === 'Ho gaya') return false;
+        if (st === 'Pakka' && (w === 'Booking' || w === 'Vyavastha')) return false;
+      } else if (preset === 'booked_planned_done') {
+        const isDone = st === 'Ho gaya';
+        const isBookedOrPlanned = st === 'Pakka' && (w === 'Booking' || w === 'Vyavastha');
+        if (!isDone && !isBookedOrPlanned) return false;
+      } else {
+        if (st === 'Raay' && !EXPORT_STATE.includePending) return false;
+        if (st === 'Pakka' && !EXPORT_STATE.includeTodo) return false;
+        if (st === 'Ho gaya' && !EXPORT_STATE.includeDone) return false;
+        if (Array.isArray(EXPORT_STATE.selectedWorkTypes)) {
+          if (EXPORT_STATE.selectedWorkTypes.length === 0) return false;
+          if (EXPORT_STATE.selectedWorkTypes.length < 4) {
+            if (!EXPORT_STATE.selectedWorkTypes.includes(w)) return false;
+          }
         }
       }
-      return scopedPids.has(t.project_id);
+      return true;
     });
     if (EXPORT_STATE.memberFilter !== 'all') {
       out = out.filter(t => t.owner_id === EXPORT_STATE.memberFilter);
     }
-    if (EXPORT_STATE.onlyMoneyTasks) {
-      out = out.filter(t => t.budget != null && t.budget !== '' && Number(t.budget) > 0);
+    if (EXPORT_STATE.onlyMoneyTasks || preset === 'money_only') {
+      out = out.filter(t => (Number(t.budget) || 0) > 0 || taskPaidSum(t.task_id) > 0);
     }
     return sortExportTasks(out);
   };
