@@ -355,7 +355,7 @@ async function ensureGuestsLoaded() {
 
 async function loadAllData() {
   const [cfgRes, memRes, prjRes, tskRes, payRes] = await Promise.all([
-    sb.from('app_config').select('key, value').in('key', ['APP_NAME', 'WEDDING_DATE', 'wa_invite_enabled']),
+    sb.from('app_config').select('key, value').in('key', ['APP_NAME', 'WEDDING_DATE', 'wa_invite_enabled', 'announcement_enabled', 'announcement_text']),
     sb.from('users').select('id, user_id, name, email, dp, phone, status, can_edit_invite, can_use_ai, can_access_guests, allowed_projects'),
     sb.from('projects').select('*').neq('status', 'Archived').order('project_id'),
     sb.from('tasks').select('*').order('tarikh', { ascending: true, nullsFirst: false }),
@@ -367,6 +367,8 @@ async function loadAllData() {
   APP.appName = cfg.APP_NAME || 'Vivah 2027';
   APP.weddingDate = cfg.WEDDING_DATE || '2027-05-05T00:00:00+05:30';
   APP.waInviteEnabled = String(cfg.wa_invite_enabled || 'false').toLowerCase() === 'true';
+  APP.announcementEnabled = String(cfg.announcement_enabled || 'false').toLowerCase() === 'true';
+  APP.announcementText = String(cfg.announcement_text || '').trim();
 
   const allUsers = memRes.data || [];
   const approved = allUsers.filter(u => isApproved(u.status));

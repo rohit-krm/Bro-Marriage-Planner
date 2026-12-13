@@ -2,10 +2,10 @@ const GUEST_STATE = {
   filter: 'all',        // 'all' | 'card_sent' | 'wa_sent' | 'baaki'
   groupBy: 'route',     // 'route' | 'side' | 'city' | 'none'
   sortBy: 'default',    // 'default' | 'az' | 'za' | 'approx_desc' | 'baaki_first'
-  selectedBatches: [],  // [] = All Batches, or array of selected route_batch values
+  selectedBatches: [],
   batchPickerOpen: false,
   query: '',
-  limit: 80
+  limit: 120
 };
 
 const GUEST_SIDE_PRESETS = ['Ghar', 'Padosi', 'Gaon', 'Rishtedar', 'Mitra'];
@@ -22,7 +22,29 @@ const GUEST_ROUTE_PRESETS = [
   'Outside'
 ];
 
-// Normalize legacy Devanagari batch/side names to clean Hinglish seamlessly
+const BATCH_TINT_PALETTE = [
+  { rowBg: '#FFFDF9', pillBg: '#FEF3C7', pillInk: '#92400E' }, // Ghar
+  { rowBg: '#F8FAFC', pillBg: '#E0F2FE', pillInk: '#075985' }, // Padosi
+  { rowBg: '#F7FEE7', pillBg: '#DCFCE7', pillInk: '#166534' }, // Gaon
+  { rowBg: '#FDF4FF', pillBg: '#FAE8FF', pillInk: '#86198F' }, // Damarua
+  { rowBg: '#FFF7ED', pillBg: '#FFEDD5', pillInk: '#9A3412' }, // Rasikapur
+  { rowBg: '#F0FDF4', pillBg: '#D1FAE5', pillInk: '#065F46' }, // Badlapur
+  { rowBg: '#EFF6FF', pillBg: '#DBEAFE', pillInk: '#1E40AF' }, // Machhlishahr
+  { rowBg: '#FDF2F4', pillBg: '#FCE7F3', pillInk: '#9D174D' }, // Mariyahu
+  { rowBg: '#F5F3FF', pillBg: '#EDE9FE', pillInk: '#5B21B6' }, // Jaunpur
+  { rowBg: '#F8FAFC', pillBg: '#F1F5F9', pillInk: '#334155' }  // Outside
+];
+
+function getBatchTintStyle(label) {
+  const clean = normBatchLabel(label);
+  if (!clean) return { rowBg: '#FFFFFF', pillBg: '#F4F4F5', pillInk: '#52525B' };
+  const idx = GUEST_ROUTE_PRESETS.indexOf(clean);
+  if (idx >= 0) return BATCH_TINT_PALETTE[idx % BATCH_TINT_PALETTE.length];
+  let hash = 0;
+  for (let i = 0; i < clean.length; i++) hash = ((hash << 5) - hash) + clean.charCodeAt(i);
+  return BATCH_TINT_PALETTE[Math.abs(hash) % BATCH_TINT_PALETTE.length];
+}
+
 function normBatchLabel(val) {
   const s = String(val || '').trim();
   const map = {
@@ -65,7 +87,7 @@ async function loadInviteGuests() {
 
 function setGuestFilter(f) {
   GUEST_STATE.filter = ['all', 'card_sent', 'wa_sent', 'baaki'].includes(f) ? f : 'all';
-  GUEST_STATE.limit = 80;
+  GUEST_STATE.limit = 120;
   renderHomeView();
 }
 
@@ -88,13 +110,13 @@ function toggleGuestBatchMulti(batchName) {
   const idx = GUEST_STATE.selectedBatches.indexOf(batchName);
   if (idx >= 0) GUEST_STATE.selectedBatches.splice(idx, 1);
   else GUEST_STATE.selectedBatches.push(batchName);
-  GUEST_STATE.limit = 80;
+  GUEST_STATE.limit = 120;
   renderHomeView();
 }
 
 function clearGuestBatches() {
   GUEST_STATE.selectedBatches = [];
-  GUEST_STATE.limit = 80;
+  GUEST_STATE.limit = 120;
   renderHomeView();
 }
 
@@ -105,7 +127,7 @@ function setGuestQuery(val) {
 }
 
 function seeMoreGuests() {
-  GUEST_STATE.limit += 80;
+  GUEST_STATE.limit += 120;
   renderHomeView();
 }
 
@@ -154,8 +176,27 @@ function filteredGuestsList() {
     return tokens.every(w => hay.includes(w));
   });
 
+  const grpMode = GUEST_STATE.groupBy;
   const sMode = GUEST_STATE.sortBy;
+
   return filtered.slice().sort((a, b) => {
+    if (grpMode !== 'none') {
+      const ka = grpMode === 'route'
+        ? normBatchLabel(a.route_batch || a.side || 'Other')
+        : (grpMode === 'side' ? normBatchLabel(a.side || 'Other') : String(a.city || 'Other').trim());
+      const kb = grpMode === 'route'
+        ? normBatchLabel(b.route_batch || b.side || 'Other')
+        : (grpMode === 'side' ? normBatchLabel(b.side || 'Other') : String(b.city || 'Other').trim());
+      if (ka !== kb) {
+        const ref = grpMode === 'route' ? GUEST_ROUTE_PRESETS : (grpMode === 'side' ? GUEST_SIDE_PRESETS : []);
+        const ia = ref.indexOf(ka);
+        const ib = ref.indexOf(kb);
+        if (ia !== -1 && ib !== -1) return ia - ib;
+        if (ia !== -1) return -1;
+        if (ib !== -1) return 1;
+        return ka.localeCompare(kb);
+      }
+    }
     if (sMode === 'az') return String(a.guest_name || '').localeCompare(String(b.guest_name || ''));
     if (sMode === 'za') return String(b.guest_name || '').localeCompare(String(a.guest_name || ''));
     if (sMode === 'approx_desc') return guestApproxNum(b) - guestApproxNum(a);
@@ -166,6 +207,49 @@ function filteredGuestsList() {
     }
     return 0;
   });
+}
+
+function promptGuestPeopleCountModal(guestId) {
+  if (!requireOnlineAction()) return;
+  if (!canEditGuests()) return showToast('Aapko sirf dekhne ki anumati hai');
+  const g = (APP.guests || []).find(x => x.guest_id === guestId);
+  if (!g) return;
+  const cur = g.approx_count != null && Number(g.approx_count) > 0 ? Math.round(Number(g.approx_count)) : 1;
+
+  openModal(`
+    <div class="inv-modal-head" style="margin-bottom:8px;">
+      <h3 class="modal-title" style="margin:0; font-size:0.95rem;">People Count: ${esc(g.guest_name)}</h3>
+      <button type="button" class="inv-modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <input id="quickPeopleCntInp" type="number" min="0" max="100" class="modal-inp" value="${cur}" placeholder="1" />
+    <div class="modal-actions">
+      <button type="button" class="btn-ghost" onclick="closeModal()">Cancel</button>
+      <button id="savePeopleCntBtn" type="button" class="btn-primary" onclick="saveGuestPeopleCount('${esc(g.guest_id)}')">Save</button>
+    </div>
+  `);
+  setTimeout(() => {
+    const inp = document.getElementById('quickPeopleCntInp');
+    if (inp) { inp.focus(); inp.select(); }
+  }, 40);
+}
+
+async function saveGuestPeopleCount(guestId) {
+  const g = (APP.guests || []).find(x => x.guest_id === guestId);
+  if (!g || !canEditGuests()) return closeModal();
+  const raw = document.getElementById('quickPeopleCntInp')?.value ?? '';
+  const val = raw === '' ? null : Math.max(0, Math.round(Number(raw)));
+
+  const btn = document.getElementById('savePeopleCntBtn');
+  setBtnBusy(btn, true, 'Save...');
+  const { error } = await sb.from('invite_guests').update({ approx_count: val }).eq('guest_id', guestId);
+  setBtnBusy(btn, false);
+  if (error) return showToast('Save failed');
+
+  g.approx_count = val;
+  saveCache();
+  closeModal();
+  showToast('Saved');
+  renderHomeView();
 }
 
 function promptGuestCardToggle(guestId) {
@@ -429,16 +513,26 @@ async function generateAndSendGuestCard(guestId, actionMode) {
   }
 }
 
+// ==========================================================
+// UNIFIED CLEAN GUEST TABLE (Single Table — Color-Tinted by Group, No Cluttered Section Headers)
+// Columns: `[✓ Checkbox] | Atithi | Location | People Count | Group/Batch | WA`
+// ==========================================================
 function renderGuestTableBlock(items) {
   const canEdit = canEditGuests();
   const waMasterOn = Boolean(APP.waInviteEnabled);
+  const useTint = GUEST_STATE.groupBy !== 'none';
 
   const trs = items.map(g => {
     const sent = isGuestCardSent(g);
     const waDone = isGuestWaSent(g);
     const hasNum = hasGuestPhone(g);
-    const cityTxt = String(g.city || normBatchLabel(g.side) || '—').trim();
-    const approxN = guestApproxNum(g);
+    const cityTxt = String(g.city || '—').trim();
+    const batchLbl = normBatchLabel(g.route_batch || g.side || '');
+    const tint = getBatchTintStyle(batchLbl);
+    const rowBgStyle = useTint ? `background:${tint.rowBg};` : '';
+
+    const rawCnt = g.approx_count;
+    const cntDisplay = rawCnt != null && Number(rawCnt) > 0 ? String(Math.round(Number(rawCnt))) : '—';
 
     const chkHtml = `<button type="button" class="task-chk gst-chk-sm ${sent ? 'checked' : ''}"
       ${canEdit ? `onclick="event.stopPropagation(); promptGuestCardToggle('${esc(g.guest_id)}')"` : 'disabled'}
@@ -458,27 +552,31 @@ function renderGuestTableBlock(items) {
       </button>`;
 
     return `
-      <tr class="${sent ? 'gst-tr-done' : ''}" onclick="openGuestDetailModal('${esc(g.guest_id)}')">
+      <tr class="${sent ? 'gst-tr-done' : ''}" style="${rowBgStyle}" onclick="openGuestDetailModal('${esc(g.guest_id)}')">
         <td style="width:28px; padding-right:2px;" onclick="event.stopPropagation()">${chkHtml}</td>
         <td class="gst-td-name">
-          <span>${esc(g.guest_name)}</span>
-          ${approxN > 1 ? `<span class="gst-approx-tag">×${approxN}</span>` : ''}
+          <div>${esc(g.guest_name)}</div>
+          ${batchLbl ? `<span style="display:inline-block; margin-top:2px; padding:1px 6px; border-radius:999px; font-size:0.66rem; font-weight:500; background:${tint.pillBg}; color:${tint.pillInk};">${esc(batchLbl)}</span>` : ''}
         </td>
         <td class="gst-td-loc">${esc(cityTxt)}</td>
+        <td style="text-align:center; width:56px;" onclick="event.stopPropagation(); ${canEdit ? `promptGuestPeopleCountModal('${esc(g.guest_id)}')` : ''}">
+          <span style="display:inline-block; min-width:26px; padding:2px 6px; border-radius:6px; border:1px solid var(--line); background:#FFF; font-size:0.76rem; color:var(--ink); cursor:${canEdit ? 'pointer' : 'default'};">${esc(cntDisplay)}</span>
+        </td>
         <td style="text-align:right; width:1%;" onclick="event.stopPropagation()">${waCellHtml}</td>
       </tr>
     `;
   }).join('');
 
   return `
-    <div class="hisaab-tbl-wrap">
-      <div class="recycler" style="border-radius:14px;">
-        <table class="gst-compact-tbl">
+    <div class="hisaab-tbl-wrap" style="width:100%;">
+      <div class="recycler" style="border-radius:14px; width:100%;">
+        <table class="gst-compact-tbl" style="width:100%;">
           <thead>
             <tr>
               <th style="width:28px;"></th>
               <th>Atithi</th>
               <th>Location</th>
+              <th style="text-align:center; white-space:nowrap;">People Count</th>
               <th style="text-align:right;">WA</th>
             </tr>
           </thead>
@@ -496,49 +594,7 @@ function renderGuestRowsHtml() {
   }
 
   const shown = filtered.slice(0, GUEST_STATE.limit);
-  const grpMode = GUEST_STATE.groupBy;
-  let bodyHtml = '';
-
-  if (grpMode === 'none') {
-    bodyHtml = renderGuestTableBlock(shown);
-  } else {
-    const groups = {};
-    shown.forEach(g => {
-      const key = grpMode === 'route'
-        ? (normBatchLabel(g.route_batch || g.side) || 'Other')
-        : (grpMode === 'side'
-          ? (normBatchLabel(g.side) || 'Other')
-          : (String(g.city || 'Other').trim()));
-      if (!groups[key]) groups[key] = [];
-      groups[key].push(g);
-    });
-
-    const routeOrder = GUEST_ROUTE_PRESETS;
-    const sideOrder = GUEST_SIDE_PRESETS;
-    const keys = Object.keys(groups).sort((a, b) => {
-      const ref = grpMode === 'route' ? routeOrder : (grpMode === 'side' ? sideOrder : []);
-      const ia = ref.indexOf(a);
-      const ib = ref.indexOf(b);
-      if (ia !== -1 && ib !== -1) return ia - ib;
-      if (ia !== -1) return -1;
-      if (ib !== -1) return 1;
-      return a.localeCompare(b);
-    });
-
-    bodyHtml = keys.map(k => {
-      const items = groups[k];
-      const grpApprox = items.reduce((s, x) => s + guestApproxNum(x), 0);
-      return `
-        <div class="gst-grp-sec">
-          <div class="gst-grp-hd">
-            <span>${esc(k)}</span>
-            <span class="gst-grp-cnt">${items.length} Parivar · ~${grpApprox} Log</span>
-          </div>
-          ${renderGuestTableBlock(items)}
-        </div>
-      `;
-    }).join('');
-  }
+  const bodyHtml = renderGuestTableBlock(shown);
 
   const rem = Math.max(0, filtered.length - GUEST_STATE.limit);
   const moreHtml = rem > 0
@@ -551,7 +607,7 @@ function renderGuestRowsHtml() {
 function renderHomeGuestsHtml() {
   const all = Array.isArray(APP.guests) ? APP.guests : [];
   const totalFamilies = all.length;
-  const totalApproxPeople = all.reduce((s, g) => s + guestApproxNum(g), 0);
+  const totalApproxPeople = all.reduce((s, g) => s + (g.approx_count != null && Number(g.approx_count) > 0 ? Math.round(Number(g.approx_count)) : 0), 0);
   const cardSentN = all.filter(g => isGuestCardSent(g)).length;
   const waSentN = all.filter(g => isGuestWaSent(g)).length;
   const baakiN = Math.max(0, totalFamilies - cardSentN);
@@ -561,7 +617,7 @@ function renderHomeGuestsHtml() {
   const selCnt = GUEST_STATE.selectedBatches.length;
   const batchBtnLabel = selCnt === 0
     ? 'All Batches'
-    : (selCnt === 1 ? GUEST_STATE.selectedBatches[0] : `${selCnt} Batches Selected`);
+    : (selCnt === 1 ? GUEST_STATE.selectedBatches[0] : `${selCnt} Batches`);
 
   const batchMultiChips = GUEST_ROUTE_PRESETS.map(b => {
     const active = GUEST_STATE.selectedBatches.includes(b);
@@ -574,11 +630,11 @@ function renderHomeGuestsHtml() {
 
   return `
     <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
-      <div class="prj-money-chip-sm" style="padding:5px 11px; font-size:0.8rem; background:#FFF8F1; border-color:#F3DFC1;">
-        <span>Kul Anumanit Log: <b style="color:var(--accent);">~${totalApproxPeople}</b></span>
+      <div class="prj-money-chip-sm" style="padding:5px 11px; font-size:0.78rem; background:#FFF8F1; border-color:#F3DFC1; font-weight:500;">
+        <span>People Count: <span style="color:var(--accent); font-weight:700;">${totalApproxPeople}</span></span>
       </div>
       <button type="button" class="hdr-act-btn" style="height:32px; font-size:0.78rem;" onclick="toggleGuestBatchPicker()">
-        <span>📍 Batch: ${esc(batchBtnLabel)}</span>
+        <span>Batch: ${esc(batchBtnLabel)}</span>
         <span>${GUEST_STATE.batchPickerOpen ? '▴' : '▾'}</span>
       </button>
     </div>
@@ -586,8 +642,8 @@ function renderHomeGuestsHtml() {
     ${GUEST_STATE.batchPickerOpen ? `
       <div class="task-page-card" style="padding:10px; margin-bottom:10px; background:#FFFDF9;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-          <span style="font-size:0.76rem; font-weight:800; color:var(--muted);">Multi-Select Batches (1 ya zyada chunein):</span>
-          ${selCnt > 0 ? `<button type="button" style="border:none; background:transparent; color:var(--no); font-size:0.75rem; font-weight:800; cursor:pointer;" onclick="clearGuestBatches()">All Reset</button>` : ''}
+          <span style="font-size:0.75rem; font-weight:600; color:var(--muted);">Multi-Select Batches:</span>
+          ${selCnt > 0 ? `<button type="button" style="border:none; background:transparent; color:var(--no); font-size:0.75rem; font-weight:700; cursor:pointer;" onclick="clearGuestBatches()">All Reset</button>` : ''}
         </div>
         <div style="display:flex; flex-wrap:wrap; gap:6px;">${batchMultiChips}</div>
       </div>
@@ -614,16 +670,16 @@ function renderHomeGuestsHtml() {
 
     <div style="display:flex; gap:6px; align-items:center; margin-bottom:8px;">
       <select class="adm-sel" style="flex:1; height:34px;" onchange="setGuestGroupBy(this.value)">
-        <option value="route" ${GUEST_STATE.groupBy === 'route' ? 'selected' : ''}>Group: Batch</option>
-        <option value="side" ${GUEST_STATE.groupBy === 'side' ? 'selected' : ''}>Group: Samooh</option>
-        <option value="city" ${GUEST_STATE.groupBy === 'city' ? 'selected' : ''}>Group: Location</option>
-        <option value="none" ${GUEST_STATE.groupBy === 'none' ? 'selected' : ''}>Group: Flat List</option>
+        <option value="route" ${GUEST_STATE.groupBy === 'route' ? 'selected' : ''}>Color Group: Batch</option>
+        <option value="side" ${GUEST_STATE.groupBy === 'side' ? 'selected' : ''}>Color Group: Samooh</option>
+        <option value="city" ${GUEST_STATE.groupBy === 'city' ? 'selected' : ''}>Color Group: Location</option>
+        <option value="none" ${GUEST_STATE.groupBy === 'none' ? 'selected' : ''}>Color Group: Off</option>
       </select>
       <select class="adm-sel" style="flex:1; height:34px;" onchange="setGuestSortBy(this.value)">
         <option value="default" ${GUEST_STATE.sortBy === 'default' ? 'selected' : ''}>Sort: Default</option>
         <option value="az" ${GUEST_STATE.sortBy === 'az' ? 'selected' : ''}>Sort: A → Z</option>
         <option value="za" ${GUEST_STATE.sortBy === 'za' ? 'selected' : ''}>Sort: Z → A</option>
-        <option value="approx_desc" ${GUEST_STATE.sortBy === 'approx_desc' ? 'selected' : ''}>Sort: Zyada Log Pehle</option>
+        <option value="approx_desc" ${GUEST_STATE.sortBy === 'approx_desc' ? 'selected' : ''}>Sort: Zyada Log</option>
         <option value="baaki_first" ${GUEST_STATE.sortBy === 'baaki_first' ? 'selected' : ''}>Sort: Baaki Pehle</option>
       </select>
     </div>
@@ -663,7 +719,7 @@ function openGuestDetailModal(guestId) {
   const dt = formatDayMon(g.given_on) || formatDateIN(g.given_on) || '—';
   const canDel = typeof isAdminUser === 'function' && isAdminUser();
   const canEdit = canEditGuests();
-  const approxN = guestApproxNum(g);
+  const cntDisplay = g.approx_count != null && Number(g.approx_count) > 0 ? Math.round(Number(g.approx_count)) : '—';
 
   const icRow = (svg, val) => val ? `
     <div class="gst-ic-row">
@@ -686,13 +742,13 @@ function openGuestDetailModal(guestId) {
     <div class="gst-ic-list">
       ${icRow(pinSvg, [g.city, normBatchLabel(g.route_batch)].filter(Boolean).join(' · '))}
       ${icRow(tagSvg, normBatchLabel(g.side))}
-      ${icRow(usersSvg, `Anumanit Log: ~${approxN}`)}
+      ${icRow(usersSvg, `People Count: ${cntDisplay}`)}
       ${icRow(userSvg, `${by} · ${dt}`)}
       ${icRow(noteSvg, g.note)}
     </div>
 
     <div style="margin-top:12px;">
-      ${waDone ? `<div style="font-size:0.8rem; font-weight:800; color:#1D4ED8; text-align:center; margin-bottom:6px;">✓✓ WhatsApp par nimantran bhej diya gaya</div>` : ''}
+      ${waDone ? `<div style="font-size:0.8rem; font-weight:700; color:#1D4ED8; text-align:center; margin-bottom:6px;">✓✓ WhatsApp par nimantran bhej diya gaya</div>` : ''}
       <button type="button" class="paise-toggle" style="margin:0; justify-content:center; gap:8px; color:${APP.waInviteEnabled ? '#15803D' : 'var(--muted)'}; border-color:${APP.waInviteEnabled ? '#BBF7D0' : 'var(--line)'}; background:${APP.waInviteEnabled ? '#F0FDF4' : '#F4F4F5'};"
         onclick="handleGuestWaIconClick('${esc(g.guest_id)}')">
         <span>📲 ${APP.waInviteEnabled ? 'HD Card & WhatsApp Bhejein' : 'WhatsApp Send Abhi Admin se OFF hai'}</span>
@@ -728,7 +784,7 @@ function openGuestFormModal(guestId = '') {
   PICK.paidByName = g && !g.given_by ? (g.given_by_name || '') : '';
 
   const st = g ? (g.status || 'Baaki') : 'Baaki';
-  const approxVal = g ? guestApproxNum(g) : 1;
+  const approxVal = g ? (g.approx_count != null && Number(g.approx_count) > 0 ? Math.round(Number(g.approx_count)) : '') : 1;
   const routeVal = g ? normBatchLabel(g.route_batch || '') : '';
   const sideVal = g ? normBatchLabel(g.side || '') : '';
 
@@ -755,8 +811,8 @@ function openGuestFormModal(guestId = '') {
         <input id="mGstCity" class="modal-inp" value="${esc(g ? g.city : '')}" placeholder="Chakshivramgiri / Jaunpur" />
       </div>
       <div>
-        <label class="modal-lbl">Anumanit Log (Approx)</label>
-        <input id="mGstApprox" type="number" min="1" max="50" class="modal-inp" value="${approxVal}" />
+        <label class="modal-lbl">People Count</label>
+        <input id="mGstApprox" type="number" min="0" max="100" class="modal-inp" value="${approxVal}" placeholder="1" />
       </div>
     </div>
 
@@ -777,7 +833,7 @@ function openGuestFormModal(guestId = '') {
 
     <div class="paise-grid">
       <div>
-        <label class="modal-lbl">Mobile Number (Hidden in List)</label>
+        <label class="modal-lbl">Mobile Number</label>
         <input id="mGstPhone" type="tel" class="modal-inp" value="${esc(g ? g.phone : '')}" placeholder="10 ank" />
       </div>
       <div>
@@ -816,7 +872,8 @@ async function saveInviteGuest(editId = '') {
   const guest_name = (document.getElementById('mGstName')?.value || '').trim();
   if (!guest_name) return showToast('Atithi ka naam likhein');
 
-  const approx_count = Math.max(1, Number(document.getElementById('mGstApprox')?.value || 1));
+  const rawApprox = document.getElementById('mGstApprox')?.value ?? '';
+  const approx_count = rawApprox === '' ? null : Math.max(0, Math.round(Number(rawApprox)));
   const city = (document.getElementById('mGstCity')?.value || '').trim();
   const side = (document.getElementById('mGstSide')?.value || '').trim();
   const route_batch = (document.getElementById('mGstRoute')?.value || '').trim();

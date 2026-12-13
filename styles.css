@@ -355,8 +355,9 @@ button, input, textarea, select { font-family: inherit; }
 
 .home-stats {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  width: 100%;
   margin-bottom: 12px;
 }
 .stat-card {
@@ -3175,4 +3176,58 @@ button, input, textarea, select { font-family: inherit; }
 /* Alternate Subtle Shading on Projects List */
 .rec-row-alt {
   background: #FCFBF9;
+}
+
+/* Full-Width Hisaab Table Fix */
+.hisaab-tbl-wrap,
+.hisaab-tbl {
+  width: 100% !important;
+}
+
+/* Home Announcement Banner above Overdue Alert */
+.announce-bar {
+  width: 100%;
+  background: #FFFBEB;
+  border: 1px solid #FDE68A;
+  color: #78350F;
+  border-radius: 12px;
+  padding: 9px 12px;
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.83rem;
+  font-weight: 500;
+}
+.announce-tag {
+  background: #FEF3C7;
+  color: #92400E;
+  border: 1px solid #FCD34D;
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+/* Clean Square-ish Status Strip & Meta Subline inside Project Cards */
+.prj-status-strip {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #FAF8F5;
+  border: 1px solid var(--line);
+  font-size: 0.72rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+.prj-meta-subline {
+  margin-top: 4px;
+  font-size: 0.71rem;
+  font-weight: 400;
+  color: var(--muted);
 }

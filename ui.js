@@ -1285,6 +1285,9 @@ function renderHomeDashboardHtml() {
   const undecidedCount = visTsks.filter(t => taskStage(t) === 'Raay').length;
   const due7 = next7DaysPakkaCount();
   const overdueN = overduePakkaTasks().length;
+  const annHtml = (APP.announcementEnabled && APP.announcementText)
+    ? `<div class="announce-bar"><span class="announce-tag">Notice</span><span>${esc(APP.announcementText)}</span></div>`
+    : '';
   const overdueHtml = overdueN > 0
     ? `<button class="overdue-bar overdue-blink" onclick="openOverdueView()"><span>⚠ ${overdueN} kaam ki tarikh nikal gayi (Overdue)</span><span>Dekhein ›</span></button>`
     : '';
@@ -1320,6 +1323,7 @@ function renderHomeDashboardHtml() {
       <div id="heroHms" class="hero-hms">${String(p.hours).padStart(2,'0')}h : ${String(p.mins).padStart(2,'0')}m : ${String(p.secs).padStart(2,'0')}s</div>
     </div>
     ${renderInviteStripHtml()}
+    ${annHtml}
     ${overdueHtml}
     ${moneyRowHtml}
     <div class="home-stats">
@@ -1403,12 +1407,6 @@ function renderHomeView() {
       ? visPrjs.filter(p => String(p.naam || '').toLowerCase().includes(qPrj) || String(p.note || '').toLowerCase().includes(qPrj))
       : visPrjs;
 
-    const allNonArch = visTsks.filter(t => taskStage(t) !== 'Archive');
-    const totPrjs = visPrjs.length;
-    const totUndecided = allNonArch.filter(t => taskStage(t) === 'Raay').length;
-    const totTodo = allNonArch.filter(t => taskStage(t) === 'Pakka').length;
-    const totOverdue = allNonArch.filter(t => typeof isTaskOverdue === 'function' && isTaskOverdue(t)).length;
-
     const rows = filteredPrjs.map((pr, idx) => {
       const dateShort = formatDayMon(pr.tarikh);
       const money = projectMoneyTotals(pr.project_id);
@@ -1418,85 +1416,76 @@ function renderHomeView() {
       const doneN = prjTasks.filter(t => taskStage(t) === 'Ho gaya').length;
       const overdueN = prjTasks.filter(t => typeof isTaskOverdue === 'function' && isTaskOverdue(t)).length;
 
+      const filesCount = (APP.files || []).filter(f => f.project_id === pr.project_id).length;
+      const notesCount = ((APP.notesByProject && APP.notesByProject[pr.project_id]) || []).length;
+
       const moneyChipHtml = money.hasMoney
-        ? `<span class="prj-money-chip-sm"><span class="m-diya">${esc(roundDiyaFloorK(money.paid))}</span><span class="m-sep">/</span><span class="m-tay">${esc(roundTayCeilK(money.budget))}</span></span>`
+        ? `<span class="prj-money-chip-sm" style="font-weight:400;"><span class="m-diya" style="font-weight:500;">${esc(roundDiyaFloorK(money.paid))}</span><span class="m-sep">/</span><span class="m-tay" style="font-weight:400;">${esc(roundTayCeilK(money.budget))}</span></span>`
         : '';
 
       const overdueChip = overdueN > 0 ? `<span class="overdue-date-blink">⚠ ${overdueN}</span>` : '';
-      const countParts = [];
-      if (undecidedN > 0) countParts.push(`${undecidedN} undecided`);
-      if (todoN > 0) countParts.push(`${todoN} to do`);
-      if (!countParts.length && doneN > 0) countParts.push(`${doneN} done`);
-      const statusChip = countParts.length
-        ? `<span class="prj-task-stat" style="font-weight:500;">${esc(countParts.join(' · '))}</span>`
+      const ringHtml = money.hasMoney
+        ? `<span class="rupee-ring-btn" style="--pct:${money.pct}%; width:26px; height:26px;" title="${money.pct}% Paid"><span style="font-size:0.72rem;">₹</span></span>`
         : '';
 
-      const rightHtml = `
-        <div style="display:flex; align-items:center; gap:6px;">
-          ${overdueChip}
-          ${statusChip}
-          <span class="rec-chev">›</span>
-        </div>
-      `;
+      const stripParts = [
+        `<span style="color:${undecidedN > 0 ? 'var(--no)' : 'var(--muted)'};">${undecidedN} undecided</span>`,
+        `<span>${todoN} to do</span>`,
+        `<span style="color:${overdueN > 0 ? '#DC2626' : 'var(--muted)'};">${overdueN} overdue</span>`,
+        `<span style="color:${doneN > 0 ? 'var(--ok)' : 'var(--muted)'};">${doneN} done</span>`
+      ];
+
+      const metaIconsParts = [];
+      if (filesCount > 0) metaIconsParts.push(`<span>Files: ${filesCount}</span>`);
+      if (notesCount > 0) metaIconsParts.push(`<span>Notes: ${notesCount}</span>`);
 
       return `
         <button type="button" class="rec-row ${idx % 2 === 1 ? 'rec-row-alt' : ''} ${overdueN > 0 ? 'row-overdue' : ''}"
+          style="align-items:flex-start;"
           onpointerdown="startProjectHold('${esc(pr.project_id)}')"
           onpointerup="cancelProjectHold()"
           onpointerleave="cancelProjectHold()"
           onpointercancel="cancelProjectHold()"
           oncontextmenu="event.preventDefault(); cancelProjectHold(); openProjectQuickSummaryModal('${esc(pr.project_id)}')"
           onclick="handleProjectRowClick('${esc(pr.project_id)}')">
-          <div class="prj-left">
-            <div class="prj-folder" aria-hidden="true">
-              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <div class="prj-left" style="align-items:flex-start;">
+            <div class="prj-folder" style="margin-top:2px;" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
               </svg>
             </div>
             <div style="min-width:0; flex:1;">
               <div class="rec-name prj-title-1line">${esc(pr.naam)}</div>
               ${(dateShort || moneyChipHtml) ? `
-                <div class="task-meta-line">
-                  ${dateShort ? `<span class="task-meta-date-short">${esc(dateShort)}</span>` : ''}
+                <div class="task-meta-line" style="margin-top:3px;">
+                  ${dateShort ? `<span class="task-meta-date-short" style="font-weight:400;">${esc(dateShort)}</span>` : ''}
                   ${dateShort && moneyChipHtml ? '<span>·</span>' : ''}
                   ${moneyChipHtml}
                 </div>` : ''}
+              <div class="prj-status-strip">
+                ${stripParts.join(' · ')}
+              </div>
+              ${metaIconsParts.length ? `
+                <div class="prj-meta-subline">${metaIconsParts.join(' · ')}</div>
+              ` : ''}
             </div>
           </div>
-          <div class="rec-right">${rightHtml}</div>
+          <div class="rec-right" style="margin-top:2px;">
+            <div style="display:flex; align-items:center; gap:6px;">
+              ${overdueChip}
+              ${ringHtml}
+              <span class="rec-chev">›</span>
+            </div>
+          </div>
         </button>
       `;
     }).join('');
 
-    const canExport = !(typeof isRestrictedReadOnlyRole === 'function' && isRestrictedReadOnlyRole());
-
     bodyHtml = `
-      <div class="four-stat-grid" style="margin-bottom:10px;">
-        <button type="button" class="stat-box-btn" onclick="openProjectsSummaryBucketModal('all')">
-          <span class="stat-lbl">Projects</span>
-          <span class="stat-num">${totPrjs}</span>
-        </button>
-        <button type="button" class="stat-box-btn" onclick="openProjectsSummaryBucketModal('undecided')">
-          <span class="stat-lbl">Undecided</span>
-          <span class="stat-num" style="color:var(--no);">${totUndecided}</span>
-        </button>
-        <button type="button" class="stat-box-btn" onclick="openProjectsSummaryBucketModal('todo')">
-          <span class="stat-lbl">To Do</span>
-          <span class="stat-num" style="color:var(--accent);">${totTodo}</span>
-        </button>
-        <button type="button" class="stat-box-btn" onclick="openProjectsSummaryBucketModal('overdue')">
-          <span class="stat-lbl">Overdue</span>
-          <span class="stat-num" style="color:#DC2626;">${totOverdue}</span>
-        </button>
-      </div>
-
-      <div style="display:flex; gap:6px; align-items:center; margin-bottom:10px;">
-        <input class="modal-inp adm-search" style="margin-bottom:0; flex:1;" value="${esc(APP.projectSearchQuery || '')}"
+      <div style="margin-bottom:10px;">
+        <input class="modal-inp adm-search" style="margin-bottom:0;" value="${esc(APP.projectSearchQuery || '')}"
           oninput="APP.projectSearchQuery=this.value; renderHomeView();" placeholder="Project khojein..." />
-        ${canExport ? `<button type="button" class="hdr-act-btn" style="height:40px; border-radius:10px;"
-          onclick="openExportModal(true, 'prj_hisaab')" title="Projects Export">⬇ Export</button>` : ''}
       </div>
-
       <div class="recycler">${rows || '<div class="empty-state">Koi project nahi mila.</div>'}</div>
     `;
   }
