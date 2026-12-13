@@ -3,6 +3,7 @@ const EXPORT_STATE = {
   selectedType: 'full',
   // Multi-select arrays ([] means ALL)
   selectedProjects: [],
+  selectedWorkType: 'all',
   selectedBatches: [],
   selectedLocations: [],
   memberFilter: 'all',
@@ -447,7 +448,13 @@ function renderDetailedTasksTable(tasks, prjMap, showPrjCol) {
     const dt = formatDayMon(t.tarikh) || '—';
     const parchiHtml = receiptSquareThumbsHtml(t.project_id, t.task_id, null);
     const chkList = EXPORT_STATE.includeChecklist && Array.isArray(t.checklist) && t.checklist.length
-      ? `<div style="font-size:10px; color:#3F3F46; margin-top:3px;">${t.checklist.map(c => `${c.done ? '☑' : '☐'} ${esc(c.text)}`).join(' · ')}</div>`
+      ? `<div style="margin-top:4px; padding-left:6px; border-left:2px solid #E4DFD7;">
+          ${t.checklist.map(c => {
+            const clippedTxt = String(c.text || '').length > 36 ? String(c.text).slice(0, 33) + '...' : String(c.text || '');
+            const amtPart = EXPORT_STATE.includeMoneyCols && Number(c.budget) > 0 ? ` — <b>${formatINR(c.budget)}</b>` : '';
+            return `<div style="font-size:10px; color:#3F3F46; line-height:1.4;">${c.done ? '☑' : '☐'} ${esc(clippedTxt)}${amtPart}</div>`;
+          }).join('')}
+        </div>`
       : '';
 
     return `
@@ -513,6 +520,9 @@ function buildReportSectionsHtml(type) {
       if (st === 'Raay' && !EXPORT_STATE.includePending) return false;
       if (st === 'Pakka' && !EXPORT_STATE.includeTodo) return false;
       if (st === 'Ho gaya' && !EXPORT_STATE.includeDone) return false;
+      if (EXPORT_STATE.selectedWorkType && EXPORT_STATE.selectedWorkType !== 'all') {
+        if (typeof normWorkType === 'function' && normWorkType(t.work_type) !== EXPORT_STATE.selectedWorkType) return false;
+      }
       return scopedPids.has(t.project_id);
     });
     if (EXPORT_STATE.memberFilter !== 'all') {
@@ -1108,6 +1118,69 @@ function openProjectExportDialog(pid) {
     <div class="paise-grid">
       <button type="button" class="btn-primary" onclick="closeModal(); EXPORT_STATE.selectedType='full'; runExport('pdf')">📄 PDF Report</button>
       <button type="button" class="btn-ghost" onclick="closeModal(); EXPORT_STATE.selectedType='full'; runExport('image')">🖼️ Image (PNG)</button>
+    </div>
+  `);
+}
+
+function openKaamTabExportDialog() {
+  const curWt = typeof KAAM_WORK_TYPE !== 'undefined' ? KAAM_WORK_TYPE : 'all';
+  EXPORT_STATE.selectedProjects = [];
+  EXPORT_STATE.selectedWorkType = curWt;
+
+  openModal(`
+    <div class="inv-modal-head">
+      <h3 class="modal-title" style="margin:0;">Export Kaam List</h3>
+      <button type="button" class="inv-modal-close" onclick="closeModal()">✕</button>
+    </div>
+
+    <label class="modal-lbl">Kaam ka Prakar:</label>
+    <select class="modal-sel" onchange="updateExportState('selectedWorkType', this.value)">
+      <option value="all" ${curWt === 'all' ? 'selected' : ''}>All Types</option>
+      <option value="Booking" ${curWt === 'Booking' ? 'selected' : ''}>Booking</option>
+      <option value="Shopping" ${curWt === 'Shopping' ? 'selected' : ''}>Shopping</option>
+      <option value="Ghar" ${curWt === 'Ghar' ? 'selected' : ''}>Ghar Taiyari</option>
+    </select>
+
+    <label class="modal-lbl">Status Filter:</label>
+    <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px;">
+      <label class="exp-pill-chk">
+        <input type="checkbox" ${EXPORT_STATE.includePending ? 'checked' : ''}
+          onchange="updateExportState('includePending', this.checked)" />
+        <span>⏳ Pending</span>
+      </label>
+      <label class="exp-pill-chk">
+        <input type="checkbox" ${EXPORT_STATE.includeTodo ? 'checked' : ''}
+          onchange="updateExportState('includeTodo', this.checked)" />
+        <span>📌 To Do</span>
+      </label>
+      <label class="exp-pill-chk">
+        <input type="checkbox" ${EXPORT_STATE.includeDone ? 'checked' : ''}
+          onchange="updateExportState('includeDone', this.checked)" />
+        <span>✅ Done</span>
+      </label>
+    </div>
+
+    <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:12px;">
+      <label class="exp-chk-row">
+        <input type="checkbox" ${EXPORT_STATE.includeMoneyCols ? 'checked' : ''}
+          onchange="updateExportState('includeMoneyCols', this.checked)" />
+        <span>💰 Hisaab (Tay / Diya / Baaki) columns</span>
+      </label>
+      <label class="exp-chk-row">
+        <input type="checkbox" ${EXPORT_STATE.includeChecklist ? 'checked' : ''}
+          onchange="updateExportState('includeChecklist', this.checked)" />
+        <span>☑ Sub-tasks (Decided amount ke saath)</span>
+      </label>
+      <label class="exp-chk-row">
+        <input type="checkbox" ${EXPORT_STATE.includeReceiptThumb ? 'checked' : ''}
+          onchange="updateExportState('includeReceiptThumb', this.checked)" />
+        <span>🖼️ Attached Parchi (Square Box Preview)</span>
+      </label>
+    </div>
+
+    <div class="paise-grid">
+      <button type="button" class="btn-primary" onclick="closeModal(); EXPORT_STATE.selectedType='task_hisaab'; runExport('pdf')">📄 PDF Report</button>
+      <button type="button" class="btn-ghost" onclick="closeModal(); EXPORT_STATE.selectedType='task_hisaab'; runExport('image')">🖼️ Image (PNG)</button>
     </div>
   `);
 }

@@ -504,15 +504,20 @@ function renderHomeKaamHtml() {
   const todoN = nonArchived.filter(t => taskStage(t) === 'Pakka').length;
   const undN = nonArchived.filter(t => taskStage(t) === 'Raay').length;
   const doneN = nonArchived.filter(t => taskStage(t) === 'Ho gaya').length;
+
+  const bookN = nonArchived.filter(t => normWorkType(t.work_type) === 'Booking').length;
+  const shopN = nonArchived.filter(t => normWorkType(t.work_type) === 'Shopping').length;
+  const gharN = nonArchived.filter(t => normWorkType(t.work_type) === 'Ghar').length;
+
   const f = KAAM_FILTER;
   const wt = KAAM_WORK_TYPE;
 
   const wtChips = [
-    { id: 'all', lbl: 'All Types' },
-    { id: 'Booking', lbl: 'Booking' },
-    { id: 'Shopping', lbl: 'Shopping' },
-    { id: 'Ghar', lbl: 'Ghar Taiyari' }
-  ].map(x => `<button type="button" class="tab-pill ${wt === x.id ? 'active' : ''}" style="padding:5px 11px; font-size:0.78rem;" onclick="setKaamWorkType('${x.id}')">${x.lbl}</button>`).join('');
+    { id: 'all', lbl: 'All', cnt: totalN },
+    { id: 'Booking', lbl: 'Booking', cnt: bookN },
+    { id: 'Shopping', lbl: 'Shopping', cnt: shopN },
+    { id: 'Ghar', lbl: 'Ghar Taiyari', cnt: gharN }
+  ].map(x => `<button type="button" class="wt-sub-chip ${wt === x.id ? 'active' : ''}" onclick="setKaamWorkType('${x.id}')">${x.lbl} <span class="wt-cnt">${x.cnt}</span></button>`).join('');
 
   return `
     <div class="four-stat-grid" style="margin-bottom:10px;">
@@ -534,13 +539,13 @@ function renderHomeKaamHtml() {
       </button>
     </div>
 
-    <div style="display:flex; gap:6px; overflow-x:auto; margin-bottom:10px;">${wtChips}</div>
+    <div class="wt-sub-bar">${wtChips}</div>
 
     <div style="display:flex; gap:6px; align-items:center; margin-bottom:10px;">
       <input class="modal-inp adm-search" style="margin-bottom:0; flex:1;" value="${esc(KAAM_QUERY)}"
         oninput="setKaamQuery(this.value)" placeholder="Kaam ya zimmedar khojein..." />
       ${!(typeof isRestrictedReadOnlyRole === 'function' && isRestrictedReadOnlyRole()) ? `<button type="button" class="hdr-act-btn" style="height:40px; border-radius:10px;"
-        onclick="openExportModal(true, 'task_hisaab')" title="Kaam Export">⬇ Export</button>` : ''}
+        onclick="openKaamTabExportDialog()" title="Kaam Export">⬇ Export</button>` : ''}
     </div>
 
     <div id="kaamListMount">${renderKaamFilteredListHtml()}</div>
@@ -549,6 +554,7 @@ function renderHomeKaamHtml() {
 
 function renderTasksHtml(pid) {
   const rawList = APP.tasks.filter(t => t.project_id === pid);
+  const nonArch = rawList.filter(t => taskStage(t) !== 'Archive');
   const wt = PRJ_WORK_TYPE;
   const filtered = wt === 'all' ? rawList : rawList.filter(t => normWorkType(t.work_type) === wt);
   const list = filtered.slice().sort((a, b) => {
@@ -557,13 +563,17 @@ function renderTasksHtml(pid) {
     return compareByDateAsc(a, b);
   });
 
-  const hasAnyWorkTypes = rawList.some(t => Boolean(normWorkType(t.work_type)));
+  const bookN = nonArch.filter(t => normWorkType(t.work_type) === 'Booking').length;
+  const shopN = nonArch.filter(t => normWorkType(t.work_type) === 'Shopping').length;
+  const gharN = nonArch.filter(t => normWorkType(t.work_type) === 'Ghar').length;
+
+  const hasAnyWorkTypes = nonArch.some(t => Boolean(normWorkType(t.work_type)));
   const filterBar = hasAnyWorkTypes ? `
-    <div style="max-width:820px; margin:0 auto 10px; display:flex; gap:6px; overflow-x:auto;">
-      <button type="button" class="tab-pill ${wt === 'all' ? 'active' : ''}" style="padding:5px 11px; font-size:0.78rem;" onclick="setPrjWorkType('all')">All</button>
-      <button type="button" class="tab-pill ${wt === 'Booking' ? 'active' : ''}" style="padding:5px 11px; font-size:0.78rem;" onclick="setPrjWorkType('Booking')">Booking</button>
-      <button type="button" class="tab-pill ${wt === 'Shopping' ? 'active' : ''}" style="padding:5px 11px; font-size:0.78rem;" onclick="setPrjWorkType('Shopping')">Shopping</button>
-      <button type="button" class="tab-pill ${wt === 'Ghar' ? 'active' : ''}" style="padding:5px 11px; font-size:0.78rem;" onclick="setPrjWorkType('Ghar')">Ghar Taiyari</button>
+    <div class="wt-sub-bar" style="max-width:820px; margin:0 auto 10px;">
+      <button type="button" class="wt-sub-chip ${wt === 'all' ? 'active' : ''}" onclick="setPrjWorkType('all')">All <span class="wt-cnt">${nonArch.length}</span></button>
+      <button type="button" class="wt-sub-chip ${wt === 'Booking' ? 'active' : ''}" onclick="setPrjWorkType('Booking')">Booking <span class="wt-cnt">${bookN}</span></button>
+      <button type="button" class="wt-sub-chip ${wt === 'Shopping' ? 'active' : ''}" onclick="setPrjWorkType('Shopping')">Shopping <span class="wt-cnt">${shopN}</span></button>
+      <button type="button" class="wt-sub-chip ${wt === 'Ghar' ? 'active' : ''}" onclick="setPrjWorkType('Ghar')">Ghar Taiyari <span class="wt-cnt">${gharN}</span></button>
     </div>
   ` : '';
 
@@ -572,15 +582,24 @@ function renderTasksHtml(pid) {
 }
 
 // ==========================================
-// SUB-TASK CHECKLIST ACTIONS (Inside Task Detail Page)
+// SUB-TASK CHECKLIST ACTIONS (Clean Modal + Decided Amount Auto-Sum)
 // ==========================================
+function syncParentBudgetFromChecklist(t, list) {
+  const sumSubBudget = (list || []).reduce((s, item) => s + (Number(item && item.budget) || 0), 0);
+  if (sumSubBudget > 0) {
+    t.budget = sumSubBudget;
+    return sumSubBudget;
+  }
+  return t.budget;
+}
+
 async function toggleTaskChecklistItem(taskId, idx) {
   if (!requireOnlineAction()) return;
   const t = APP.tasks.find(x => x.task_id === taskId);
   if (!t || !canEditProject(t.project_id)) return;
   const list = taskChecklistItems(t).slice();
   if (!list[idx]) return;
-  list[idx] = { text: list[idx].text, done: !list[idx].done };
+  list[idx] = { ...list[idx], done: !list[idx].done };
   t.checklist = list;
   saveCache();
   renderProjectView();
@@ -588,20 +607,63 @@ async function toggleTaskChecklistItem(taskId, idx) {
   if (error) showToast('Checklist save nahi hua');
 }
 
-async function addTaskChecklistItem(taskId) {
+function openAddSubTaskModal(taskId, editIdx = -1) {
   if (!requireOnlineAction()) return;
   const t = APP.tasks.find(x => x.task_id === taskId);
   if (!t || !canEditProject(t.project_id)) return;
-  const inp = document.getElementById('newChkItemInp');
-  const txt = (inp && inp.value || '').trim();
-  if (!txt) return;
-  inp.value = '';
-  const list = taskChecklistItems(t).concat({ text: txt, done: false });
+  const list = taskChecklistItems(t);
+  const existing = editIdx >= 0 ? list[editIdx] : null;
+
+  openModal(`
+    <div class="inv-modal-head">
+      <h3 class="modal-title" style="margin:0;">${existing ? 'Sub-task Edit' : 'Naya Sub-task'}</h3>
+      <button type="button" class="inv-modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="task-sub" style="margin-bottom:8px;">${esc(t.kaam)}</div>
+    <label class="modal-lbl">Sub-task / Saman ka Naam *</label>
+    <input id="mSubTaskTxt" class="modal-inp" value="${esc(existing ? existing.text : '')}" placeholder="Jaise: Aata 50kg, Car Sajawat..." />
+    <label class="modal-lbl">Decided Amount / Tay Rakam (₹ Optional)</label>
+    <input id="mSubTaskAmt" type="number" min="0" class="modal-inp" value="${existing && existing.budget ? existing.budget : ''}" placeholder="0" />
+    <div class="modal-actions">
+      <button type="button" class="btn-ghost" onclick="closeModal()">Cancel</button>
+      <button id="saveSubTaskBtn" type="button" class="btn-primary" onclick="saveTaskChecklistModal('${esc(taskId)}', ${editIdx})">Save</button>
+    </div>
+  `);
+  setTimeout(() => {
+    const inp = document.getElementById('mSubTaskTxt');
+    if (inp) inp.focus();
+  }, 40);
+}
+
+async function saveTaskChecklistModal(taskId, editIdx) {
+  const t = APP.tasks.find(x => x.task_id === taskId);
+  if (!t || !canEditProject(t.project_id)) return;
+  const text = (document.getElementById('mSubTaskTxt')?.value || '').trim();
+  if (!text) return showToast('Sub-task ka naam likhein');
+  const rawAmt = document.getElementById('mSubTaskAmt')?.value || '';
+  const budget = rawAmt !== '' && Number(rawAmt) > 0 ? Number(rawAmt) : null;
+
+  const list = taskChecklistItems(t).slice();
+  if (editIdx >= 0 && list[editIdx]) {
+    list[editIdx] = { ...list[editIdx], text, budget };
+  } else {
+    list.push({ id: 'SUB-' + Date.now().toString(36).toUpperCase(), text, budget, done: false });
+  }
+
+  const nextParentBudget = syncParentBudgetFromChecklist(t, list);
+  const btn = document.getElementById('saveSubTaskBtn');
+  setBtnBusy(btn, true, 'Save...');
+  const { error } = await sb.from('tasks')
+    .update({ checklist: list, budget: nextParentBudget })
+    .eq('task_id', taskId);
+  setBtnBusy(btn, false);
+  if (error) return showToast('Save fail: ' + (error.message || 'error'));
+
   t.checklist = list;
   saveCache();
+  closeModal();
+  showToast('Saved');
   renderProjectView();
-  const { error } = await sb.from('tasks').update({ checklist: list }).eq('task_id', taskId);
-  if (error) showToast('Checklist save nahi hua');
 }
 
 async function removeTaskChecklistItem(taskId, idx) {
@@ -609,10 +671,11 @@ async function removeTaskChecklistItem(taskId, idx) {
   const t = APP.tasks.find(x => x.task_id === taskId);
   if (!t || !canEditProject(t.project_id)) return;
   const list = taskChecklistItems(t).filter((_, i) => i !== idx);
+  const nextParentBudget = syncParentBudgetFromChecklist(t, list);
   t.checklist = list;
   saveCache();
   renderProjectView();
-  const { error } = await sb.from('tasks').update({ checklist: list }).eq('task_id', taskId);
+  const { error } = await sb.from('tasks').update({ checklist: list, budget: nextParentBudget }).eq('task_id', taskId);
   if (error) showToast('Checklist update nahi hua');
 }
 
@@ -790,15 +853,15 @@ function renderTaskDetailPageHtml(prj, t) {
       ? 'tsk-st-done'
       : (st === 'Pakka' ? 'tsk-st-pakka' : (st === 'Archive' ? 'tsk-st-arch' : 'tsk-st-raay'));
 
-    const chkRowsHtml = chkItems.map((item, idx) => `
-      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 0; border-bottom:1px solid var(--line);">
-        <label style="display:flex; align-items:center; gap:8px; cursor:pointer; flex:1; min-width:0; font-size:0.9rem; ${item.done ? 'text-decoration:line-through; color:var(--muted);' : 'font-weight:600;'}">
-          <input type="checkbox" ${item.done ? 'checked' : ''} ${canEdit ? '' : 'disabled'}
-            onchange="toggleTaskChecklistItem('${esc(t.task_id)}', ${idx})"
-            style="width:17px; height:17px; accent-color:var(--ok); flex-shrink:0;" />
-          <span>${esc(item.text)}</span>
-        </label>
-        ${canEdit ? `<button type="button" class="adm-act-btn" style="width:24px; height:24px; font-size:0.8rem;"
+    const subRowsHtml = chkItems.map((item, idx) => `
+      <div class="sub-tsk-row">
+        <button type="button" class="task-chk gst-chk-sm ${item.done ? 'checked' : ''}"
+          ${canEdit ? `onclick="toggleTaskChecklistItem('${esc(t.task_id)}', ${idx})"` : 'disabled'}>${item.done ? '✓' : ''}</button>
+        <div class="sub-tsk-title ${item.done ? 'done' : ''}" ${canEdit ? `onclick="openAddSubTaskModal('${esc(t.task_id)}', ${idx})"` : ''}>
+          ${esc(item.text)}
+        </div>
+        ${item.budget ? `<span class="tsk-money-chip-sm">${formatINR(item.budget)}</span>` : ''}
+        ${canEdit ? `<button type="button" class="adm-act-btn" style="width:24px; height:24px; font-size:0.78rem;"
           onclick="removeTaskChecklistItem('${esc(t.task_id)}', ${idx})">✕</button>` : ''}
       </div>
     `).join('');
@@ -807,10 +870,11 @@ function renderTaskDetailPageHtml(prj, t) {
       const dt = formatDayMon(p.paid_on) || formatDateIN(p.paid_on) || '—';
       const by = resolvePersonName(p.paid_by, p.paid_by_name) || '—';
       const hasRec = typeof projectFilesFor === 'function' && projectFilesFor(prj.project_id, null, p.pay_id).length > 0;
+      const subTag = p.sub_task_label ? `<div style="font-size:0.72rem; color:var(--accent); font-weight:600;">↳ ${esc(p.sub_task_label)}</div>` : '';
       return `
         <tr onclick="openPaymentDetailModal('${esc(p.pay_id)}')">
           <td class="ht-date">${esc(dt)}</td>
-          <td class="ht-desc">${esc(by)}${p.paid_to ? ` → ${esc(p.paid_to)}` : ''}${hasRec ? ' 📎' : ''}</td>
+          <td class="ht-desc">${esc(by)}${p.paid_to ? ` → ${esc(p.paid_to)}` : ''}${hasRec ? ' 📎' : ''}${subTag}</td>
           <td class="ht-amt">${formatINR(p.amount)}</td>
         </tr>
       `;
@@ -851,22 +915,6 @@ function renderTaskDetailPageHtml(prj, t) {
                 onclick="toggleTaskNoteExpand()" title="Poora padhne ke liye tap karein">${esc(t.note)}</div>
             ` : ''}
 
-            <div style="margin-top:12px; padding:10px 12px; border-radius:12px; background:#FAF8F5; border:1px solid var(--line);">
-              <div style="font-size:0.82rem; font-weight:800; color:var(--accent); margin-bottom:4px;">
-                ☑ Sub-Tasks / Saman Checklist (${chkItems.filter(x => x.done).length}/${chkItems.length})
-              </div>
-              ${chkRowsHtml || '<div class="task-sub" style="margin:2px 0 6px;">Koi sub-task nahi hai — neeche se chhote saman jodein.</div>'}
-              ${canEdit ? `
-                <div style="display:flex; gap:6px; margin-top:8px;">
-                  <input id="newChkItemInp" class="modal-inp" style="margin-bottom:0; height:36px; font-size:0.86rem;"
-                    placeholder="Chhota saman ya sub-task likhein..."
-                    onkeydown="if(event.key==='Enter'){event.preventDefault();addTaskChecklistItem('${esc(t.task_id)}');}" />
-                  <button type="button" class="btn-primary" style="padding:0 14px; height:36px; font-size:0.82rem;"
-                    onclick="addTaskChecklistItem('${esc(t.task_id)}')">+ Add</button>
-                </div>
-              ` : ''}
-            </div>
-
             ${hasMoneyInfo ? `
               <div class="money-ro-grid three-cols" style="margin-top:12px;">
                 <div class="money-ro">
@@ -885,6 +933,19 @@ function renderTaskDetailPageHtml(prj, t) {
             ` : ''}
 
             ${filesStripHtml}
+          </div>
+
+          <div class="tsk-hisaab-sec">
+            <div class="tsk-hisaab-head">
+              <b>Sub-Tasks (${chkItems.filter(x => x.done).length}/${chkItems.length})</b>
+              ${canEdit ? `
+                <button type="button" class="hdr-act-btn" style="padding:6px 12px; font-size:0.8rem;"
+                  onclick="openAddSubTaskModal('${esc(t.task_id)}')">+ Sub-task jodein</button>
+              ` : ''}
+            </div>
+            <div class="recycler">
+              ${subRowsHtml || '<div class="empty-state" style="padding:14px 12px;">Koi sub-task nahi hai.</div>'}
+            </div>
           </div>
 
           <div class="tsk-hisaab-sec">

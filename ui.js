@@ -456,24 +456,29 @@ function goHome(forceHomeTab = false) {
   }
 
   if (typeof EXPORT_STATE !== 'undefined' && EXPORT_STATE.open) {
-    if (isRestrictedReadOnlyRole()) {
-      EXPORT_STATE.open = false;
-      APP.homeTab = 'home';
-      history.replaceState(null, '', '/home');
-    } else {
-      if (location.pathname !== '/export') {
-        history.replaceState({ exportPage: true }, '', '/export');
-      }
-      syncHeaderMode(null);
-      syncBottomNav(false);
-      prjView.classList.add('hidden');
-      home.classList.remove('hidden', 'has-bnav');
-      home.style.padding = '0';
-      home.style.display = 'flex';
-      home.style.flexDirection = 'column';
-      home.innerHTML = renderExportPageView();
-      return;
+    if (location.pathname !== '/export') {
+      history.replaceState({ exportPage: true }, '', '/export');
     }
+    syncHeaderMode(null);
+    syncBottomNav(false);
+    prjView.classList.add('hidden');
+    home.classList.remove('hidden', 'has-bnav');
+    home.style.padding = '0';
+    home.style.display = 'flex';
+    home.style.flexDirection = 'column';
+    if (isRestrictedReadOnlyRole()) {
+      home.innerHTML = `
+        <div class="ws-body" style="display:flex; align-items:center; justify-content:center;">
+          <div class="gate-card">
+            <h2 class="gate-title">Aapko iski anumati nahi hai</h2>
+            <p class="gate-sub">Report Export sirf Admin aur Members ke liye uplabdh hai.</p>
+          </div>
+        </div>
+      `;
+    } else {
+      home.innerHTML = renderExportPageView();
+    }
+    return;
   }
 
   if (typeof AI_STATE !== 'undefined' && AI_STATE.open) {
@@ -745,24 +750,29 @@ function syncHeaderAction(prj) {
   }
 
   if (typeof EXPORT_STATE !== 'undefined' && EXPORT_STATE.open) {
-    if (isRestrictedReadOnlyRole()) {
-      EXPORT_STATE.open = false;
-      APP.homeTab = 'home';
-      history.replaceState(null, '', '/home');
-    } else {
-      if (location.pathname !== '/export') {
-        history.replaceState({ exportPage: true }, '', '/export');
-      }
-      syncHeaderMode(null);
-      syncBottomNav(false);
-      prjView.classList.add('hidden');
-      home.classList.remove('hidden', 'has-bnav');
-      home.style.padding = '0';
-      home.style.display = 'flex';
-      home.style.flexDirection = 'column';
-      home.innerHTML = renderExportPageView();
-      return;
+    if (location.pathname !== '/export') {
+      history.replaceState({ exportPage: true }, '', '/export');
     }
+    syncHeaderMode(null);
+    syncBottomNav(false);
+    prjView.classList.add('hidden');
+    home.classList.remove('hidden', 'has-bnav');
+    home.style.padding = '0';
+    home.style.display = 'flex';
+    home.style.flexDirection = 'column';
+    if (isRestrictedReadOnlyRole()) {
+      home.innerHTML = `
+        <div class="ws-body" style="display:flex; align-items:center; justify-content:center;">
+          <div class="gate-card">
+            <h2 class="gate-title">Aapko iski anumati nahi hai</h2>
+            <p class="gate-sub">Report Export sirf Admin aur Members ke liye uplabdh hai.</p>
+          </div>
+        </div>
+      `;
+    } else {
+      home.innerHTML = renderExportPageView();
+    }
+    return;
   }
 
   if (typeof AI_STATE !== 'undefined' && AI_STATE.open) {
@@ -1046,29 +1056,24 @@ function renderAll() {
 
   if (!_initialDeepRouteHandled) {
     _initialDeepRouteHandled = true;
-    if (typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open) {
-      if (isAdminUser()) { openAdminPortal(false); return; }
-      ADMIN_STATE.open = false;
-      APP.homeTab = 'home';
-      history.replaceState(null, '', '/home');
+    if (typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open && isAdminUser()) {
+      openAdminPortal(false);
+      return;
     }
-    if (typeof ACTIVITY_STATE !== 'undefined' && ACTIVITY_STATE.open) {
-      if (!(typeof isLimitedUser === 'function' && isLimitedUser())) { openActivityLog(false); return; }
-      ACTIVITY_STATE.open = false;
-      APP.homeTab = 'home';
-      history.replaceState(null, '', '/home');
+    if (typeof ACTIVITY_STATE !== 'undefined' && ACTIVITY_STATE.open && !(typeof isLimitedUser === 'function' && isLimitedUser())) {
+      openActivityLog(false);
+      return;
     }
-    if (typeof INVITE_STUDIO_STATE !== 'undefined' && INVITE_STUDIO_STATE.open) {
-      if (canEditInviteStudio()) { openInviteStudio(false); return; }
-      INVITE_STUDIO_STATE.open = false;
-      APP.homeTab = 'home';
-      history.replaceState(null, '', '/home');
+    if (typeof INVITE_STUDIO_STATE !== 'undefined' && INVITE_STUDIO_STATE.open && canEditInviteStudio()) {
+      openInviteStudio(false);
+      return;
     }
     if (typeof EXPORT_STATE !== 'undefined' && EXPORT_STATE.open) {
-      if (!isRestrictedReadOnlyRole()) { openExportModal(false); return; }
-      EXPORT_STATE.open = false;
-      APP.homeTab = 'home';
-      history.replaceState(null, '', '/home');
+      if (!isRestrictedReadOnlyRole()) {
+        openExportModal(false);
+        return;
+      }
+      // Stay on /export and let renderAll() show the clear unauthorized message
     }
   }
 
@@ -1122,24 +1127,29 @@ function renderAll() {
   }
 
   if (typeof EXPORT_STATE !== 'undefined' && EXPORT_STATE.open) {
-    if (isRestrictedReadOnlyRole()) {
-      EXPORT_STATE.open = false;
-      APP.homeTab = 'home';
-      history.replaceState(null, '', '/home');
-    } else {
-      if (location.pathname !== '/export') {
-        history.replaceState({ exportPage: true }, '', '/export');
-      }
-      syncHeaderMode(null);
-      syncBottomNav(false);
-      prjView.classList.add('hidden');
-      home.classList.remove('hidden', 'has-bnav');
-      home.style.padding = '0';
-      home.style.display = 'flex';
-      home.style.flexDirection = 'column';
-      home.innerHTML = renderExportPageView();
-      return;
+    if (location.pathname !== '/export') {
+      history.replaceState({ exportPage: true }, '', '/export');
     }
+    syncHeaderMode(null);
+    syncBottomNav(false);
+    prjView.classList.add('hidden');
+    home.classList.remove('hidden', 'has-bnav');
+    home.style.padding = '0';
+    home.style.display = 'flex';
+    home.style.flexDirection = 'column';
+    if (isRestrictedReadOnlyRole()) {
+      home.innerHTML = `
+        <div class="ws-body" style="display:flex; align-items:center; justify-content:center;">
+          <div class="gate-card">
+            <h2 class="gate-title">Aapko iski anumati nahi hai</h2>
+            <p class="gate-sub">Report Export sirf Admin aur Members ke liye uplabdh hai.</p>
+          </div>
+        </div>
+      `;
+    } else {
+      home.innerHTML = renderExportPageView();
+    }
+    return;
   }
 
   if (typeof AI_STATE !== 'undefined' && AI_STATE.open) {
@@ -1498,7 +1508,7 @@ function renderProjectView() {
     <div class="sub-bar">
       <div class="sub-inner" style="overflow-x:auto;">
         <div class="tab-pills">
-          <button class="tab-pill ${APP.subTab === 'task' ? 'active' : ''}" onclick="switchSubTab('task')">Kaam</button>
+          <button class="tab-pill ${APP.subTab === 'task' ? 'active' : ''}" onclick="switchSubTab('task')">Kaam (${APP.tasks.filter(t => t.project_id === prj.project_id && taskStage(t) !== 'Archive').length})</button>
           <button class="tab-pill ${APP.subTab === 'hisaab' ? 'active' : ''}" onclick="switchSubTab('hisaab')">Hisaab</button>
           <button class="tab-pill ${APP.subTab === 'files' ? 'active' : ''}" onclick="switchSubTab('files')">Files</button>
           <button class="tab-pill ${APP.subTab === 'notes' ? 'active' : ''}" onclick="switchSubTab('notes')">Notes</button>
@@ -1608,24 +1618,29 @@ function syncVisualViewport() {
   }
 
   if (typeof EXPORT_STATE !== 'undefined' && EXPORT_STATE.open) {
-    if (isRestrictedReadOnlyRole()) {
-      EXPORT_STATE.open = false;
-      APP.homeTab = 'home';
-      history.replaceState(null, '', '/home');
-    } else {
-      if (location.pathname !== '/export') {
-        history.replaceState({ exportPage: true }, '', '/export');
-      }
-      syncHeaderMode(null);
-      syncBottomNav(false);
-      prjView.classList.add('hidden');
-      home.classList.remove('hidden', 'has-bnav');
-      home.style.padding = '0';
-      home.style.display = 'flex';
-      home.style.flexDirection = 'column';
-      home.innerHTML = renderExportPageView();
-      return;
+    if (location.pathname !== '/export') {
+      history.replaceState({ exportPage: true }, '', '/export');
     }
+    syncHeaderMode(null);
+    syncBottomNav(false);
+    prjView.classList.add('hidden');
+    home.classList.remove('hidden', 'has-bnav');
+    home.style.padding = '0';
+    home.style.display = 'flex';
+    home.style.flexDirection = 'column';
+    if (isRestrictedReadOnlyRole()) {
+      home.innerHTML = `
+        <div class="ws-body" style="display:flex; align-items:center; justify-content:center;">
+          <div class="gate-card">
+            <h2 class="gate-title">Aapko iski anumati nahi hai</h2>
+            <p class="gate-sub">Report Export sirf Admin aur Members ke liye uplabdh hai.</p>
+          </div>
+        </div>
+      `;
+    } else {
+      home.innerHTML = renderExportPageView();
+    }
+    return;
   }
 
   if (typeof AI_STATE !== 'undefined' && AI_STATE.open) {

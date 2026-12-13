@@ -310,6 +310,10 @@ function startNewPaymentReceiptPick(presetPid, presetTaskId) {
   const paid_on = document.getElementById('mPayDate')?.value || todayIsoIN();
   const paid_to = (document.getElementById('mPayTo')?.value || '').trim();
   const note = (document.getElementById('mPayNote')?.value || '').trim();
+  const selectedSubLabels = Array.from(document.querySelectorAll('.pay-sub-chk:checked'))
+    .map(el => el.value.trim())
+    .filter(Boolean);
+  const sub_task_label = selectedSubLabels.join(', ');
 
   const targetPid = project_id || (task_id ? (APP.tasks.find(x => x.task_id === task_id) || {}).project_id : '') || (APP.projects[0] && APP.projects[0].project_id) || '';
   if (!targetPid) return showToast('Pehle project chunein');
@@ -411,8 +415,24 @@ function renderAddPaymentModal(draft) {
     `<option value="${esc(p.project_id)}" ${p.project_id === pid ? 'selected' : ''}>${esc(p.naam)}</option>`
   ).join('');
 
+  const subTasksList = (t && Array.isArray(t.checklist)) ? t.checklist : [];
+  const subPickerHtml = locked && subTasksList.length
+    ? `
+      <div style="margin-bottom:9px;">
+        <label class="modal-lbl">Kis Sub-task ke liye? (Optional — 1 ya zyada chunein)</label>
+        <div style="display:flex; flex-wrap:wrap; gap:6px;">
+          ${subTasksList.map((s, idx) => `
+            <label class="exp-pill-chk" style="padding:4px 9px; font-size:0.75rem;">
+              <input type="checkbox" class="pay-sub-chk" value="${esc(s.text)}" />
+              <span>${esc(s.text)}${s.budget ? ` (${formatINR(s.budget)})` : ''}</span>
+            </label>
+          `).join('')}
+        </div>
+      </div>`
+    : '';
+
   const linkBlock = locked
-    ? `<div class="task-sub" style="margin-bottom:6px;">${esc(prj ? prj.naam : pid)} · ${esc(t.kaam)}</div>`
+    ? `<div class="task-sub" style="margin-bottom:6px;">${esc(prj ? prj.naam : pid)} · ${esc(t.kaam)}</div>${subPickerHtml}`
     : `
       <div class="paise-grid">
         <div>
@@ -473,6 +493,10 @@ async function saveNewPayment(presetPid, presetTaskId) {
   const paid_by_name = paid_by ? '' : PICK.paidByName.trim();
   const paid_to = (document.getElementById('mPayTo')?.value || '').trim();
   const note = (document.getElementById('mPayNote')?.value || '').trim();
+  const selectedSubLabels = Array.from(document.querySelectorAll('.pay-sub-chk:checked'))
+    .map(el => el.value.trim())
+    .filter(Boolean);
+  const sub_task_label = selectedSubLabels.join(', ');
 
   if (!(amount > 0)) return showToast('Rakam likhein');
   if (!paid_by && !paid_by_name) {
@@ -495,7 +519,8 @@ async function saveNewPayment(presetPid, presetTaskId) {
     paid_by,
     paid_by_name,
     paid_to,
-    note
+    note,
+    sub_task_label
   };
 
   const { error } = await sb.from('payments').insert(row);
