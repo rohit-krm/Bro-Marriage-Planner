@@ -456,18 +456,24 @@ function goHome(forceHomeTab = false) {
   }
 
   if (typeof EXPORT_STATE !== 'undefined' && EXPORT_STATE.open) {
-    if (location.pathname !== '/export') {
-      history.replaceState({ exportPage: true }, '', '/export');
+    if (isRestrictedReadOnlyRole()) {
+      EXPORT_STATE.open = false;
+      APP.homeTab = 'home';
+      history.replaceState(null, '', '/home');
+    } else {
+      if (location.pathname !== '/export') {
+        history.replaceState({ exportPage: true }, '', '/export');
+      }
+      syncHeaderMode(null);
+      syncBottomNav(false);
+      prjView.classList.add('hidden');
+      home.classList.remove('hidden', 'has-bnav');
+      home.style.padding = '0';
+      home.style.display = 'flex';
+      home.style.flexDirection = 'column';
+      home.innerHTML = renderExportPageView();
+      return;
     }
-    syncHeaderMode(null);
-    syncBottomNav(false);
-    prjView.classList.add('hidden');
-    home.classList.remove('hidden', 'has-bnav');
-    home.style.padding = '0';
-    home.style.display = 'flex';
-    home.style.flexDirection = 'column';
-    home.innerHTML = renderExportPageView();
-    return;
   }
 
   if (typeof AI_STATE !== 'undefined' && AI_STATE.open) {
@@ -739,18 +745,24 @@ function syncHeaderAction(prj) {
   }
 
   if (typeof EXPORT_STATE !== 'undefined' && EXPORT_STATE.open) {
-    if (location.pathname !== '/export') {
-      history.replaceState({ exportPage: true }, '', '/export');
+    if (isRestrictedReadOnlyRole()) {
+      EXPORT_STATE.open = false;
+      APP.homeTab = 'home';
+      history.replaceState(null, '', '/home');
+    } else {
+      if (location.pathname !== '/export') {
+        history.replaceState({ exportPage: true }, '', '/export');
+      }
+      syncHeaderMode(null);
+      syncBottomNav(false);
+      prjView.classList.add('hidden');
+      home.classList.remove('hidden', 'has-bnav');
+      home.style.padding = '0';
+      home.style.display = 'flex';
+      home.style.flexDirection = 'column';
+      home.innerHTML = renderExportPageView();
+      return;
     }
-    syncHeaderMode(null);
-    syncBottomNav(false);
-    prjView.classList.add('hidden');
-    home.classList.remove('hidden', 'has-bnav');
-    home.style.padding = '0';
-    home.style.display = 'flex';
-    home.style.flexDirection = 'column';
-    home.innerHTML = renderExportPageView();
-    return;
   }
 
   if (typeof AI_STATE !== 'undefined' && AI_STATE.open) {
@@ -1034,21 +1046,29 @@ function renderAll() {
 
   if (!_initialDeepRouteHandled) {
     _initialDeepRouteHandled = true;
-    if (typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open && isAdminUser()) {
-      openAdminPortal(true);
-      return;
+    if (typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open) {
+      if (isAdminUser()) { openAdminPortal(false); return; }
+      ADMIN_STATE.open = false;
+      APP.homeTab = 'home';
+      history.replaceState(null, '', '/home');
     }
-    if (typeof ACTIVITY_STATE !== 'undefined' && ACTIVITY_STATE.open && !(typeof isLimitedUser === 'function' && isLimitedUser())) {
-      openActivityLog(true);
-      return;
+    if (typeof ACTIVITY_STATE !== 'undefined' && ACTIVITY_STATE.open) {
+      if (!(typeof isLimitedUser === 'function' && isLimitedUser())) { openActivityLog(false); return; }
+      ACTIVITY_STATE.open = false;
+      APP.homeTab = 'home';
+      history.replaceState(null, '', '/home');
     }
-    if (typeof INVITE_STUDIO_STATE !== 'undefined' && INVITE_STUDIO_STATE.open && canEditInviteStudio()) {
-      openInviteStudio(true);
-      return;
+    if (typeof INVITE_STUDIO_STATE !== 'undefined' && INVITE_STUDIO_STATE.open) {
+      if (canEditInviteStudio()) { openInviteStudio(false); return; }
+      INVITE_STUDIO_STATE.open = false;
+      APP.homeTab = 'home';
+      history.replaceState(null, '', '/home');
     }
-    if (typeof EXPORT_STATE !== 'undefined' && EXPORT_STATE.open && !isRestrictedReadOnlyRole()) {
-      openExportModal(true);
-      return;
+    if (typeof EXPORT_STATE !== 'undefined' && EXPORT_STATE.open) {
+      if (!isRestrictedReadOnlyRole()) { openExportModal(false); return; }
+      EXPORT_STATE.open = false;
+      APP.homeTab = 'home';
+      history.replaceState(null, '', '/home');
     }
   }
 
@@ -1102,18 +1122,24 @@ function renderAll() {
   }
 
   if (typeof EXPORT_STATE !== 'undefined' && EXPORT_STATE.open) {
-    if (location.pathname !== '/export') {
-      history.replaceState({ exportPage: true }, '', '/export');
+    if (isRestrictedReadOnlyRole()) {
+      EXPORT_STATE.open = false;
+      APP.homeTab = 'home';
+      history.replaceState(null, '', '/home');
+    } else {
+      if (location.pathname !== '/export') {
+        history.replaceState({ exportPage: true }, '', '/export');
+      }
+      syncHeaderMode(null);
+      syncBottomNav(false);
+      prjView.classList.add('hidden');
+      home.classList.remove('hidden', 'has-bnav');
+      home.style.padding = '0';
+      home.style.display = 'flex';
+      home.style.flexDirection = 'column';
+      home.innerHTML = renderExportPageView();
+      return;
     }
-    syncHeaderMode(null);
-    syncBottomNav(false);
-    prjView.classList.add('hidden');
-    home.classList.remove('hidden', 'has-bnav');
-    home.style.padding = '0';
-    home.style.display = 'flex';
-    home.style.flexDirection = 'column';
-    home.innerHTML = renderExportPageView();
-    return;
   }
 
   if (typeof AI_STATE !== 'undefined' && AI_STATE.open) {
@@ -1478,6 +1504,10 @@ function renderProjectView() {
           <button class="tab-pill ${APP.subTab === 'notes' ? 'active' : ''}" onclick="switchSubTab('notes')">Notes</button>
           ${!isRestrictedReadOnlyRole() ? `<button class="tab-pill ${APP.subTab === 'chat' ? 'active' : ''}" onclick="switchSubTab('chat')">Chat</button>` : ''}
         </div>
+        ${!isRestrictedReadOnlyRole() ? `
+          <button type="button" class="hdr-act-btn" style="height:30px; padding:0 10px; font-size:0.76rem; flex-shrink:0;"
+            onclick="openProjectExportDialog('${esc(prj.project_id)}')" title="Is Project ki Report Export karein">⬇ Export</button>
+        ` : ''}
       </div>
     </div>
     ${body}
@@ -1578,18 +1608,24 @@ function syncVisualViewport() {
   }
 
   if (typeof EXPORT_STATE !== 'undefined' && EXPORT_STATE.open) {
-    if (location.pathname !== '/export') {
-      history.replaceState({ exportPage: true }, '', '/export');
+    if (isRestrictedReadOnlyRole()) {
+      EXPORT_STATE.open = false;
+      APP.homeTab = 'home';
+      history.replaceState(null, '', '/home');
+    } else {
+      if (location.pathname !== '/export') {
+        history.replaceState({ exportPage: true }, '', '/export');
+      }
+      syncHeaderMode(null);
+      syncBottomNav(false);
+      prjView.classList.add('hidden');
+      home.classList.remove('hidden', 'has-bnav');
+      home.style.padding = '0';
+      home.style.display = 'flex';
+      home.style.flexDirection = 'column';
+      home.innerHTML = renderExportPageView();
+      return;
     }
-    syncHeaderMode(null);
-    syncBottomNav(false);
-    prjView.classList.add('hidden');
-    home.classList.remove('hidden', 'has-bnav');
-    home.style.padding = '0';
-    home.style.display = 'flex';
-    home.style.flexDirection = 'column';
-    home.innerHTML = renderExportPageView();
-    return;
   }
 
   if (typeof AI_STATE !== 'undefined' && AI_STATE.open) {

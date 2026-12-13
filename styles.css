@@ -3006,3 +3006,35 @@ button, input, textarea, select { font-family: inherit; }
   height: 16px;
   flex-shrink: 0;
 }
+
+/* Work Type Badges (Booked / Booking / Shopping / Ghar Taiyari) */
+.wt-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.3;
+  flex-shrink: 0;
+}
+.wt-booked {
+  background: #DCFCE7;
+  color: #15803D;
+  border: 1px solid #BBF7D0;
+}
+.wt-booking {
+  background: #EFF6FF;
+  color: #1D4ED8;
+  border: 1px solid #BFDBFE;
+}
+.wt-shopping {
+  background: #FDF2F4;
+  color: var(--accent);
+  border: 1px solid #FBCFE8;
+}
+.wt-ghar {
+  background: #FEF3C7;
+  color: #92400E;
+  border: 1px solid #FDE68A;
+}
