@@ -613,9 +613,9 @@ async function generateAndSendGuestCard(guestId, actionMode) {
 
     if (pngBlob) {
       const cleanFile = `Nimantran_${String(g.guest_name || 'Guest').replace(/[^a-zA-Z0-9]/g, '_')}.png`;
-      triggerBlobDownload(pngBlob, cleanFile);
 
       if (actionMode === 'download') {
+        triggerBlobDownload(pngBlob, cleanFile);
         showToast('HD Card PNG download ho gaya');
         setBtnBusy(btn, false);
         return;
@@ -627,8 +627,18 @@ async function generateAndSendGuestCard(guestId, actionMode) {
         sb.from('invite_guests').update({ wa_sent: true }).eq('guest_id', guestId).then(() => {});
       }
 
-      // Open the guest's EXACT WhatsApp chat directly (never open generic OS share chooser)
       const msg = buildGuestWhatsAppMessage(g);
+      if (navigator.share && navigator.canShare) {
+        const fileObj = new File([pngBlob], cleanFile, { type: 'image/png' });
+        if (navigator.canShare({ files: [fileObj] })) {
+          closeModal();
+          renderHomeView();
+          await navigator.share({ files: [fileObj], text: msg, title: 'Vivah Nimantran' });
+          return;
+        }
+      }
+
+      triggerBlobDownload(pngBlob, cleanFile);
       const digits = String(g.phone || '').replace(/\D/g, '');
       const waNum = digits.length === 10 ? '91' + digits : digits;
       closeModal();
@@ -637,7 +647,7 @@ async function generateAndSendGuestCard(guestId, actionMode) {
         ? `https://wa.me/${waNum}?text=${encodeURIComponent(msg)}`
         : `https://wa.me/?text=${encodeURIComponent(msg)}`;
       window.open(waUrl, '_blank', 'noopener');
-      showToast('HD Card download hua — direct WhatsApp chat khul rahi hai');
+      showToast('HD Card download hua — WhatsApp mein attach karke bhejein');
     }
   } catch (e) {
     if (host) host.remove();

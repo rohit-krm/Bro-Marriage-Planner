@@ -105,7 +105,7 @@ function closeExportPage(pushUrl = true) {
 
 function selectExportType(id, shouldRender = true) {
   EXPORT_STATE.selectedType = id;
-  EXPORT_STATE.onlyMoneyTasks = id === 'task_hisaab';
+  EXPORT_STATE.onlyMoneyTasks = (id === 'task_hisaab');
   EXPORT_STATE.includeMoneyCols = true;
   const meta = EXPORT_TYPES.find(x => x.id === id);
   EXPORT_STATE.customTitle = meta ? meta.title : '';
@@ -272,7 +272,7 @@ function buildShortOptionToggles(showProjectToggle = true, showBudgetOnlyToggle 
       ${item('includeMoneyCols', 'Hisaab', EXPORT_STATE.includeMoneyCols)}
       ${item('includeChecklist', 'Sub-tasks', EXPORT_STATE.includeChecklist)}
       ${item('includeReceiptThumb', 'Files', EXPORT_STATE.includeReceiptThumb)}
-      ${showBudgetOnlyToggle ? item('onlyMoneyTasks', 'Sirf Tay Rakam', EXPORT_STATE.onlyMoneyTasks) : ''}
+      
     </div>
   `;
 }
@@ -974,7 +974,7 @@ function buildReportSectionsHtml(type) {
   }
 
   if (type === 'all_tasks' || type === 'task_hisaab') {
-    if (type === 'task_hisaab') EXPORT_STATE.onlyMoneyTasks = true;
+    EXPORT_STATE.onlyMoneyTasks = (type === 'task_hisaab');
     const sortedTasks = filterTasksCommon(APP.tasks || []);
     return renderDetailedTasksTable(sortedTasks, prjMap, true);
   }
