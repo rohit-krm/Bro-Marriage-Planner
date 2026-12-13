@@ -1068,12 +1068,8 @@ function renderAll() {
       openInviteStudio(false);
       return;
     }
-    if (typeof EXPORT_STATE !== 'undefined' && EXPORT_STATE.open) {
-      if (!isRestrictedReadOnlyRole()) {
-        openExportModal(false);
-        return;
-      }
-      // Stay on /export and let renderAll() show the clear unauthorized message
+    if (typeof EXPORT_STATE !== 'undefined' && EXPORT_STATE.open && !isRestrictedReadOnlyRole()) {
+      if (typeof ensureGuestsLoaded === 'function' && !isAppOffline()) ensureGuestsLoaded();
     }
   }
 

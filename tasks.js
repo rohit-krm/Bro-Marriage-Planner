@@ -11,6 +11,8 @@ let KAAM_FILTER = 'all';      // 'all' | 'todo' | 'undecided' | 'done'
 let KAAM_WORK_TYPE = 'all';   // 'all' | 'Booking' | 'Shopping' | 'Ghar'
 let PRJ_WORK_TYPE = 'all';    // 'all' | 'Booking' | 'Shopping' | 'Ghar'
 let KAAM_QUERY = '';
+let _taskHoldTimer = null;
+let _subTaskHoldTimer = null;
 
 function setKaamFilter(f) {
   KAAM_FILTER = ['all', 'todo', 'undecided', 'done'].includes(f) ? f : 'all';
@@ -37,9 +39,7 @@ function setKaamQuery(val) {
 
 const MON_TITLE = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-let TASK_PAGE_MONEY_OPEN = false;
 let TASK_PAGE_FOCUS_OWNER = false;
-let TASK_PAGE_EDIT_MODE = false;
 let TASK_NOTE_EXPANDED = false;
 let KAAM_SORT = 'date';
 let KAAM_LIMIT = 15;
@@ -122,7 +122,7 @@ function visibleTasksList() {
 }
 
 // ==========================================
-// STAGE, WORK_TYPE & CHECKLIST HELPERS
+// STAGE, WORK_TYPE, CHECKLIST & EXTRA NOTES HELPERS
 // ==========================================
 function stageDisplayLabel(st) {
   if (st === 'Raay') return 'Pending';
@@ -136,24 +136,37 @@ function normWorkType(wt) {
   const v = String(wt || '').trim().toLowerCase();
   if (v === 'booking') return 'Booking';
   if (v === 'shopping') return 'Shopping';
-  if (v === 'ghar' || v === 'ghar ki taiyari') return 'Ghar';
+  if (v === 'ghar' || v === 'ghar ki taiyari' || v === 'ghar taiyari') return 'Ghar';
   return '';
 }
 
-function workTypeBadgeHtml(t) {
+function workTypeDisplayLabel(wt) {
+  const n = normWorkType(wt);
+  if (n === 'Ghar') return 'Ghar Taiyari';
+  return n || 'General';
+}
+
+function workTypeBadgeHtml(t, clickable = false) {
   const wt = normWorkType(t.work_type);
-  if (!wt) return '';
   const st = taskStage(t);
+  const clickAttr = clickable ? `onclick="openTaskCategoryPickerModal('${esc(t.task_id)}')" style="cursor:pointer;" title="Category badlein"` : '';
+  if (!wt) {
+    return clickable ? `<span class="wt-chip" ${clickAttr}>+ Category</span>` : '';
+  }
   if (wt === 'Booking' && st === 'Pakka') {
-    return `<span class="wt-chip wt-booked">Booked ✓</span>`;
+    return `<span class="wt-chip wt-booked" ${clickAttr}>Booked ✓</span>`;
   }
   const cls = wt === 'Booking' ? 'wt-booking' : (wt === 'Shopping' ? 'wt-shopping' : 'wt-ghar');
   const lbl = wt === 'Ghar' ? 'Ghar Taiyari' : wt;
-  return `<span class="wt-chip ${cls}">${esc(lbl)}</span>`;
+  return `<span class="wt-chip ${cls}" ${clickAttr}>${esc(lbl)}</span>`;
 }
 
 function taskChecklistItems(t) {
   return Array.isArray(t && t.checklist) ? t.checklist : [];
+}
+
+function taskExtraNotes(t) {
+  return Array.isArray(t && t.extra_notes) ? t.extra_notes : [];
 }
 
 function isTaskOverdue(t) {
@@ -255,6 +268,80 @@ function resolvePersonName(id, customName) {
   return String(customName || '').trim();
 }
 
+// ==========================================
+// ADMIN LONG-PRESS (HOLD) DELETE FOR TASK & SUB-TASK
+// ==========================================
+function startTaskRowHold(taskId) {
+  if (typeof isAdminUser !== 'function' || !isAdminUser()) return;
+  clearTaskRowHold();
+  _taskHoldTimer = setTimeout(() => {
+    confirmAdminDeleteTaskPrompt(taskId);
+  }, 600);
+}
+function clearTaskRowHold() {
+  if (_taskHoldTimer) { clearTimeout(_taskHoldTimer); _taskHoldTimer = null; }
+}
+
+function confirmAdminDeleteTaskPrompt(taskId) {
+  if (typeof isAdminUser !== 'function' || !isAdminUser()) return;
+  if (!requireOnlineAction()) return;
+  const t = APP.tasks.find(x => x.task_id === taskId);
+  if (!t) return;
+  openModal(`
+    <h3 class="modal-title">Kaam Delete Karein?</h3>
+    <div class="task-sub" style="margin-bottom:12px;"><b>${esc(t.kaam)}</b> aur iska data hamesha ke liye hat jayega.</div>
+    <div class="modal-actions">
+      <button type="button" class="btn-ghost" onclick="closeModal()">Nahi</button>
+      <button id="admDelTskBtn" type="button" class="btn-primary adm-del-btn" onclick="execDeleteTaskNow('${esc(taskId)}')">Haan, Delete</button>
+    </div>
+  `);
+}
+
+async function execDeleteTaskNow(taskId) {
+  if (typeof isAdminUser !== 'function' || !isAdminUser()) return closeModal();
+  const btn = document.getElementById('admDelTskBtn');
+  setBtnBusy(btn, true, 'Delete...');
+  const { error } = await sb.from('tasks').delete().eq('task_id', taskId);
+  setBtnBusy(btn, false);
+  if (error) return showToast('Delete fail: ' + (error.message || 'error'));
+
+  APP.tasks = APP.tasks.filter(x => x.task_id !== taskId);
+  if (APP.focusTaskId === taskId) APP.focusTaskId = null;
+  saveCache();
+  closeModal();
+  showToast('Kaam delete ho gaya');
+  if (APP.projectId) renderProjectView();
+  else renderHomeView();
+}
+
+function startSubTaskHold(taskId, idx) {
+  const t = APP.tasks.find(x => x.task_id === taskId);
+  if (!t || !canEditProject(t.project_id)) return;
+  clearSubTaskHold();
+  _subTaskHoldTimer = setTimeout(() => {
+    confirmDeleteSubTaskPrompt(taskId, idx);
+  }, 550);
+}
+function clearSubTaskHold() {
+  if (_subTaskHoldTimer) { clearTimeout(_subTaskHoldTimer); _subTaskHoldTimer = null; }
+}
+
+function confirmDeleteSubTaskPrompt(taskId, idx) {
+  if (!requireOnlineAction()) return;
+  const t = APP.tasks.find(x => x.task_id === taskId);
+  if (!t || !canEditProject(t.project_id)) return;
+  const item = taskChecklistItems(t)[idx];
+  if (!item) return;
+  openModal(`
+    <h3 class="modal-title">Sub-task Delete Karein?</h3>
+    <div class="task-sub" style="margin-bottom:12px;"><b>${esc(item.text)}</b> ko list se hatayein?</div>
+    <div class="modal-actions">
+      <button type="button" class="btn-ghost" onclick="closeModal()">Nahi</button>
+      <button type="button" class="btn-primary adm-del-btn" onclick="closeModal(); removeTaskChecklistItem('${esc(taskId)}', ${idx})">Haan, Delete</button>
+    </div>
+  `);
+}
+
 function toggleTaskDoneCheck(taskId) {
   if (!requireOnlineAction()) return;
   const t = APP.tasks.find(x => x.task_id === taskId);
@@ -307,6 +394,9 @@ async function confirmTaskStageToggle(taskId) {
   else renderHomeView();
 }
 
+// ==========================================
+// DIRECT IN-PLACE POPUP EDITORS (No Separate Edit Mode Needed!)
+// ==========================================
 function openQuickAssignModal(taskId) {
   if (!requireOnlineAction()) return;
   const t = APP.tasks.find(x => x.task_id === taskId);
@@ -314,40 +404,273 @@ function openQuickAssignModal(taskId) {
   if (!canEditProject(t.project_id)) {
     return showToast('Aapko sirf dekhne ki anumati hai');
   }
-  const memberRows = APP.members.map(m =>
-    `<button type="button" class="dd-item" onclick="applyQuickAssign('${t.task_id}', '${m.id}', this)"><span>${esc(firstName(m.name))}</span><span>›</span></button>`
-  ).join('');
+  const memberRows = APP.members.map(m => {
+    const active = t.owner_id === m.id;
+    return `<button type="button" class="dd-item ${active ? 'active' : ''}" onclick="applyQuickAssign('${t.task_id}', '${m.id}', '', this)"><span>${esc(firstName(m.name))}</span><span>${active ? '✓' : '›'}</span></button>`;
+  }).join('');
 
   openModal(`
-    <h3 class="modal-title">Zimmedari</h3>
-    <div class="task-sub" style="margin-bottom:8px;">${esc(t.kaam)}</div>
-    <div class="dd-list">
-      ${memberRows}
-      <button type="button" class="dd-item" onclick="closeModal(); openTaskPage('${t.project_id}', '${t.task_id}', false, true)">
-        <span>Naam likhein</span><span>+</span>
-      </button>
+    <div class="inv-modal-head">
+      <h3 class="modal-title" style="margin:0;">Zimmedari Chunein</h3>
+      <button type="button" class="inv-modal-close" onclick="closeModal()">✕</button>
     </div>
-    <div class="modal-actions"><button class="btn-ghost" onclick="closeModal()">Band karein</button></div>
+    <div class="task-sub" style="margin-bottom:8px;">${esc(t.kaam)}</div>
+    <div class="dd-list" style="margin-bottom:10px;">
+      <button type="button" class="dd-item ${!t.owner_id && !t.owner_name ? 'active' : ''}"
+        onclick="applyQuickAssign('${t.task_id}', '', '', this)"><span>Undecided (Baad mein tay)</span><span>${!t.owner_id && !t.owner_name ? '✓' : ''}</span></button>
+      ${memberRows}
+    </div>
+    <label class="modal-lbl">Ya bahar ke vyakti ka naam likhein:</label>
+    <div style="display:flex; gap:6px;">
+      <input id="qCustomOwnerInp" class="modal-inp" style="margin-bottom:0;" value="${esc(!t.owner_id ? (t.owner_name || '') : '')}" placeholder="Naam likhein..." />
+      <button id="qCustomOwnerBtn" type="button" class="btn-primary" style="padding:0 14px;"
+        onclick="applyQuickAssign('${t.task_id}', '', document.getElementById('qCustomOwnerInp').value, this)">Save</button>
+    </div>
   `);
 }
 
-async function applyQuickAssign(taskId, ownerId, btnEl) {
+async function applyQuickAssign(taskId, ownerId, customName, btnEl) {
   const t = APP.tasks.find(x => x.task_id === taskId);
   if (!t || !canEditProject(t.project_id)) return;
+  const cleanCustom = ownerId ? '' : String(customName || '').trim();
   setBtnBusy(btnEl, true, 'Save...');
   const { error } = await sb.from('tasks')
-    .update({ owner_id: ownerId, owner_name: '' })
+    .update({ owner_id: ownerId || null, owner_name: cleanCustom })
     .eq('task_id', taskId);
   setBtnBusy(btnEl, false);
   if (error) return showToast('Update fail: ' + (error.message || 'error'));
 
-  t.owner_id = ownerId;
-  t.owner_name = '';
+  t.owner_id = ownerId || null;
+  t.owner_name = cleanCustom;
   saveCache();
   closeModal();
   showToast('Saved');
   if (APP.projectId) renderProjectView();
   else renderHomeView();
+}
+
+function openTaskStatusPickerModal(taskId) {
+  if (!requireOnlineAction()) return;
+  const t = APP.tasks.find(x => x.task_id === taskId);
+  if (!t || !canEditProject(t.project_id)) return;
+  const cur = taskStage(t);
+  const opts = [
+    { val: 'Raay', lbl: 'Pending (Abhi tay nahi)' },
+    { val: 'Pakka', lbl: 'To Do (Tay / Karna hai)' },
+    { val: 'Ho gaya', lbl: 'Done (Poora ho gaya)' },
+    { val: 'Archive', lbl: 'Archive' }
+  ];
+  openModal(`
+    <div class="inv-modal-head">
+      <h3 class="modal-title" style="margin:0;">Status Badlein</h3>
+      <button type="button" class="inv-modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="dd-list">
+      ${opts.map(o => `
+        <button type="button" class="dd-item ${cur === o.val ? 'active' : ''}"
+          onclick="saveDirectTaskField('${esc(taskId)}', 'stage', '${o.val}', this)">
+          <span>${esc(o.lbl)}</span><span>${cur === o.val ? '✓' : ''}</span>
+        </button>
+      `).join('')}
+    </div>
+  `);
+}
+
+function openTaskCategoryPickerModal(taskId) {
+  if (!requireOnlineAction()) return;
+  const t = APP.tasks.find(x => x.task_id === taskId);
+  if (!t || !canEditProject(t.project_id)) return;
+  const cur = normWorkType(t.work_type);
+  const opts = [
+    { val: '', lbl: 'General' },
+    { val: 'Booking', lbl: 'Booking (Bahar se)' },
+    { val: 'Shopping', lbl: 'Shopping (Kharidari)' },
+    { val: 'Ghar', lbl: 'Ghar Taiyari' }
+  ];
+  openModal(`
+    <div class="inv-modal-head">
+      <h3 class="modal-title" style="margin:0;">Category Chunein</h3>
+      <button type="button" class="inv-modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="dd-list">
+      ${opts.map(o => `
+        <button type="button" class="dd-item ${cur === o.val ? 'active' : ''}"
+          onclick="saveDirectTaskField('${esc(taskId)}', 'work_type', '${o.val}', this)">
+          <span>${esc(o.lbl)}</span><span>${cur === o.val ? '✓' : ''}</span>
+        </button>
+      `).join('')}
+    </div>
+  `);
+}
+
+function openTaskDatePickerModal(taskId) {
+  if (!requireOnlineAction()) return;
+  const t = APP.tasks.find(x => x.task_id === taskId);
+  if (!t || !canEditProject(t.project_id)) return;
+  openModal(`
+    <div class="inv-modal-head">
+      <h3 class="modal-title" style="margin:0;">Tarikh Chunein</h3>
+      <button type="button" class="inv-modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <input id="directTskDateInp" type="date" class="modal-inp" value="${esc(t.tarikh || '')}" />
+    <div class="modal-actions" style="justify-content:space-between;">
+      <button type="button" class="btn-ghost" style="color:var(--no);"
+        onclick="saveDirectTaskField('${esc(taskId)}', 'tarikh', '', this)">Tarikh Hatayein</button>
+      <button type="button" class="btn-primary"
+        onclick="saveDirectTaskField('${esc(taskId)}', 'tarikh', document.getElementById('directTskDateInp').value, this)">Save</button>
+    </div>
+  `);
+}
+
+function openTaskTitleEditModal(taskId) {
+  if (!requireOnlineAction()) return;
+  const t = APP.tasks.find(x => x.task_id === taskId);
+  if (!t || !canEditProject(t.project_id)) return;
+  openModal(`
+    <div class="inv-modal-head">
+      <h3 class="modal-title" style="margin:0;">Kaam ka Naam Edit</h3>
+      <button type="button" class="inv-modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <input id="directTskTitleInp" class="modal-inp" value="${esc(t.kaam)}" />
+    <div class="modal-actions">
+      <button type="button" class="btn-ghost" onclick="closeModal()">Cancel</button>
+      <button type="button" class="btn-primary"
+        onclick="saveDirectTaskField('${esc(taskId)}', 'kaam', document.getElementById('directTskTitleInp').value, this)">Save</button>
+    </div>
+  `);
+}
+
+function openTaskBudgetEditModal(taskId) {
+  if (!requireOnlineAction()) return;
+  const t = APP.tasks.find(x => x.task_id === taskId);
+  if (!t || !canEditProject(t.project_id)) return;
+  openModal(`
+    <div class="inv-modal-head">
+      <h3 class="modal-title" style="margin:0;">Tay Rakam (Budget)</h3>
+      <button type="button" class="inv-modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <input id="directTskBudgetInp" type="number" min="0" class="modal-inp" value="${t.budget ?? ''}" placeholder="0" />
+    <div class="modal-actions">
+      <button type="button" class="btn-ghost" onclick="closeModal()">Cancel</button>
+      <button type="button" class="btn-primary"
+        onclick="saveDirectTaskField('${esc(taskId)}', 'budget', document.getElementById('directTskBudgetInp').value, this)">Save</button>
+    </div>
+  `);
+}
+
+function openTaskDefaultNoteModal(taskId) {
+  if (!requireOnlineAction()) return;
+  const t = APP.tasks.find(x => x.task_id === taskId);
+  if (!t || !canEditProject(t.project_id)) return;
+  openModal(`
+    <div class="inv-modal-head">
+      <h3 class="modal-title" style="margin:0;">Default Note</h3>
+      <button type="button" class="inv-modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <textarea id="directTskNoteInp" class="modal-inp" rows="4" placeholder="Mukhya baat ya details likhein...">${esc(t.note || '')}</textarea>
+    <div class="modal-actions">
+      <button type="button" class="btn-ghost" onclick="closeModal()">Cancel</button>
+      <button type="button" class="btn-primary"
+        onclick="saveDirectTaskField('${esc(taskId)}', 'note', document.getElementById('directTskNoteInp').value, this)">Save</button>
+    </div>
+  `);
+}
+
+async function saveDirectTaskField(taskId, field, rawVal, btnEl) {
+  const t = APP.tasks.find(x => x.task_id === taskId);
+  if (!t || !canEditProject(t.project_id)) return;
+  const patch = {};
+  if (field === 'kaam') {
+    const v = String(rawVal || '').trim();
+    if (!v) return showToast('Naam khali nahi ho sakta');
+    patch.kaam = v;
+  } else if (field === 'stage') {
+    patch.stage = rawVal;
+    patch.pakka = rawVal === 'Pakka' || rawVal === 'Ho gaya';
+  } else if (field === 'work_type') {
+    patch.work_type = rawVal || '';
+  } else if (field === 'tarikh') {
+    patch.tarikh = rawVal || null;
+  } else if (field === 'budget') {
+    patch.budget = rawVal === '' ? null : Number(rawVal);
+  } else if (field === 'note') {
+    patch.note = String(rawVal || '').trim();
+  }
+
+  setBtnBusy(btnEl, true, 'Save...');
+  const { error } = await sb.from('tasks').update(patch).eq('task_id', taskId);
+  setBtnBusy(btnEl, false);
+  if (error) return showToast('Save fail: ' + (error.message || 'error'));
+
+  Object.assign(t, patch);
+  saveCache();
+  closeModal();
+  showToast('Saved');
+  if (APP.projectId) renderProjectView();
+  else renderHomeView();
+}
+
+// Extra Notes (Bottom section of Task Detail Page)
+function openAddTaskExtraNoteModal(taskId, editIdx = -1) {
+  if (!requireOnlineAction()) return;
+  const t = APP.tasks.find(x => x.task_id === taskId);
+  if (!t || !canEditProject(t.project_id)) return;
+  const list = taskExtraNotes(t);
+  const existing = editIdx >= 0 ? list[editIdx] : null;
+
+  openModal(`
+    <div class="inv-modal-head">
+      <h3 class="modal-title" style="margin:0;">${existing ? 'Note Edit' : 'Naya Note'}</h3>
+      <button type="button" class="inv-modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <textarea id="mExtraNoteTxt" class="modal-inp" rows="4" placeholder="Note likhein...">${esc(existing ? existing.text : '')}</textarea>
+    <div class="modal-actions" style="justify-content:${existing ? 'space-between' : 'flex-end'};">
+      ${existing ? `<button type="button" class="btn-ghost" style="color:var(--no);" onclick="deleteTaskExtraNote('${esc(taskId)}', ${editIdx})">Delete</button>` : ''}
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="btn-ghost" onclick="closeModal()">Cancel</button>
+        <button id="saveExtraNoteBtn" type="button" class="btn-primary" onclick="saveTaskExtraNote('${esc(taskId)}', ${editIdx})">Save</button>
+      </div>
+    </div>
+  `);
+}
+
+async function saveTaskExtraNote(taskId, editIdx) {
+  const t = APP.tasks.find(x => x.task_id === taskId);
+  if (!t || !canEditProject(t.project_id)) return;
+  const text = (document.getElementById('mExtraNoteTxt')?.value || '').trim();
+  if (!text) return showToast('Note likhein');
+
+  const list = taskExtraNotes(t).slice();
+  const who = firstName((APP.profile && APP.profile.name) || 'Member');
+  if (editIdx >= 0 && list[editIdx]) {
+    list[editIdx] = { ...list[editIdx], text, by: who, at: todayIsoIN() };
+  } else {
+    list.push({ id: 'TN-' + Date.now().toString(36).toUpperCase(), text, by: who, at: todayIsoIN() });
+  }
+
+  const btn = document.getElementById('saveExtraNoteBtn');
+  setBtnBusy(btn, true, 'Save...');
+  const { error } = await sb.from('tasks').update({ extra_notes: list }).eq('task_id', taskId);
+  setBtnBusy(btn, false);
+  if (error) return showToast('Save fail: ' + (error.message || 'error'));
+
+  t.extra_notes = list;
+  saveCache();
+  closeModal();
+  showToast('Saved');
+  renderProjectView();
+}
+
+async function deleteTaskExtraNote(taskId, idx) {
+  const t = APP.tasks.find(x => x.task_id === taskId);
+  if (!t || !canEditProject(t.project_id)) return;
+  const list = taskExtraNotes(t).filter((_, i) => i !== idx);
+  closeModal();
+  t.extra_notes = list;
+  saveCache();
+  renderProjectView();
+  const { error } = await sb.from('tasks').update({ extra_notes: list }).eq('task_id', taskId);
+  if (error) showToast('Delete fail');
 }
 
 function editIconSvg() {
@@ -361,10 +684,11 @@ function buildTaskRowHtml(t, prjName) {
   const st = taskStage(t);
   const overdue = isTaskOverdue(t);
   const canEdit = canEditProject(t.project_id);
+  const isAdm = typeof isAdminUser === 'function' && isAdminUser();
 
   const dateShort = formatDayMon(t.tarikh);
   const moneyShort = taskMoneyShort(t);
-  const wtBadge = workTypeBadgeHtml(t);
+  const wtBadge = workTypeBadgeHtml(t, false);
   const chkItems = taskChecklistItems(t);
   const chkDoneN = chkItems.filter(x => Boolean(x.done)).length;
   const chkChip = chkItems.length ? `<span class="tsk-money-chip-sm">☑ ${chkDoneN}/${chkItems.length}</span>` : '';
@@ -389,9 +713,9 @@ function buildTaskRowHtml(t, prjName) {
           ${canEdit ? `onclick="toggleTaskDoneCheck('${t.task_id}')"` : 'disabled'} title="${canEdit ? 'Status badlein' : 'View Only'}">${st === 'Ho gaya' ? '✓' : ''}</button>`);
 
   const ownerBadgeHtml = isMe
-    ? `<span class="me-chip">${esc(ownerNm || 'Me')}</span>`
+    ? `<span class="me-chip" ${canEdit ? `onclick="event.stopPropagation(); openQuickAssignModal('${t.task_id}')"` : ''}>${esc(ownerNm || 'Me')}</span>`
     : (ownerNm
-      ? `<span class="owner-badge">${esc(ownerNm)}</span>`
+      ? `<span class="owner-badge" ${canEdit ? `onclick="event.stopPropagation(); openQuickAssignModal('${t.task_id}')" style="cursor:pointer;"` : ''}>${esc(ownerNm)}</span>`
       : (canEdit
         ? `<button type="button" class="undecided-chip-btn" onclick="event.stopPropagation(); openQuickAssignModal('${t.task_id}')">Undecided</button>`
         : `<span class="owner-badge">Undecided</span>`));
@@ -412,8 +736,12 @@ function buildTaskRowHtml(t, prjName) {
     ? 'stage-raay'
     : (st === 'Pakka' ? 'pakka' : (st === 'Ho gaya' ? 'stage-done' : 'stage-arch'));
 
+  const holdAttrs = isAdm
+    ? `ontouchstart="startTaskRowHold('${esc(t.task_id)}')" ontouchend="clearTaskRowHold()" ontouchmove="clearTaskRowHold()" oncontextmenu="event.preventDefault(); confirmAdminDeleteTaskPrompt('${esc(t.task_id)}')"`
+    : '';
+
   return `
-    <div class="task-row task-row-fixed ${rowCls} ${overdue ? 'row-overdue' : ''}">
+    <div class="task-row task-row-fixed ${rowCls} ${overdue ? 'row-overdue' : ''}" ${holdAttrs}>
       <div class="task-grid-row">
         <div class="task-lead-slot" style="width:32px;">${leadHtml}</div>
         <div class="task-main-col" style="cursor:pointer;" onclick="openTaskPage('${t.project_id}', '${t.task_id}', false)">
@@ -582,7 +910,7 @@ function renderTasksHtml(pid) {
 }
 
 // ==========================================
-// SUB-TASK CHECKLIST ACTIONS (Clean Modal + Decided Amount Auto-Sum)
+// SUB-TASK CHECKLIST ACTIONS
 // ==========================================
 function syncParentBudgetFromChecklist(t, list) {
   const sumSubBudget = (list || []).reduce((s, item) => s + (Number(item && item.budget) || 0), 0);
@@ -782,43 +1110,17 @@ function clearErr(id) {
   if (el) el.classList.add('hidden');
 }
 
-function toggleTaskPageMoney() {
-  TASK_PAGE_MONEY_OPEN = !TASK_PAGE_MONEY_OPEN;
-  const box = document.getElementById('tpMoneyBox');
-  const mark = document.getElementById('tpMoneyMark');
-  if (box) box.classList.toggle('hidden', !TASK_PAGE_MONEY_OPEN);
-  if (mark) mark.innerText = TASK_PAGE_MONEY_OPEN ? '▾' : '▸';
-}
-
-function updateTaskPageBaaki(paidSum) {
-  const bVal = Number(document.getElementById('eTskBudget')?.value || 0);
-  const el = document.getElementById('tpBaakiVal');
-  if (el) el.innerText = formatINR(Math.max(0, bVal - paidSum));
-}
-
-function setTaskPageEditMode(editing) {
-  if (editing && !requireOnlineAction()) return;
-  if (editing && APP.projectId && !canEditProject(APP.projectId)) {
-    return showToast('Aapko sirf dekhne ki anumati hai');
-  }
-  TASK_PAGE_EDIT_MODE = Boolean(editing);
-  renderProjectView();
-}
-
-async function shareTaskSummaryImage(taskId) {
-  if (typeof runSingleTaskExport === 'function') {
-    runSingleTaskExport(taskId, 'image');
-  }
-}
+function setTaskPageEditMode() {}
 
 function renderTaskDetailPageHtml(prj, t) {
   const st = taskStage(t);
   const stLbl = stageDisplayLabel(st);
-  const wtBadge = workTypeBadgeHtml(t);
-  const overdue = isTaskOverdue(t);
   const canEdit = canEditProject(prj.project_id);
+  const wtBadge = workTypeBadgeHtml(t, canEdit);
+  const overdue = isTaskOverdue(t);
   const paidSum = taskPaidSum(t.task_id);
   const chkItems = taskChecklistItems(t);
+  const extraNotes = taskExtraNotes(t);
   const payList = (APP.payments || [])
     .filter(p => p.task_id === t.task_id)
     .slice()
@@ -828,7 +1130,8 @@ function renderTaskDetailPageHtml(prj, t) {
     });
 
   if (TASK_PAGE_FOCUS_OWNER && canEdit) {
-    TASK_PAGE_EDIT_MODE = true;
+    TASK_PAGE_FOCUS_OWNER = false;
+    setTimeout(() => openQuickAssignModal(t.task_id), 60);
   }
 
   const filesStripHtml = typeof renderAttachedFilesStrip === 'function'
@@ -841,229 +1144,167 @@ function renderTaskDetailPageHtml(prj, t) {
       })
     : '';
 
-  if (!TASK_PAGE_EDIT_MODE || !canEdit) {
-    const ownerNm = resolvePersonName(t.owner_id, t.owner_name) || 'Undecided';
-    const dateTxt = t.tarikh ? (formatDayMon(t.tarikh) || formatDateIN(t.tarikh)) : 'Tarikh tay nahi';
-    const budgetNum = t.budget != null && t.budget !== '' ? Number(t.budget) : 0;
-    const baakiNum = Math.max(0, budgetNum - paidSum);
-    const hasMoneyInfo = budgetNum > 0 || paidSum > 0 || payList.length > 0;
-    const shareSvg = typeof shareIconSvg === 'function' ? shareIconSvg() : '↗';
+  const ownerNm = resolvePersonName(t.owner_id, t.owner_name) || 'Undecided';
+  const dateTxt = t.tarikh ? (formatDayMon(t.tarikh) || formatDateIN(t.tarikh)) : 'Tarikh set karein';
+  const budgetNum = t.budget != null && t.budget !== '' ? Number(t.budget) : 0;
+  const baakiNum = Math.max(0, budgetNum - paidSum);
+  const hasMoneyInfo = budgetNum > 0 || paidSum > 0 || payList.length > 0;
+  const shareSvg = typeof shareIconSvg === 'function' ? shareIconSvg() : '↗';
 
-    const stBadgeCls = st === 'Ho gaya'
-      ? 'tsk-st-done'
-      : (st === 'Pakka' ? 'tsk-st-pakka' : (st === 'Archive' ? 'tsk-st-arch' : 'tsk-st-raay'));
+  const stBadgeCls = st === 'Ho gaya'
+    ? 'tsk-st-done'
+    : (st === 'Pakka' ? 'tsk-st-pakka' : (st === 'Archive' ? 'tsk-st-arch' : 'tsk-st-raay'));
 
-    const subRowsHtml = chkItems.map((item, idx) => `
-      <div class="sub-tsk-row">
-        <button type="button" class="task-chk gst-chk-sm ${item.done ? 'checked' : ''}"
-          ${canEdit ? `onclick="toggleTaskChecklistItem('${esc(t.task_id)}', ${idx})"` : 'disabled'}>${item.done ? '✓' : ''}</button>
-        <div class="sub-tsk-title ${item.done ? 'done' : ''}" ${canEdit ? `onclick="openAddSubTaskModal('${esc(t.task_id)}', ${idx})"` : ''}>
-          ${esc(item.text)}
-        </div>
-        ${item.budget ? `<span class="tsk-money-chip-sm">${formatINR(item.budget)}</span>` : ''}
-        ${canEdit ? `<button type="button" class="adm-act-btn" style="width:24px; height:24px; font-size:0.78rem;"
-          onclick="removeTaskChecklistItem('${esc(t.task_id)}', ${idx})">✕</button>` : ''}
+  const subRowsHtml = chkItems.map((item, idx) => `
+    <div class="sub-tsk-row"
+      ontouchstart="startSubTaskHold('${esc(t.task_id)}', ${idx})"
+      ontouchend="clearSubTaskHold()"
+      ontouchmove="clearSubTaskHold()"
+      oncontextmenu="event.preventDefault(); confirmDeleteSubTaskPrompt('${esc(t.task_id)}', ${idx})">
+      <button type="button" class="task-chk gst-chk-sm ${item.done ? 'checked' : ''}"
+        ${canEdit ? `onclick="toggleTaskChecklistItem('${esc(t.task_id)}', ${idx})"` : 'disabled'}>${item.done ? '✓' : ''}</button>
+      <div class="sub-tsk-title ${item.done ? 'done' : ''}" ${canEdit ? `onclick="openAddSubTaskModal('${esc(t.task_id)}', ${idx})"` : ''}>
+        ${esc(item.text)}
       </div>
-    `).join('');
+      ${item.budget ? `<span class="tsk-money-chip-sm">${formatINR(item.budget)}</span>` : ''}
+      ${canEdit ? `<button type="button" class="adm-act-btn" style="width:24px; height:24px; font-size:0.78rem;"
+        onclick="confirmDeleteSubTaskPrompt('${esc(t.task_id)}', ${idx})">✕</button>` : ''}
+    </div>
+  `).join('');
 
-    const payTableRows = payList.map(p => {
-      const dt = formatDayMon(p.paid_on) || formatDateIN(p.paid_on) || '—';
-      const by = resolvePersonName(p.paid_by, p.paid_by_name) || '—';
-      const hasRec = typeof projectFilesFor === 'function' && projectFilesFor(prj.project_id, null, p.pay_id).length > 0;
-      const subTag = p.sub_task_label ? `<div style="font-size:0.72rem; color:var(--accent); font-weight:600;">↳ ${esc(p.sub_task_label)}</div>` : '';
-      return `
-        <tr onclick="openPaymentDetailModal('${esc(p.pay_id)}')">
-          <td class="ht-date">${esc(dt)}</td>
-          <td class="ht-desc">${esc(by)}${p.paid_to ? ` → ${esc(p.paid_to)}` : ''}${hasRec ? ' 📎' : ''}${subTag}</td>
-          <td class="ht-amt">${formatINR(p.amount)}</td>
-        </tr>
-      `;
-    }).join('');
-
+  const payTableRows = payList.map(p => {
+    const dt = formatDayMon(p.paid_on) || formatDateIN(p.paid_on) || '—';
+    const by = resolvePersonName(p.paid_by, p.paid_by_name) || '—';
+    const hasRec = typeof projectFilesFor === 'function' && projectFilesFor(prj.project_id, null, p.pay_id).length > 0;
+    const subTag = p.sub_task_label ? `<div style="font-size:0.72rem; color:var(--accent); font-weight:600;">↳ ${esc(p.sub_task_label)}</div>` : '';
     return `
-      <div class="ws-body">
-        <div class="task-page">
-          <div class="task-page-card ${overdue ? 'row-overdue' : ''}">
-            <div class="tsk-sum-head">
-              <div style="min-width:0; flex:1;">
-                <div class="task-page-prj">Project: ${esc(prj.naam)}</div>
-                <h2 class="tsk-sum-title">${esc(t.kaam)}</h2>
-              </div>
-              <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
-                <button type="button" class="btn-ghost btn-ic" style="padding:7px 10px; font-size:0.78rem;"
-                  onclick="openSingleTaskExportModal('${esc(t.task_id)}')" title="Task Export">⬇ Export</button>
-                <button type="button" class="btn-ghost btn-ic" style="padding:7px 10px; font-size:0.78rem;"
-                  onclick="shareTaskSummaryImage('${esc(t.task_id)}')" title="Image share karein">${shareSvg}</button>
-                ${canEdit ? `
-                  <button type="button" class="btn-ghost btn-ic" style="padding:7px 10px; font-size:0.78rem;"
-                    onclick="setTaskPageEditMode(true)">${editBtnHtml('Edit')}</button>
-                ` : ''}
-              </div>
-            </div>
-
-            <div class="tsk-meta-chips">
-              <span class="tsk-st-chip ${stBadgeCls}">${esc(stLbl)}</span>
-              ${wtBadge}
-              ${overdue
-                ? `<span class="overdue-pill-blink">⚠ Overdue (${esc(dateTxt)})</span>`
-                : `<span class="tsk-info-chip">📅 ${esc(dateTxt)}</span>`}
-              <span class="tsk-info-chip">👤 ${esc(ownerNm)}</span>
-            </div>
-
-            ${t.note ? `
-              <div id="tskNoteBox" class="tsk-note-box ${TASK_NOTE_EXPANDED ? '' : 'clamped'}"
-                onclick="toggleTaskNoteExpand()" title="Poora padhne ke liye tap karein">${esc(t.note)}</div>
-            ` : ''}
-
-            ${hasMoneyInfo ? `
-              <div class="money-ro-grid three-cols" style="margin-top:12px;">
-                <div class="money-ro">
-                  <div class="money-ro-lbl">Tay</div>
-                  <div class="money-ro-val">${formatINR(budgetNum)}</div>
-                </div>
-                <div class="money-ro">
-                  <div class="money-ro-lbl">Diya</div>
-                  <div class="money-ro-val" style="color:var(--ok);">${formatINR(paidSum)}</div>
-                </div>
-                <div class="money-ro">
-                  <div class="money-ro-lbl">Baaki</div>
-                  <div class="money-ro-val" style="color:${baakiNum > 0 ? 'var(--no)' : 'var(--ink)'};">${formatINR(baakiNum)}</div>
-                </div>
-              </div>
-            ` : ''}
-
-            ${filesStripHtml}
-          </div>
-
-          <div class="tsk-hisaab-sec">
-            <div class="tsk-hisaab-head">
-              <b>Sub-Tasks (${chkItems.filter(x => x.done).length}/${chkItems.length})</b>
-              ${canEdit ? `
-                <button type="button" class="hdr-act-btn" style="padding:6px 12px; font-size:0.8rem;"
-                  onclick="openAddSubTaskModal('${esc(t.task_id)}')">+ Sub-task jodein</button>
-              ` : ''}
-            </div>
-            <div class="recycler">
-              ${subRowsHtml || '<div class="empty-state" style="padding:14px 12px;">Koi sub-task nahi hai.</div>'}
-            </div>
-          </div>
-
-          <div class="tsk-hisaab-sec">
-            <div class="tsk-hisaab-head">
-              <b>Is kaam ka hisaab (${payList.length})</b>
-              ${canEdit ? `
-                <button type="button" class="hdr-act-btn" style="padding:6px 12px; font-size:0.8rem;"
-                  onclick="openAddPaymentModal('${esc(t.project_id)}', '${esc(t.task_id)}')">+ Bhugtan jodein</button>
-              ` : ''}
-            </div>
-
-            <div class="hisaab-tbl-wrap">
-              <div class="recycler">
-                ${payTableRows ? `
-                  <table class="hisaab-tbl">
-                    <thead>
-                      <tr>
-                        <th>Tarikh</th>
-                        <th>Kisne / Kisko</th>
-                        <th class="ht-amt">Rakam</th>
-                      </tr>
-                    </thead>
-                    <tbody>${payTableRows}</tbody>
-                  </table>
-                ` : '<div class="empty-state" style="padding:18px 12px;">Is kaam mein abhi koi bhugtan darj nahi hai.</div>'}
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+      <tr onclick="openPaymentDetailModal('${esc(p.pay_id)}')">
+        <td class="ht-date">${esc(dt)}</td>
+        <td class="ht-desc">${esc(by)}${p.paid_to ? ` → ${esc(p.paid_to)}` : ''}${hasRec ? ' 📎' : ''}${subTag}</td>
+        <td class="ht-amt">${formatINR(p.amount)}</td>
+      </tr>
     `;
-  }
+  }).join('');
 
-  // Edit mode
-  initPickers(t);
-  const wtVal = normWorkType(t.work_type);
-  const payRows = payList.map(p => `
-    <tr onclick="openPaymentDetailModal('${p.pay_id}')">
-      <td class="ht-date">${esc(formatDayMon(p.paid_on) || formatDateIN(p.paid_on))}</td>
-      <td>${esc(resolvePersonName(p.paid_by, p.paid_by_name) || '—')}${p.paid_to ? ' → ' + esc(p.paid_to) : ''}</td>
-      <td class="pay-tbl-amt">${formatINR(p.amount)}</td>
-    </tr>`).join('');
+  const extraNotesHtml = extraNotes.map((n, idx) => `
+    <div class="sub-tsk-row" ${canEdit ? `onclick="openAddTaskExtraNoteModal('${esc(t.task_id)}', ${idx})" style="cursor:pointer;"` : ''}>
+      <div style="flex:1; min-width:0;">
+        <div style="font-size:0.88rem; color:var(--ink); white-space:pre-wrap;">${esc(n.text)}</div>
+        <div style="font-size:0.72rem; color:var(--muted); margin-top:2px;">${esc(n.by || '')} · ${esc(formatDayMon(n.at) || '')}</div>
+      </div>
+    </div>
+  `).join('');
 
   return `
     <div class="ws-body">
       <div class="task-page">
-        <div class="task-page-card">
-          <div class="tsk-sum-head" style="margin-bottom:8px;">
-            <div class="task-page-prj">Project: ${esc(prj.naam)}</div>
-            <button type="button" class="btn-ghost" style="padding:5px 11px; font-size:0.8rem;"
-              onclick="setTaskPageEditMode(false)">Cancel</button>
-          </div>
-          <input id="eTskTitle" class="modal-inp" style="font-size:1.08rem; font-weight:800;" value="${esc(t.kaam)}" placeholder="Kaam" />
-          <div class="notion-meta">
-            <div>
-              <label class="modal-lbl">Status</label>
-              <select id="eTskStage" class="modal-sel">
-                <option value="Raay" ${st === 'Raay' ? 'selected' : ''}>Pending</option>
-                <option value="Pakka" ${st === 'Pakka' ? 'selected' : ''}>To Do</option>
-                <option value="Ho gaya" ${st === 'Ho gaya' ? 'selected' : ''}>Done</option>
-                <option value="Archive" ${st === 'Archive' ? 'selected' : ''}>Archive</option>
-              </select>
+        <div class="task-page-card ${overdue ? 'row-overdue' : ''}">
+          <div class="tsk-sum-head">
+            <div style="min-width:0; flex:1;">
+              <div class="task-page-prj">Project: ${esc(prj.naam)}</div>
+              <h2 class="tsk-sum-title" ${canEdit ? `onclick="openTaskTitleEditModal('${esc(t.task_id)}')" style="cursor:pointer;" title="Title edit karein"` : ''}>${esc(t.kaam)}</h2>
             </div>
-            <div>
-              <label class="modal-lbl">Kaam ka Prakar</label>
-              <select id="eTskWorkType" class="modal-sel">
-                <option value="" ${wtVal === '' ? 'selected' : ''}>General</option>
-                <option value="Booking" ${wtVal === 'Booking' ? 'selected' : ''}>Booking (Bahar se)</option>
-                <option value="Shopping" ${wtVal === 'Shopping' ? 'selected' : ''}>Shopping (Kharidari)</option>
-                <option value="Ghar" ${wtVal === 'Ghar' ? 'selected' : ''}>Ghar ki Taiyari</option>
-              </select>
-            </div>
-          </div>
-          <div class="notion-meta">
-            <div>
-              <label class="modal-lbl">Tarikh</label>
-              <input id="eTskDate" type="date" class="modal-inp" value="${esc(t.tarikh || '')}" />
-            </div>
-            <div>
-              <label class="modal-lbl">Zimmedari</label>
-              <div id="ownerPickerMount">${renderCollapsiblePicker('owner')}</div>
+            <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+              <button type="button" class="btn-ghost btn-ic" style="padding:7px 11px; font-size:0.8rem;"
+                onclick="openTaskShareImageDialog('${esc(t.task_id)}')" title="Image Share / Download">${shareSvg}<span>Share</span></button>
             </div>
           </div>
 
-          <button type="button" class="paise-toggle" onclick="toggleTaskPageMoney()">
-            <span>Paise</span>
-            <span id="tpMoneyMark">${TASK_PAGE_MONEY_OPEN ? '▾' : '▸'}</span>
-          </button>
-          <div id="tpMoneyBox" class="${TASK_PAGE_MONEY_OPEN ? '' : 'hidden'}">
-            <label class="modal-lbl">Tay rakam (₹)</label>
-            <input id="eTskBudget" type="number" min="0" class="modal-inp" value="${t.budget ?? ''}"
-              oninput="updateTaskPageBaaki(${paidSum})"
-              onblur="updateTaskPageBaaki(${paidSum})"
-              onkeydown="if(event.key==='Enter'){event.preventDefault();updateTaskPageBaaki(${paidSum});this.blur();}"
-              placeholder="0" />
-            <div class="money-ro-grid">
+          <div class="tsk-meta-chips">
+            <span class="tsk-st-chip ${stBadgeCls}" ${canEdit ? `onclick="openTaskStatusPickerModal('${esc(t.task_id)}')" style="cursor:pointer;" title="Status badlein"` : ''}>${esc(stLbl)}</span>
+            ${wtBadge}
+            ${overdue
+              ? `<span class="overdue-pill-blink" ${canEdit ? `onclick="openTaskDatePickerModal('${esc(t.task_id)}')" style="cursor:pointer;"` : ''}>⚠ Overdue (${esc(dateTxt)})</span>`
+              : `<span class="tsk-info-chip" ${canEdit ? `onclick="openTaskDatePickerModal('${esc(t.task_id)}')" style="cursor:pointer;" title="Tarikh badlein"` : ''}>📅 ${esc(dateTxt)}</span>`}
+            <span class="tsk-info-chip" ${canEdit ? `onclick="openQuickAssignModal('${esc(t.task_id)}')" style="cursor:pointer;" title="Zimmedari badlein"` : ''}>👤 ${esc(ownerNm)}</span>
+          </div>
+
+          ${hasMoneyInfo ? `
+            <div class="money-ro-grid three-cols" style="margin-top:12px;">
+              <div class="money-ro" ${canEdit ? `onclick="openTaskBudgetEditModal('${esc(t.task_id)}')" style="cursor:pointer;" title="Tay rakam edit karein"` : ''}>
+                <div class="money-ro-lbl">Tay</div>
+                <div class="money-ro-val">${formatINR(budgetNum)}</div>
+              </div>
               <div class="money-ro">
                 <div class="money-ro-lbl">Diya</div>
-                <div class="money-ro-val">${formatINR(paidSum)}</div>
+                <div class="money-ro-val" style="color:var(--ok);">${formatINR(paidSum)}</div>
               </div>
               <div class="money-ro">
                 <div class="money-ro-lbl">Baaki</div>
-                <div id="tpBaakiVal" class="money-ro-val">${formatINR(Math.max(0, (Number(t.budget) || 0) - paidSum))}</div>
+                <div class="money-ro-val" style="color:${baakiNum > 0 ? 'var(--no)' : 'var(--ink)'};">${formatINR(baakiNum)}</div>
               </div>
             </div>
-            ${payRows ? `<table class="pay-tbl"><tbody>${payRows}</tbody></table>` : ''}
-            <button type="button" class="paise-toggle" style="margin-top:0;" onclick="openAddPaymentModal('${esc(t.project_id)}', '${esc(t.task_id)}')">
-              <span>+ Bhugtan jodein</span>
-              <span>+</span>
-            </button>
+          ` : (canEdit ? `
+            <div style="margin-top:10px;">
+              <button type="button" class="wt-sub-chip" onclick="openTaskBudgetEditModal('${esc(t.task_id)}')">+ Tay Rakam (Budget) Set Karein</button>
+            </div>
+          ` : '')}
+
+          ${t.note ? `
+            <div id="tskNoteBox" class="tsk-note-box ${TASK_NOTE_EXPANDED ? '' : 'clamped'}"
+              ${canEdit ? `onclick="openTaskDefaultNoteModal('${esc(t.task_id)}')" title="Default Note edit karein"` : 'onclick="toggleTaskNoteExpand()"'}>
+              <span style="font-size:0.72rem; font-weight:800; color:var(--accent); display:block; margin-bottom:2px;">Default Note</span>
+              ${esc(t.note)}
+            </div>
+          ` : (canEdit ? `
+            <div style="margin-top:10px;">
+              <button type="button" class="wt-sub-chip" onclick="openTaskDefaultNoteModal('${esc(t.task_id)}')">📝 + Default Note Likhein</button>
+            </div>
+          ` : '')}
+
+          ${filesStripHtml}
+        </div>
+
+        <div class="tsk-hisaab-sec">
+          <div class="tsk-hisaab-head">
+            <b>Sub-Tasks (${chkItems.filter(x => x.done).length}/${chkItems.length})</b>
+            ${canEdit ? `
+              <button type="button" class="hdr-act-btn" style="padding:6px 12px; font-size:0.8rem;"
+                onclick="openAddSubTaskModal('${esc(t.task_id)}')">+ Sub-task jodein</button>
+            ` : ''}
+          </div>
+          <div class="recycler">
+            ${subRowsHtml || '<div class="empty-state" style="padding:14px 12px;">Koi sub-task nahi hai.</div>'}
+          </div>
+        </div>
+
+        <div class="tsk-hisaab-sec">
+          <div class="tsk-hisaab-head">
+            <b>Is kaam ka hisaab (${payList.length})</b>
+            ${canEdit ? `
+              <button type="button" class="hdr-act-btn" style="padding:6px 12px; font-size:0.8rem;"
+                onclick="openAddPaymentModal('${esc(t.project_id)}', '${esc(t.task_id)}')">+ Bhugtan jodein</button>
+            ` : ''}
           </div>
 
-          <label class="modal-lbl">Note</label>
-          <textarea id="eTskNote" class="notion-note" placeholder="Is kaam se judi baat likhein...">${esc(t.note || '')}</textarea>
-          ${filesStripHtml}
-          <div class="modal-actions">
-            <button type="button" class="btn-ghost" onclick="setTaskPageEditMode(false)">Band karein</button>
-            <button id="saveTaskPageBtn" type="button" class="btn-primary" onclick="saveEditedTask('${t.task_id}')">Save</button>
+          <div class="hisaab-tbl-wrap">
+            <div class="recycler">
+              ${payTableRows ? `
+                <table class="hisaab-tbl">
+                  <thead>
+                    <tr>
+                      <th>Tarikh</th>
+                      <th>Kisne / Kisko</th>
+                      <th class="ht-amt">Rakam</th>
+                    </tr>
+                  </thead>
+                  <tbody>${payTableRows}</tbody>
+                </table>
+              ` : '<div class="empty-state" style="padding:18px 12px;">Is kaam mein abhi koi bhugtan darj nahi hai.</div>'}
+            </div>
+          </div>
+        </div>
+
+        <div class="tsk-hisaab-sec">
+          <div class="tsk-hisaab-head">
+            <b>Notes (${extraNotes.length})</b>
+            ${canEdit ? `
+              <button type="button" class="hdr-act-btn" style="padding:6px 12px; font-size:0.8rem;"
+                onclick="openAddTaskExtraNoteModal('${esc(t.task_id)}')">+ Note jodein</button>
+            ` : ''}
+          </div>
+          <div class="recycler">
+            ${extraNotesHtml || '<div class="empty-state" style="padding:14px 12px;">Koi extra note nahi hai.</div>'}
           </div>
         </div>
       </div>
@@ -1085,12 +1326,12 @@ function openQuickTaskModal() {
     <label class="modal-lbl">Project</label>
     <select id="qTskPrj" class="modal-sel">${prjOpts}</select>
     <input id="qTskTitle" class="modal-inp" placeholder="Kaam likhein" />
-    <label class="modal-lbl">Kaam ka Prakar</label>
+    <label class="modal-lbl">Category</label>
     <select id="qTskWorkType" class="modal-sel">
       <option value="">General</option>
       <option value="Booking">Booking (Bahar se)</option>
       <option value="Shopping">Shopping (Kharidari)</option>
-      <option value="Ghar">Ghar ki Taiyari</option>
+      <option value="Ghar">Ghar Taiyari</option>
     </select>
     <label class="modal-lbl">Zimmedari</label>
     <div id="ownerPickerMount">${renderCollapsiblePicker('owner')}</div>
@@ -1114,7 +1355,7 @@ async function saveQuickTask() {
   setBtnBusy(btn, true, 'Save...');
   const task_id = nextCode(APP.tasks, 'task_id', 'TSK-', 2);
   const row = {
-    task_id, project_id, kaam, work_type, checklist: [], tarikh: null, owner_id, owner_name, note: '',
+    task_id, project_id, kaam, work_type, checklist: [], extra_notes: [], tarikh: null, owner_id, owner_name, note: '',
     stage: 'Raay', pakka: false, tick_by: [], cross_by: [],
     budget: null, paid: null, paid_by: null
   };
@@ -1146,12 +1387,12 @@ function openAddTaskModal(prefillTitle, isEncoded) {
     <input id="mTskTitle" class="modal-inp" value="${esc(title)}" placeholder="Kaam likhein" />
     <div class="paise-grid">
       <div>
-        <label class="modal-lbl">Kaam ka Prakar</label>
+        <label class="modal-lbl">Category</label>
         <select id="mTskWorkType" class="modal-sel">
           <option value="">General</option>
           <option value="Booking">Booking (Bahar se)</option>
           <option value="Shopping">Shopping (Kharidari)</option>
-          <option value="Ghar">Ghar ki Taiyari</option>
+          <option value="Ghar">Ghar Taiyari</option>
         </select>
       </div>
       <div>
@@ -1161,7 +1402,7 @@ function openAddTaskModal(prefillTitle, isEncoded) {
     </div>
     <label class="modal-lbl">Zimmedari</label>
     <div id="ownerPickerMount">${renderCollapsiblePicker('owner')}</div>
-    <textarea id="mTskNote" class="modal-inp grow-inp" rows="1" oninput="autoGrowInput(this)" placeholder="Note"></textarea>
+    <textarea id="mTskNote" class="modal-inp grow-inp" rows="1" oninput="autoGrowInput(this)" placeholder="Default Note"></textarea>
     <div class="modal-actions">
       <button class="btn-ghost" onclick="closeModal()">Band karein</button>
       <button id="saveNewTaskBtn" class="btn-primary" onclick="saveNewTask()">Save</button>
@@ -1182,7 +1423,7 @@ async function saveNewTask() {
   setBtnBusy(btn, true, 'Save...');
   const task_id = nextCode(APP.tasks, 'task_id', 'TSK-', 2);
   const row = {
-    task_id, project_id: APP.projectId, kaam, work_type, checklist: [], tarikh, owner_id, owner_name, note,
+    task_id, project_id: APP.projectId, kaam, work_type, checklist: [], extra_notes: [], tarikh, owner_id, owner_name, note,
     stage: 'Raay', pakka: false, tick_by: [], cross_by: [],
     budget: null, paid: null, paid_by: null
   };
@@ -1203,38 +1444,4 @@ async function saveNewTask() {
 function openEditTaskModal(taskId) {
   const t = APP.tasks.find(x => x.task_id === taskId);
   if (t) openTaskPage(t.project_id, t.task_id, false);
-}
-
-async function saveEditedTask(taskId) {
-  const t = APP.tasks.find(x => x.task_id === taskId);
-  if (!t || !canEditProject(t.project_id)) return;
-  const kaam = document.getElementById('eTskTitle').value.trim();
-  if (!kaam) return;
-  const stage = document.getElementById('eTskStage').value;
-  const work_type = document.getElementById('eTskWorkType')?.value || '';
-  const tarikh = document.getElementById('eTskDate').value || null;
-  const owner_id = PICK.ownerId || null;
-  const owner_name = owner_id ? '' : PICK.ownerName.trim();
-
-  const bEl = document.getElementById('eTskBudget');
-  const budget = bEl ? (bEl.value === '' ? null : Number(bEl.value)) : t.budget;
-  const note = document.getElementById('eTskNote').value.trim();
-  const pakka = stage === 'Pakka' || stage === 'Ho gaya';
-
-  const btn = document.getElementById('saveTaskPageBtn');
-  setBtnBusy(btn, true, 'Save...');
-  const { error } = await sb.from('tasks')
-    .update({ kaam, stage, work_type, pakka, tarikh, owner_id, owner_name, note, budget })
-    .eq('task_id', taskId);
-  setBtnBusy(btn, false);
-  if (error) return showToast('Update fail: ' + (error.message || 'error'));
-
-  Object.assign(t, { kaam, stage, work_type, pakka, tarikh, owner_id, owner_name, note, budget });
-  if (typeof logActivity === 'function') {
-    logActivity({ projectId: t.project_id, actionType: 'task_edit', summary: `Kaam update kiya: ${kaam}` });
-  }
-  saveCache();
-  showToast('Saved');
-  TASK_PAGE_EDIT_MODE = false;
-  renderProjectView();
 }

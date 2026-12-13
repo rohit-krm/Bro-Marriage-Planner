@@ -15,6 +15,8 @@ const EXPORT_STATE = {
   onlyMoneyTasks: false,
   includeReceiptThumb: false,
   includeChecklist: false,
+  includeCategoryCol: false,
+  selectedWorkTypes: ['Booking', 'Shopping', 'Ghar', ''],
   includePinnedNote: false,
   guestStatusFilter: 'all', // 'all' | 'Baaki' | 'Bheja gaya'
   guestGroupMode: 'grouped' // 'grouped' | 'flat'
@@ -434,6 +436,7 @@ function receiptSquareThumbsHtml(projectId, taskId, payId) {
 
 function renderDetailedTasksTable(tasks, prjMap, showPrjCol) {
   const showMoney = Boolean(EXPORT_STATE.includeMoneyCols);
+  const showCat = Boolean(EXPORT_STATE.includeCategoryCol);
   let sumTay = 0, sumDiya = 0, sumBaaki = 0;
 
   const rows = tasks.map((t, i) => {
@@ -446,12 +449,13 @@ function renderDetailedTasksTable(tasks, prjMap, showPrjCol) {
     const who = resolvePersonName(t.owner_id, t.owner_name) || 'Undecided';
     const stLbl = typeof stageDisplayLabel === 'function' ? stageDisplayLabel(taskStage(t)) : taskStage(t);
     const dt = formatDayMon(t.tarikh) || '—';
+    const catLbl = typeof workTypeDisplayLabel === 'function' ? workTypeDisplayLabel(t.work_type) : (t.work_type || 'General');
     const parchiHtml = receiptSquareThumbsHtml(t.project_id, t.task_id, null);
     const chkList = EXPORT_STATE.includeChecklist && Array.isArray(t.checklist) && t.checklist.length
       ? `<div style="margin-top:4px; padding-left:6px; border-left:2px solid #E4DFD7;">
           ${t.checklist.map(c => {
             const clippedTxt = String(c.text || '').length > 36 ? String(c.text).slice(0, 33) + '...' : String(c.text || '');
-            const amtPart = EXPORT_STATE.includeMoneyCols && Number(c.budget) > 0 ? ` — <b>${formatINR(c.budget)}</b>` : '';
+            const amtPart = showMoney && Number(c.budget) > 0 ? ` — <b>${formatINR(c.budget)}</b>` : '';
             return `<div style="font-size:10px; color:#3F3F46; line-height:1.4;">${c.done ? '☑' : '☐'} ${esc(clippedTxt)}${amtPart}</div>`;
           }).join('')}
         </div>`
@@ -462,10 +466,12 @@ function renderDetailedTasksTable(tasks, prjMap, showPrjCol) {
         <td class="c-num">${i + 1}</td>
         <td>
           <div><b>${esc(t.kaam)}</b></div>
-          <div class="sub-note">${showPrjCol ? esc(prjMap[t.project_id] || '') + ' · ' : ''}${esc(dt)} · ${esc(who)} · ${esc(stLbl)}</div>
+          <div class="sub-note">${showPrjCol ? esc(prjMap[t.project_id] || '') + ' · ' : ''}${esc(who)} · ${esc(stLbl)}</div>
           ${chkList}
           ${parchiHtml}
         </td>
+        ${showCat ? `<td class="nowrap" style="font-size:10.5px; font-weight:700; color:#5B6270;">${esc(catLbl)}</td>` : ''}
+        <td class="nowrap" style="font-size:11px; color:#3F3F46;">${esc(dt)}</td>
         ${showMoney ? `
           <td class="num nowrap">${tay > 0 ? formatINR(tay) : '—'}</td>
           <td class="num nowrap ok">${formatINR(diya)}</td>
@@ -475,7 +481,8 @@ function renderDetailedTasksTable(tasks, prjMap, showPrjCol) {
     `;
   }).join('');
 
-  const colSpanEmpty = showMoney ? 5 : 2;
+  const baseCols = 3 + (showCat ? 1 : 0);
+  const colSpanEmpty = baseCols + (showMoney ? 3 : 0);
 
   return `
     <table>
@@ -483,6 +490,8 @@ function renderDetailedTasksTable(tasks, prjMap, showPrjCol) {
         <tr>
           <th style="width:26px;">#</th>
           <th>Kaam & Vivaran</th>
+          ${showCat ? '<th>Category</th>' : ''}
+          <th>Date</th>
           ${showMoney ? '<th class="num">Tay</th><th class="num">Diya</th><th class="num">Baaki</th>' : ''}
         </tr>
       </thead>
@@ -490,7 +499,7 @@ function renderDetailedTasksTable(tasks, prjMap, showPrjCol) {
       ${tasks.length && showMoney ? `
         <tfoot>
           <tr class="tot-row">
-            <td colspan="2"><b>TOTAL (${tasks.length} Kaam)</b></td>
+            <td colspan="${baseCols}"><b>TOTAL (${tasks.length} Kaam)</b></td>
             <td class="num nowrap"><b>${formatINR(sumTay)}</b></td>
             <td class="num nowrap ok"><b>${formatINR(sumDiya)}</b></td>
             <td class="num nowrap due"><b>${formatINR(sumBaaki)}</b></td>
@@ -520,8 +529,9 @@ function buildReportSectionsHtml(type) {
       if (st === 'Raay' && !EXPORT_STATE.includePending) return false;
       if (st === 'Pakka' && !EXPORT_STATE.includeTodo) return false;
       if (st === 'Ho gaya' && !EXPORT_STATE.includeDone) return false;
-      if (EXPORT_STATE.selectedWorkType && EXPORT_STATE.selectedWorkType !== 'all') {
-        if (typeof normWorkType === 'function' && normWorkType(t.work_type) !== EXPORT_STATE.selectedWorkType) return false;
+      if (Array.isArray(EXPORT_STATE.selectedWorkTypes) && EXPORT_STATE.selectedWorkTypes.length > 0 && EXPORT_STATE.selectedWorkTypes.length < 4) {
+        const w = typeof normWorkType === 'function' ? normWorkType(t.work_type) : '';
+        if (!EXPORT_STATE.selectedWorkTypes.includes(w)) return false;
       }
       return scopedPids.has(t.project_id);
     });
@@ -962,25 +972,163 @@ async function runExport(format) {
   }
 }
 
-function openSingleTaskExportModal(taskId) {
-  const t = (APP.tasks || []).find(x => x.task_id === taskId);
-  if (!t) return;
+function toggleExportWorkType(wt) {
+  if (!Array.isArray(EXPORT_STATE.selectedWorkTypes)) {
+    EXPORT_STATE.selectedWorkTypes = ['Booking', 'Shopping', 'Ghar', ''];
+  }
+  const idx = EXPORT_STATE.selectedWorkTypes.indexOf(wt);
+  if (idx >= 0) EXPORT_STATE.selectedWorkTypes.splice(idx, 1);
+  else EXPORT_STATE.selectedWorkTypes.push(wt);
+}
+
+function buildCleanExportFilterBody(preselectedWt) {
+  const allWt = ['Booking', 'Shopping', 'Ghar', ''];
+  EXPORT_STATE.selectedWorkTypes = preselectedWt && preselectedWt !== 'all' ? [preselectedWt] : allWt.slice();
+  const isWtChecked = w => EXPORT_STATE.selectedWorkTypes.includes(w);
+
+  return `
+    <label class="modal-lbl">Status Filter</label>
+    <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px;">
+      <label class="exp-pill-chk">
+        <input type="checkbox" ${EXPORT_STATE.includePending ? 'checked' : ''}
+          onchange="updateExportState('includePending', this.checked)" />
+        <span>Pending</span>
+      </label>
+      <label class="exp-pill-chk">
+        <input type="checkbox" ${EXPORT_STATE.includeTodo ? 'checked' : ''}
+          onchange="updateExportState('includeTodo', this.checked)" />
+        <span>To Do</span>
+      </label>
+      <label class="exp-pill-chk">
+        <input type="checkbox" ${EXPORT_STATE.includeDone ? 'checked' : ''}
+          onchange="updateExportState('includeDone', this.checked)" />
+        <span>Done</span>
+      </label>
+    </div>
+
+    <label class="modal-lbl">Category Filter</label>
+    <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px;">
+      <label class="exp-pill-chk">
+        <input type="checkbox" ${isWtChecked('Booking') ? 'checked' : ''}
+          onchange="toggleExportWorkType('Booking')" />
+        <span>Booking</span>
+      </label>
+      <label class="exp-pill-chk">
+        <input type="checkbox" ${isWtChecked('Shopping') ? 'checked' : ''}
+          onchange="toggleExportWorkType('Shopping')" />
+        <span>Shopping</span>
+      </label>
+      <label class="exp-pill-chk">
+        <input type="checkbox" ${isWtChecked('Ghar') ? 'checked' : ''}
+          onchange="toggleExportWorkType('Ghar')" />
+        <span>Ghar Taiyari</span>
+      </label>
+      <label class="exp-pill-chk">
+        <input type="checkbox" ${isWtChecked('') ? 'checked' : ''}
+          onchange="toggleExportWorkType('')" />
+        <span>General</span>
+      </label>
+    </div>
+
+    <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:12px;">
+      <label class="exp-chk-row">
+        <input type="checkbox" ${EXPORT_STATE.includeCategoryCol ? 'checked' : ''}
+          onchange="updateExportState('includeCategoryCol', this.checked)" />
+        <span>Category column table mein dikhayein</span>
+      </label>
+      <label class="exp-chk-row">
+        <input type="checkbox" ${EXPORT_STATE.includeMoneyCols ? 'checked' : ''}
+          onchange="updateExportState('includeMoneyCols', this.checked)" />
+        <span>Hisaab (Tay / Diya / Baaki) columns</span>
+      </label>
+      <label class="exp-chk-row">
+        <input type="checkbox" ${EXPORT_STATE.includeChecklist ? 'checked' : ''}
+          onchange="updateExportState('includeChecklist', this.checked)" />
+        <span>Sub-tasks (Decided amount ke saath)</span>
+      </label>
+      <label class="exp-chk-row">
+        <input type="checkbox" ${EXPORT_STATE.includeReceiptThumb ? 'checked' : ''}
+          onchange="updateExportState('includeReceiptThumb', this.checked)" />
+        <span>Attached Parchi (Square Box Preview)</span>
+      </label>
+    </div>
+  `;
+}
+
+function openProjectExportDialog(pid) {
+  const prj = (APP.projects || []).find(p => p.project_id === pid);
+  if (!prj) return;
+  EXPORT_STATE.selectedProjects = [pid];
+  const curPrjWt = typeof PRJ_WORK_TYPE !== 'undefined' ? PRJ_WORK_TYPE : 'all';
+
   openModal(`
     <div class="inv-modal-head">
-      <h3 class="modal-title" style="margin:0;">Task Export</h3>
+      <h3 class="modal-title" style="margin:0;">Export: ${esc(prj.naam)}</h3>
       <button type="button" class="inv-modal-close" onclick="closeModal()">✕</button>
     </div>
-    <div class="task-sub" style="margin-bottom:12px;"><b>${esc(t.kaam)}</b> ki poori detail (tarikh, zimmedar aur bhugtan) download karein:</div>
+    ${buildCleanExportFilterBody(curPrjWt)}
     <div class="paise-grid">
-      <button type="button" class="btn-primary" onclick="closeModal(); runSingleTaskExport('${esc(t.task_id)}', 'pdf')">📄 PDF</button>
-      <button type="button" class="btn-ghost" onclick="closeModal(); runSingleTaskExport('${esc(t.task_id)}', 'image')">🖼️ Image (PNG)</button>
+      <button type="button" class="btn-primary" onclick="closeModal(); EXPORT_STATE.selectedType='full'; runExport('pdf')">PDF Report</button>
+      <button type="button" class="btn-ghost" onclick="closeModal(); EXPORT_STATE.selectedType='full'; runExport('image')">Image (PNG)</button>
     </div>
   `);
 }
 
-async function runSingleTaskExport(taskId, format) {
+function openKaamTabExportDialog() {
+  const curWt = typeof KAAM_WORK_TYPE !== 'undefined' ? KAAM_WORK_TYPE : 'all';
+  EXPORT_STATE.selectedProjects = [];
+
+  openModal(`
+    <div class="inv-modal-head">
+      <h3 class="modal-title" style="margin:0;">Export Kaam List</h3>
+      <button type="button" class="inv-modal-close" onclick="closeModal()">✕</button>
+    </div>
+    ${buildCleanExportFilterBody(curWt)}
+    <div class="paise-grid">
+      <button type="button" class="btn-primary" onclick="closeModal(); EXPORT_STATE.selectedType='task_hisaab'; runExport('pdf')">PDF Report</button>
+      <button type="button" class="btn-ghost" onclick="closeModal(); EXPORT_STATE.selectedType='task_hisaab'; runExport('image')">Image (PNG)</button>
+    </div>
+  `);
+}
+
+function openTaskShareImageDialog(taskId) {
   const t = (APP.tasks || []).find(x => x.task_id === taskId);
   if (!t) return;
+  openModal(`
+    <div class="inv-modal-head">
+      <h3 class="modal-title" style="margin:0;">Share Kaam Image</h3>
+      <button type="button" class="inv-modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="task-sub" style="margin-bottom:10px;"><b>${esc(t.kaam)}</b> ki PNG image mein kya-kya dikhana hai:</div>
+
+    <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:14px;">
+      <label class="exp-chk-row">
+        <input id="shrTskSubChk" type="checkbox" checked />
+        <span>Sub-Tasks list (${Array.isArray(t.checklist) ? t.checklist.length : 0})</span>
+      </label>
+      <label class="exp-chk-row">
+        <input id="shrTskPayChk" type="checkbox" checked />
+        <span>Hisaab (Tay / Diya / Baaki aur Bhugtan table)</span>
+      </label>
+      <label class="exp-chk-row">
+        <input id="shrTskNoteChk" type="checkbox" ${t.note ? 'checked' : ''} />
+        <span>Default Note</span>
+      </label>
+    </div>
+
+    <button type="button" class="btn-primary" style="width:100%; padding:11px;"
+      onclick="execShareTaskCustomImage('${esc(t.task_id)}')">Share / Download Image (PNG)</button>
+  `);
+}
+
+async function execShareTaskCustomImage(taskId) {
+  const t = (APP.tasks || []).find(x => x.task_id === taskId);
+  if (!t) return;
+  const incSub = Boolean(document.getElementById('shrTskSubChk')?.checked);
+  const incPay = Boolean(document.getElementById('shrTskPayChk')?.checked);
+  const incNote = Boolean(document.getElementById('shrTskNoteChk')?.checked);
+  closeModal();
+
   const prj = (APP.projects || []).find(p => p.project_id === t.project_id);
   const stLbl = typeof stageDisplayLabel === 'function' ? stageDisplayLabel(taskStage(t)) : taskStage(t);
   const ownerNm = resolvePersonName(t.owner_id, t.owner_name) || 'Undecided';
@@ -989,198 +1137,92 @@ async function runSingleTaskExport(taskId, format) {
   const paidNum = taskPaidSum(t.task_id);
   const baakiNum = Math.max(0, budgetNum - paidNum);
   const payList = (APP.payments || []).filter(p => p.task_id === t.task_id);
-  const files = typeof projectFilesFor === 'function' ? projectFilesFor(t.project_id, t.task_id) : [];
+  const subList = Array.isArray(t.checklist) ? t.checklist : [];
 
-  const payRows = payList.map((p, i) => `
-    <tr>
-      <td class="c-num">${i + 1}</td>
-      <td class="nowrap">${esc(formatDayMon(p.paid_on) || formatDateIN(p.paid_on) || '—')}</td>
-      <td>${esc(resolvePersonName(p.paid_by, p.paid_by_name) || '—')}${p.paid_to ? ' → ' + esc(p.paid_to) : ''}</td>
-      <td class="num nowrap ok">${formatINR(p.amount)}</td>
-    </tr>
-  `).join('');
+  const subSectionHtml = incSub && subList.length ? `
+    <div style="margin-top:10px; border:1px solid #E4DFD7; border-radius:8px; overflow:hidden;">
+      <div style="background:#FAF8F5; padding:6px 10px; font-size:11px; font-weight:800; color:#5B6270; border-bottom:1px solid #E4DFD7;">Sub-Tasks (${subList.filter(x => x.done).length}/${subList.length})</div>
+      ${subList.map(s => `
+        <div style="display:flex; justify-content:space-between; padding:6px 10px; border-bottom:1px solid #EFECE6; font-size:11px;">
+          <span>${s.done ? '☑' : '☐'} ${esc(s.text)}</span>
+          ${Number(s.budget) > 0 ? `<b>${formatINR(s.budget)}</b>` : ''}
+        </div>
+      `).join('')}
+    </div>
+  ` : '';
+
+  const paySectionHtml = incPay ? `
+    <div class="sum-strip" style="margin-top:10px; grid-template-columns:repeat(3,1fr);">
+      <div class="sum-cell"><span>Tay</span><b>${formatINR(budgetNum)}</b></div>
+      <div class="sum-cell"><span>Diya</span><b class="ok">${formatINR(paidNum)}</b></div>
+      <div class="sum-cell"><span>Baaki</span><b class="due">${formatINR(baakiNum)}</b></div>
+    </div>
+    ${payList.length ? `
+      <table>
+        <thead>
+          <tr>
+            <th style="width:26px;">#</th>
+            <th>Tarikh</th>
+            <th>Kisne / Kisko</th>
+            <th class="num">Rakam</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${payList.map((p, i) => `
+            <tr>
+              <td class="c-num">${i + 1}</td>
+              <td class="nowrap">${esc(formatDayMon(p.paid_on) || formatDateIN(p.paid_on) || '—')}</td>
+              <td>${esc(resolvePersonName(p.paid_by, p.paid_by_name) || '—')}${p.paid_to ? ' → ' + esc(p.paid_to) : ''}${p.sub_task_label ? ' (' + esc(p.sub_task_label) + ')' : ''}</td>
+              <td class="num nowrap ok">${formatINR(p.amount)}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    ` : ''}
+  ` : '';
 
   const bodyHtml = `
     <div class="prj-sec-hdr">
       <div><b>${esc(t.kaam)}</b> (${esc(prj ? prj.naam : t.project_id)})</div>
-      <div><b>${esc(stLbl)}</b> · 📅 ${esc(dateTxt)} · 👤 ${esc(ownerNm)}</div>
+      <div><b>${esc(stLbl)}</b> · ${esc(dateTxt)} · ${esc(ownerNm)}</div>
     </div>
-    ${t.note ? `<div style="background:#FAF8F5; border:1px solid #E4DFD7; border-top:none; padding:8px 10px; font-size:11px;">${esc(t.note)}</div>` : ''}
-    <div class="sum-strip" style="margin-top:10px; grid-template-columns:repeat(4,1fr);">
-      <div class="sum-cell"><span>Tay</span><b>${formatINR(budgetNum)}</b></div>
-      <div class="sum-cell"><span>Diya</span><b class="ok">${formatINR(paidNum)}</b></div>
-      <div class="sum-cell"><span>Baaki</span><b class="due">${formatINR(baakiNum)}</b></div>
-      <div class="sum-cell"><span>Parchiyan</span><b>${files.length}</b></div>
-    </div>
-    <table>
-      <thead>
-        <tr>
-          <th style="width:26px;">#</th>
-          <th>Tarikh</th>
-          <th>Kisne / Kisko</th>
-          <th class="num">Rakam</th>
-        </tr>
-      </thead>
-      <tbody>${payRows || '<tr><td colspan="4" class="empty-line">Is kaam mein koi bhugtan darj nahi hai.</td></tr>'}</tbody>
-    </table>
+    ${incNote && t.note ? `<div style="background:#FAF8F5; border:1px solid #E4DFD7; border-top:none; padding:8px 10px; font-size:11px;">${esc(t.note)}</div>` : ''}
+    ${subSectionHtml}
+    ${paySectionHtml}
   `;
 
-  showExportBusyOverlay(format === 'pdf' ? 'Task PDF ban raha hai...' : 'Task Image ban rahi hai...');
+  showExportBusyOverlay('Kaam Image taiyar ho rahi hai...');
   let host = null;
   try {
     await new Promise(r => setTimeout(r, 40));
     const html2pdf = await loadHtml2PdfLib();
-    host = createExportHostDom('Kaam Vivaran Report', bodyHtml);
+    host = createExportHostDom('Kaam Vivaran', bodyHtml);
     const rootEl = host.querySelector('#pdfRenderRoot');
     const stamp = buildExportStamp();
 
-    if (format === 'pdf') {
-      insertCleanA4PageBreaks(rootEl);
-      const blob = await html2pdf().set({
-        margin: [8, 8, 8, 8],
-        filename: `${t.task_id}_${stamp}.pdf`,
-        image: { type: 'jpeg', quality: 0.96 },
-        html2canvas: { scale: 2, x: 0, y: 0, scrollX: 0, scrollY: 0, width: 680, windowWidth: 680, useCORS: true, logging: false, backgroundColor: '#FFFFFF' },
-        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
-      }).from(rootEl).outputPdf('blob');
-      host.remove();
-      host = null;
-      triggerBlobDownload(blob, `${t.task_id}_${stamp}.pdf`);
-      showToast('Task PDF download ho gaya');
-    } else {
-      const canvas = await html2pdf().set({
-        html2canvas: { scale: 2, x: 0, y: 0, scrollX: 0, scrollY: 0, width: 680, windowWidth: 680, useCORS: true, logging: false, backgroundColor: '#FFFFFF' }
-      }).from(rootEl).toCanvas().get('canvas');
-      const pngBlob = await new Promise(res => canvas.toBlob(b => res(b), 'image/png'));
-      host.remove();
-      host = null;
-      if (pngBlob) {
-        triggerBlobDownload(pngBlob, `${t.task_id}_${stamp}.png`);
-        showToast('Task Image download ho gayi');
+    const canvas = await html2pdf().set({
+      html2canvas: { scale: 2, x: 0, y: 0, scrollX: 0, scrollY: 0, width: 680, windowWidth: 680, useCORS: true, logging: false, backgroundColor: '#FFFFFF' }
+    }).from(rootEl).toCanvas().get('canvas');
+    const pngBlob = await new Promise(res => canvas.toBlob(b => res(b), 'image/png'));
+    host.remove();
+    host = null;
+
+    if (pngBlob) {
+      const fileName = `${t.task_id}_${stamp}.png`;
+      if (navigator.share && navigator.canShare) {
+        const fileObj = new File([pngBlob], fileName, { type: 'image/png' });
+        if (navigator.canShare({ files: [fileObj] })) {
+          await navigator.share({ files: [fileObj], title: t.kaam });
+          return;
+        }
       }
+      triggerBlobDownload(pngBlob, fileName);
+      showToast('Image download ho gayi');
     }
   } catch (e) {
     if (host) host.remove();
-    showToast('Export fail ho gaya');
+    showToast('Image share fail ho gaya');
   } finally {
     hideExportBusyOverlay();
   }
-}
-
-function openProjectExportDialog(pid) {
-  const prj = (APP.projects || []).find(p => p.project_id === pid);
-  if (!prj) return;
-  EXPORT_STATE.selectedProjects = [pid];
-
-  openModal(`
-    <div class="inv-modal-head">
-      <h3 class="modal-title" style="margin:0;">Export: ${esc(prj.naam)}</h3>
-      <button type="button" class="inv-modal-close" onclick="closeModal()">✕</button>
-    </div>
-
-    <label class="modal-lbl">Kaun-kaun se Kaam Shamil Karein:</label>
-    <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px;">
-      <label class="exp-pill-chk">
-        <input type="checkbox" ${EXPORT_STATE.includePending ? 'checked' : ''}
-          onchange="updateExportState('includePending', this.checked)" />
-        <span>⏳ Pending</span>
-      </label>
-      <label class="exp-pill-chk">
-        <input type="checkbox" ${EXPORT_STATE.includeTodo ? 'checked' : ''}
-          onchange="updateExportState('includeTodo', this.checked)" />
-        <span>📌 To Do</span>
-      </label>
-      <label class="exp-pill-chk">
-        <input type="checkbox" ${EXPORT_STATE.includeDone ? 'checked' : ''}
-          onchange="updateExportState('includeDone', this.checked)" />
-        <span>✅ Done</span>
-      </label>
-    </div>
-
-    <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:12px;">
-      <label class="exp-chk-row">
-        <input type="checkbox" ${EXPORT_STATE.includeMoneyCols ? 'checked' : ''}
-          onchange="updateExportState('includeMoneyCols', this.checked)" />
-        <span>💰 Hisaab (Tay / Diya / Baaki) columns</span>
-      </label>
-      <label class="exp-chk-row">
-        <input type="checkbox" ${EXPORT_STATE.includeChecklist ? 'checked' : ''}
-          onchange="updateExportState('includeChecklist', this.checked)" />
-        <span>☑ Sub-tasks / Checklist points dikhayein</span>
-      </label>
-      <label class="exp-chk-row">
-        <input type="checkbox" ${EXPORT_STATE.includeReceiptThumb ? 'checked' : ''}
-          onchange="updateExportState('includeReceiptThumb', this.checked)" />
-        <span>🖼️ Attached Parchi (Square Box Preview)</span>
-      </label>
-    </div>
-
-    <div class="paise-grid">
-      <button type="button" class="btn-primary" onclick="closeModal(); EXPORT_STATE.selectedType='full'; runExport('pdf')">📄 PDF Report</button>
-      <button type="button" class="btn-ghost" onclick="closeModal(); EXPORT_STATE.selectedType='full'; runExport('image')">🖼️ Image (PNG)</button>
-    </div>
-  `);
-}
-
-function openKaamTabExportDialog() {
-  const curWt = typeof KAAM_WORK_TYPE !== 'undefined' ? KAAM_WORK_TYPE : 'all';
-  EXPORT_STATE.selectedProjects = [];
-  EXPORT_STATE.selectedWorkType = curWt;
-
-  openModal(`
-    <div class="inv-modal-head">
-      <h3 class="modal-title" style="margin:0;">Export Kaam List</h3>
-      <button type="button" class="inv-modal-close" onclick="closeModal()">✕</button>
-    </div>
-
-    <label class="modal-lbl">Kaam ka Prakar:</label>
-    <select class="modal-sel" onchange="updateExportState('selectedWorkType', this.value)">
-      <option value="all" ${curWt === 'all' ? 'selected' : ''}>All Types</option>
-      <option value="Booking" ${curWt === 'Booking' ? 'selected' : ''}>Booking</option>
-      <option value="Shopping" ${curWt === 'Shopping' ? 'selected' : ''}>Shopping</option>
-      <option value="Ghar" ${curWt === 'Ghar' ? 'selected' : ''}>Ghar Taiyari</option>
-    </select>
-
-    <label class="modal-lbl">Status Filter:</label>
-    <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px;">
-      <label class="exp-pill-chk">
-        <input type="checkbox" ${EXPORT_STATE.includePending ? 'checked' : ''}
-          onchange="updateExportState('includePending', this.checked)" />
-        <span>⏳ Pending</span>
-      </label>
-      <label class="exp-pill-chk">
-        <input type="checkbox" ${EXPORT_STATE.includeTodo ? 'checked' : ''}
-          onchange="updateExportState('includeTodo', this.checked)" />
-        <span>📌 To Do</span>
-      </label>
-      <label class="exp-pill-chk">
-        <input type="checkbox" ${EXPORT_STATE.includeDone ? 'checked' : ''}
-          onchange="updateExportState('includeDone', this.checked)" />
-        <span>✅ Done</span>
-      </label>
-    </div>
-
-    <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:12px;">
-      <label class="exp-chk-row">
-        <input type="checkbox" ${EXPORT_STATE.includeMoneyCols ? 'checked' : ''}
-          onchange="updateExportState('includeMoneyCols', this.checked)" />
-        <span>💰 Hisaab (Tay / Diya / Baaki) columns</span>
-      </label>
-      <label class="exp-chk-row">
-        <input type="checkbox" ${EXPORT_STATE.includeChecklist ? 'checked' : ''}
-          onchange="updateExportState('includeChecklist', this.checked)" />
-        <span>☑ Sub-tasks (Decided amount ke saath)</span>
-      </label>
-      <label class="exp-chk-row">
-        <input type="checkbox" ${EXPORT_STATE.includeReceiptThumb ? 'checked' : ''}
-          onchange="updateExportState('includeReceiptThumb', this.checked)" />
-        <span>🖼️ Attached Parchi (Square Box Preview)</span>
-      </label>
-    </div>
-
-    <div class="paise-grid">
-      <button type="button" class="btn-primary" onclick="closeModal(); EXPORT_STATE.selectedType='task_hisaab'; runExport('pdf')">📄 PDF Report</button>
-      <button type="button" class="btn-ghost" onclick="closeModal(); EXPORT_STATE.selectedType='task_hisaab'; runExport('image')">🖼️ Image (PNG)</button>
-    </div>
-  `);
 }
