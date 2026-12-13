@@ -1,4 +1,4 @@
-const EXPORT_PREFS_KEY = 'vivah27_export_prefs_v1';
+const EXPORT_PREFS_KEY = 'vivah27_export_prefs_v2';
 
 function loadSavedExportPrefs() {
   try {
@@ -23,6 +23,7 @@ const EXPORT_STATE = {
   includeTodo: true,
   includeDone: true,
   includeProjectName: _savedExp.includeProjectName !== undefined ? Boolean(_savedExp.includeProjectName) : true,
+  includeOwnerCol: _savedExp.includeOwnerCol !== undefined ? Boolean(_savedExp.includeOwnerCol) : false,
   includeCategoryCol: _savedExp.includeCategoryCol !== undefined ? Boolean(_savedExp.includeCategoryCol) : true,
   includeDateCol: _savedExp.includeDateCol !== undefined ? Boolean(_savedExp.includeDateCol) : true,
   includeMoneyCols: _savedExp.includeMoneyCols !== undefined ? Boolean(_savedExp.includeMoneyCols) : true,
@@ -32,23 +33,21 @@ const EXPORT_STATE = {
   includePinnedNote: false,
   guestStatusFilter: 'all',
   guestGroupMode: 'grouped',
-  // Custom Editable Report Banner & Action Note
   customTitle: '',
   customSubText: _savedExp.customSubText || 'Vivah 2027 · 05 May 2027',
-  customRightSub: _savedExp.customRightSub || '',
   customActionNote: _savedExp.customActionNote || '',
   openMultiDd: ''
 };
 
 const EXPORT_TYPES = [
-  { id: 'full', prefix: 'All', title: 'Sampoorna Vivah Report', sub: 'Project-wise kaam, hisaab aur total' },
-  { id: 'today_tasks', prefix: 'Kaam', title: 'Aaj ka Kaam', sub: 'Aaj ki tarikh ke kaam aur hisaab' },
-  { id: 'week_tasks', prefix: 'Kaam', title: 'Is Hafte ka Kaam', sub: 'Agle 7 dinon ke kaam' },
-  { id: 'member_tasks', prefix: 'Kaam', title: 'Member-Wise Kaam', sub: 'Zimmedar ke hisaab se kaam' },
-  { id: 'prj_hisaab', prefix: 'Project', title: 'Project-Wise Hisaab', sub: 'Har project ka Tay, Diya, Baaki' },
-  { id: 'task_hisaab', prefix: 'Kaam', title: 'Kaam-Wise Hisaab', sub: 'Kaam ke hisaab se Tay, Diya, Baaki' },
-  { id: 'guests', prefix: 'Nimantran', title: 'Nimantran List', sub: 'Batch aur location-wise atithi soochi' },
-  { id: 'hisaab', prefix: 'Hisaab', title: 'Bhugtan Ledger', sub: 'Tarikh-wise saare len-den aur files' }
+  { id: 'full', prefix: 'All', title: 'Sampoorna Vivah Report' },
+  { id: 'today_tasks', prefix: 'Kaam', title: 'Aaj ka Kaam' },
+  { id: 'week_tasks', prefix: 'Kaam', title: 'Is Hafte ka Kaam' },
+  { id: 'member_tasks', prefix: 'Kaam', title: 'Member-Wise Kaam' },
+  { id: 'prj_hisaab', prefix: 'Project', title: 'Project-Wise Hisaab' },
+  { id: 'task_hisaab', prefix: 'Kaam', title: 'Kaam-Wise Hisaab' },
+  { id: 'guests', prefix: 'Nimantran', title: 'Nimantran List' },
+  { id: 'hisaab', prefix: 'Hisaab', title: 'Bhugtan Ledger' }
 ];
 
 function saveExportDefaults() {
@@ -56,22 +55,22 @@ function saveExportDefaults() {
     localStorage.setItem(EXPORT_PREFS_KEY, JSON.stringify({
       sortBy: EXPORT_STATE.sortBy,
       includeProjectName: EXPORT_STATE.includeProjectName,
+      includeOwnerCol: EXPORT_STATE.includeOwnerCol,
       includeCategoryCol: EXPORT_STATE.includeCategoryCol,
       includeDateCol: EXPORT_STATE.includeDateCol,
       includeMoneyCols: EXPORT_STATE.includeMoneyCols,
       customSubText: EXPORT_STATE.customSubText,
-      customRightSub: EXPORT_STATE.customRightSub,
       customActionNote: EXPORT_STATE.customActionNote
     }));
-    showToast('Export settings save ho gayi');
+    showToast('Settings saved');
   } catch (e) {
-    showToast('Save nahi ho paya');
+    showToast('Save failed');
   }
 }
 
 async function openExportModal(pushUrl = true, presetType = '') {
   if (typeof isRestrictedReadOnlyRole === 'function' && isRestrictedReadOnlyRole()) {
-    return showToast('Aapko Report Export ki anumati nahi hai');
+    return showToast('Aapko iski anumati nahi hai');
   }
   if (typeof ADMIN_STATE !== 'undefined' && ADMIN_STATE.open) {
     if (typeof stopAdminPreviewAudio === 'function') stopAdminPreviewAudio();
@@ -148,21 +147,21 @@ function toggleExportMultiItem(arrayKey, val, isModal = false) {
 function renderCompactMultiDropdown({ ddId, label, summaryText, optionsHtml, isModal }) {
   const isOpen = EXPORT_STATE.openMultiDd === ddId;
   return `
-    <div style="margin-bottom:8px;">
-      <label class="modal-lbl">${esc(label)}</label>
-      <div style="display:flex; gap:6px; align-items:center;">
-        <button type="button" class="picker-btn" style="flex:1; height:36px;"
+    <div style="margin-bottom:7px;">
+      <label class="modal-lbl" style="font-size:0.74rem; margin-bottom:3px;">${esc(label)}</label>
+      <div style="display:flex; gap:5px; align-items:center;">
+        <button type="button" class="picker-btn" style="flex:1; height:34px; font-size:0.8rem; padding:0 10px;"
           onclick="toggleExportMultiDd('${ddId}', ${isModal ? 'true' : 'false'})">
           <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(summaryText)}</span>
           <span>${isOpen ? '▴' : '▾'}</span>
         </button>
         ${isOpen ? `
-          <button type="button" class="dd-ok-btn" style="height:36px; padding:0 13px;"
-            onclick="toggleExportMultiDd('', ${isModal ? 'true' : 'false'})" title="Done">✓</button>
+          <button type="button" class="dd-ok-btn" style="height:34px; padding:0 11px; font-size:0.8rem;"
+            onclick="toggleExportMultiDd('', ${isModal ? 'true' : 'false'})">✓</button>
         ` : ''}
       </div>
       ${isOpen ? `
-        <div class="picker-panel" style="margin-top:4px;">
+        <div class="picker-panel" style="margin-top:4px; padding:4px;">
           <div class="dd-list">${optionsHtml}</div>
         </div>
       ` : ''}
@@ -182,9 +181,9 @@ function buildStatusAndCategoryDropdowns(isModal) {
     { key: 'includeTodo', lbl: 'To Do', chk: EXPORT_STATE.includeTodo },
     { key: 'includeDone', lbl: 'Done', chk: EXPORT_STATE.includeDone }
   ].map(o => `
-    <label class="dd-item ${o.chk ? 'active' : ''}" style="cursor:pointer;">
+    <label class="dd-item ${o.chk ? 'active' : ''}" style="cursor:pointer; font-size:0.8rem; padding:6px 8px;">
       <span>${esc(o.lbl)}</span>
-      <input type="checkbox" ${o.chk ? 'checked' : ''} style="accent-color:var(--accent); width:16px; height:16px;"
+      <input type="checkbox" ${o.chk ? 'checked' : ''} style="accent-color:var(--accent); width:14px; height:14px;"
         onchange="updateExportState('${o.key}', this.checked, ${isModal ? 'false' : 'true'}); ${isModal ? '_refreshActiveExportDialog()' : ''}" />
     </label>
   `).join('');
@@ -201,16 +200,16 @@ function buildStatusAndCategoryDropdowns(isModal) {
   ].map(o => {
     const chk = wtSel.includes(o.val);
     return `
-      <label class="dd-item ${chk ? 'active' : ''}" style="cursor:pointer;">
+      <label class="dd-item ${chk ? 'active' : ''}" style="cursor:pointer; font-size:0.8rem; padding:6px 8px;">
         <span>${esc(o.lbl)}</span>
-        <input type="checkbox" ${chk ? 'checked' : ''} style="accent-color:var(--accent); width:16px; height:16px;"
+        <input type="checkbox" ${chk ? 'checked' : ''} style="accent-color:var(--accent); width:14px; height:14px;"
           onchange="toggleExportWorkType('${o.val}', ${isModal ? 'true' : 'false'})" />
       </label>
     `;
   }).join('');
 
   return `
-    <div class="paise-grid">
+    <div class="paise-grid" style="gap:7px;">
       ${renderCompactMultiDropdown({ ddId: 'status', label: 'Status', summaryText: stSummary, optionsHtml: stOpts, isModal })}
       ${renderCompactMultiDropdown({ ddId: 'category', label: 'Category', summaryText: catSummary, optionsHtml: catOpts, isModal })}
     </div>
@@ -220,11 +219,11 @@ function buildStatusAndCategoryDropdowns(isModal) {
 function buildSortOrderSelectHtml(isModal) {
   const s = EXPORT_STATE.sortBy;
   return `
-    <div style="margin-bottom:8px;">
-      <label class="modal-lbl">Sort Order</label>
-      <select class="modal-sel" style="margin-bottom:0;" onchange="updateExportState('sortBy', this.value, ${isModal ? 'false' : 'true'})">
-        <option value="status_pending_first" ${s === 'status_pending_first' ? 'selected' : ''}>Status: Pending → To Do → Done</option>
-        <option value="status_todo_first" ${s === 'status_todo_first' ? 'selected' : ''}>Status: To Do → Pending → Done</option>
+    <div style="margin-bottom:7px;">
+      <label class="modal-lbl" style="font-size:0.74rem; margin-bottom:3px;">Sort Order</label>
+      <select class="modal-sel" style="margin-bottom:0; height:34px; font-size:0.8rem; padding:0 8px;" onchange="updateExportState('sortBy', this.value, ${isModal ? 'false' : 'true'})">
+        <option value="status_pending_first" ${s === 'status_pending_first' ? 'selected' : ''}>Pending → To Do → Done</option>
+        <option value="status_todo_first" ${s === 'status_todo_first' ? 'selected' : ''}>To Do → Pending → Done</option>
         <option value="amount_desc" ${s === 'amount_desc' ? 'selected' : ''}>Rakam: High → Low</option>
         <option value="amount_asc" ${s === 'amount_asc' ? 'selected' : ''}>Rakam: Low → High</option>
         <option value="date_asc" ${s === 'date_asc' ? 'selected' : ''}>Date: Oldest → Newest</option>
@@ -238,64 +237,38 @@ function buildSortOrderSelectHtml(isModal) {
 function buildHeaderCustomizeInputs() {
   const curTitle = EXPORT_STATE.customTitle || (EXPORT_TYPES.find(x => x.id === EXPORT_STATE.selectedType) || EXPORT_TYPES[0]).title;
   return `
-    <div class="paise-grid">
+    <div class="paise-grid" style="gap:7px;">
       <div>
-        <label class="modal-lbl">Report Title</label>
-        <input class="modal-inp" style="margin-bottom:7px;" value="${esc(curTitle)}" oninput="updateExportState('customTitle', this.value)" placeholder="Report Title" />
+        <label class="modal-lbl" style="font-size:0.74rem; margin-bottom:3px;">Title</label>
+        <input class="modal-inp" style="margin-bottom:6px; height:34px; font-size:0.8rem;" value="${esc(curTitle)}" oninput="updateExportState('customTitle', this.value)" placeholder="Title" />
       </div>
       <div>
-        <label class="modal-lbl">Sub-Text</label>
-        <input class="modal-inp" style="margin-bottom:7px;" value="${esc(EXPORT_STATE.customSubText)}" oninput="updateExportState('customSubText', this.value)" placeholder="Vivah 2027 · 05 May 2027" />
-      </div>
-    </div>
-    <div class="paise-grid">
-      <div>
-        <label class="modal-lbl">Right Sub-Line (Optional)</label>
-        <input class="modal-inp" style="margin-bottom:7px;" value="${esc(EXPORT_STATE.customRightSub)}" oninput="updateExportState('customRightSub', this.value)" placeholder="Jaise: Final List" />
-      </div>
-      <div>
-        <label class="modal-lbl">Action Note (Kya karna hai)</label>
-        <input class="modal-inp" style="margin-bottom:7px;" value="${esc(EXPORT_STATE.customActionNote)}" oninput="updateExportState('customActionNote', this.value)" placeholder="Jaise: 30 Dec tak booking final karein" />
+        <label class="modal-lbl" style="font-size:0.74rem; margin-bottom:3px;">Sub-Text</label>
+        <input class="modal-inp" style="margin-bottom:6px; height:34px; font-size:0.8rem;" value="${esc(EXPORT_STATE.customSubText)}" oninput="updateExportState('customSubText', this.value)" placeholder="Sub-Text" />
       </div>
     </div>
+    <label class="modal-lbl" style="font-size:0.74rem; margin-bottom:3px;">Action Note</label>
+    <input class="modal-inp" style="margin-bottom:7px; height:34px; font-size:0.8rem;" value="${esc(EXPORT_STATE.customActionNote)}" oninput="updateExportState('customActionNote', this.value)" placeholder="Kya karna hai..." />
   `;
 }
 
 function buildShortOptionToggles(showProjectToggle = true) {
+  const item = (key, lbl, checked) => `
+    <label class="exp-chk-row" style="padding:5px 7px; font-size:0.77rem;">
+      <input type="checkbox" ${checked ? 'checked' : ''} style="width:14px; height:14px;"
+        onchange="updateExportState('${key}', this.checked)" />
+      <span>${lbl}</span>
+    </label>
+  `;
   return `
-    <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin-bottom:10px;">
-      ${showProjectToggle ? `
-        <label class="exp-chk-row" style="padding:6px 8px;">
-          <input type="checkbox" ${EXPORT_STATE.includeProjectName ? 'checked' : ''}
-            onchange="updateExportState('includeProjectName', this.checked)" />
-          <span>Project</span>
-        </label>
-      ` : ''}
-      <label class="exp-chk-row" style="padding:6px 8px;">
-        <input type="checkbox" ${EXPORT_STATE.includeCategoryCol ? 'checked' : ''}
-          onchange="updateExportState('includeCategoryCol', this.checked)" />
-        <span>Category</span>
-      </label>
-      <label class="exp-chk-row" style="padding:6px 8px;">
-        <input type="checkbox" ${EXPORT_STATE.includeDateCol ? 'checked' : ''}
-          onchange="updateExportState('includeDateCol', this.checked)" />
-        <span>Date</span>
-      </label>
-      <label class="exp-chk-row" style="padding:6px 8px;">
-        <input type="checkbox" ${EXPORT_STATE.includeMoneyCols ? 'checked' : ''}
-          onchange="updateExportState('includeMoneyCols', this.checked)" />
-        <span>Hisaab</span>
-      </label>
-      <label class="exp-chk-row" style="padding:6px 8px;">
-        <input type="checkbox" ${EXPORT_STATE.includeChecklist ? 'checked' : ''}
-          onchange="updateExportState('includeChecklist', this.checked)" />
-        <span>Sub-tasks</span>
-      </label>
-      <label class="exp-chk-row" style="padding:6px 8px;">
-        <input type="checkbox" ${EXPORT_STATE.includeReceiptThumb ? 'checked' : ''}
-          onchange="updateExportState('includeReceiptThumb', this.checked)" />
-        <span>Files</span>
-      </label>
+    <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:5px; margin-bottom:10px;">
+      ${showProjectToggle ? item('includeProjectName', 'Project', EXPORT_STATE.includeProjectName) : ''}
+      ${item('includeOwnerCol', 'Zimmedar', EXPORT_STATE.includeOwnerCol)}
+      ${item('includeCategoryCol', 'Category', EXPORT_STATE.includeCategoryCol)}
+      ${item('includeDateCol', 'Date', EXPORT_STATE.includeDateCol)}
+      ${item('includeMoneyCols', 'Hisaab', EXPORT_STATE.includeMoneyCols)}
+      ${item('includeChecklist', 'Sub-tasks', EXPORT_STATE.includeChecklist)}
+      ${item('includeReceiptThumb', 'Files', EXPORT_STATE.includeReceiptThumb)}
     </div>
   `;
 }
@@ -309,9 +282,9 @@ function renderExportPageView() {
   const prjOptsHtml = sortedPrjs.map(p => {
     const chk = selPrjs.includes(p.project_id);
     return `
-      <label class="dd-item ${chk ? 'active' : ''}" style="cursor:pointer;">
+      <label class="dd-item ${chk ? 'active' : ''}" style="cursor:pointer; font-size:0.8rem; padding:6px 8px;">
         <span>${esc(p.naam)}</span>
-        <input type="checkbox" ${chk ? 'checked' : ''} style="accent-color:var(--accent); width:16px; height:16px;"
+        <input type="checkbox" ${chk ? 'checked' : ''} style="accent-color:var(--accent); width:14px; height:14px;"
           onchange="toggleExportMultiItem('selectedProjects', '${esc(p.project_id)}', false)" />
       </label>
     `;
@@ -338,9 +311,9 @@ function renderExportPageView() {
     const batchOptsHtml = Array.from(batchSet).map(b => {
       const chk = selBatches.includes(b);
       return `
-        <label class="dd-item ${chk ? 'active' : ''}" style="cursor:pointer;">
+        <label class="dd-item ${chk ? 'active' : ''}" style="cursor:pointer; font-size:0.8rem; padding:6px 8px;">
           <span>${esc(b)}</span>
-          <input type="checkbox" ${chk ? 'checked' : ''} style="accent-color:var(--accent); width:16px; height:16px;"
+          <input type="checkbox" ${chk ? 'checked' : ''} style="accent-color:var(--accent); width:14px; height:14px;"
             onchange="toggleExportMultiItem('selectedBatches', '${esc(b)}', false)" />
         </label>
       `;
@@ -348,18 +321,18 @@ function renderExportPageView() {
 
     bodyControls = `
       ${renderCompactMultiDropdown({ ddId: 'batches', label: 'Batches', summaryText: batchSummary, optionsHtml: batchOptsHtml, isModal: false })}
-      <div class="paise-grid">
+      <div class="paise-grid" style="gap:7px;">
         <div>
-          <label class="modal-lbl">Status</label>
-          <select class="modal-sel" onchange="updateExportState('guestStatusFilter', this.value)">
+          <label class="modal-lbl" style="font-size:0.74rem; margin-bottom:3px;">Status</label>
+          <select class="modal-sel" style="height:34px; font-size:0.8rem;" onchange="updateExportState('guestStatusFilter', this.value)">
             <option value="all" ${EXPORT_STATE.guestStatusFilter === 'all' ? 'selected' : ''}>All</option>
             <option value="Baaki" ${EXPORT_STATE.guestStatusFilter === 'Baaki' ? 'selected' : ''}>Baaki</option>
             <option value="Bheja gaya" ${EXPORT_STATE.guestStatusFilter === 'Bheja gaya' ? 'selected' : ''}>Bheja Gaya</option>
           </select>
         </div>
         <div>
-          <label class="modal-lbl">Layout</label>
-          <select class="modal-sel" onchange="updateExportState('guestGroupMode', this.value)">
+          <label class="modal-lbl" style="font-size:0.74rem; margin-bottom:3px;">Layout</label>
+          <select class="modal-sel" style="height:34px; font-size:0.8rem;" onchange="updateExportState('guestGroupMode', this.value)">
             <option value="grouped" ${EXPORT_STATE.guestGroupMode === 'grouped' ? 'selected' : ''}>Batch-Wise Grouped</option>
             <option value="flat" ${EXPORT_STATE.guestGroupMode === 'flat' ? 'selected' : ''}>Single Table</option>
           </select>
@@ -370,12 +343,12 @@ function renderExportPageView() {
     bodyControls = `
       ${renderCompactMultiDropdown({ ddId: 'projects', label: 'Projects', summaryText: prjSummary, optionsHtml: prjOptsHtml, isModal: false })}
       ${t !== 'prj_hisaab' && t !== 'hisaab' ? buildStatusAndCategoryDropdowns(false) : ''}
-      <div class="paise-grid">
+      <div class="paise-grid" style="gap:7px;">
         ${buildSortOrderSelectHtml(false)}
         ${['member_tasks', 'today_tasks', 'week_tasks', 'full'].includes(t) ? `
           <div>
-            <label class="modal-lbl">Member</label>
-            <select class="modal-sel" onchange="updateExportState('memberFilter', this.value)">
+            <label class="modal-lbl" style="font-size:0.74rem; margin-bottom:3px;">Member</label>
+            <select class="modal-sel" style="height:34px; font-size:0.8rem;" onchange="updateExportState('memberFilter', this.value)">
               <option value="all" ${EXPORT_STATE.memberFilter === 'all' ? 'selected' : ''}>All Members</option>
               ${memOpts}
             </select>
@@ -388,20 +361,20 @@ function renderExportPageView() {
   return `
     <div class="ws-body">
       <div class="adm-wrap" style="padding-bottom:32px;">
-        <div class="task-page-card">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
-            <label class="modal-lbl" style="margin:0;">Report Type</label>
-            <button type="button" class="adm-save-btn" onclick="saveExportDefaults()">Save Defaults</button>
+        <div class="task-page-card" style="padding:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:5px;">
+            <label class="modal-lbl" style="margin:0; font-size:0.74rem;">Report Type</label>
+            <button type="button" class="adm-save-btn" style="font-size:0.74rem; padding:4px 9px;" onclick="saveExportDefaults()">Save Defaults</button>
           </div>
-          <select class="modal-sel" onchange="selectExportType(this.value, true)">${typeOptsHtml}</select>
+          <select class="modal-sel" style="height:36px; font-size:0.82rem; margin-bottom:8px;" onchange="selectExportType(this.value, true)">${typeOptsHtml}</select>
 
           ${buildHeaderCustomizeInputs()}
           ${bodyControls}
 
-          <div class="paise-grid" style="margin-top:12px;">
-            <button id="expPdfBtn" type="button" class="btn-primary" style="padding:11px 14px;"
+          <div class="paise-grid" style="margin-top:10px; gap:8px;">
+            <button id="expPdfBtn" type="button" class="btn-primary" style="padding:9px 12px; font-size:0.84rem;"
               onclick="runExport('pdf')">PDF Download</button>
-            <button id="expImgBtn" type="button" class="btn-ghost" style="padding:11px 14px;"
+            <button id="expImgBtn" type="button" class="btn-ghost" style="padding:9px 12px; font-size:0.84rem;"
               onclick="runExport('image')">Image (PNG)</button>
           </div>
         </div>
@@ -410,7 +383,7 @@ function renderExportPageView() {
   `;
 }
 
-let _activeExportModalKind = ''; // 'project' | 'kaam'
+let _activeExportModalKind = '';
 let _activeExportModalPid = '';
 
 function _refreshActiveExportDialog() {
@@ -427,17 +400,17 @@ function openProjectExportDialog(pid) {
   EXPORT_STATE.customTitle = prj.naam;
 
   openModal(`
-    <div class="inv-modal-head">
-      <h3 class="modal-title" style="margin:0;">Export: ${esc(prj.naam)}</h3>
+    <div class="inv-modal-head" style="margin-bottom:8px;">
+      <h3 class="modal-title" style="margin:0; font-size:0.96rem;">Export: ${esc(prj.naam)}</h3>
       <button type="button" class="inv-modal-close" onclick="_activeExportModalKind=''; closeModal()">✕</button>
     </div>
     ${buildHeaderCustomizeInputs()}
     ${buildStatusAndCategoryDropdowns(true)}
     ${buildSortOrderSelectHtml(true)}
     ${buildShortOptionToggles(false)}
-    <div class="paise-grid">
-      <button type="button" class="btn-primary" onclick="_activeExportModalKind=''; closeModal(); EXPORT_STATE.selectedType='full'; runExport('pdf', 'Project')">PDF</button>
-      <button type="button" class="btn-ghost" onclick="_activeExportModalKind=''; closeModal(); EXPORT_STATE.selectedType='full'; runExport('image', 'Project')">Image (PNG)</button>
+    <div class="paise-grid" style="gap:7px;">
+      <button type="button" class="btn-primary" style="padding:9px; font-size:0.82rem;" onclick="_activeExportModalKind=''; closeModal(); EXPORT_STATE.selectedType='full'; runExport('pdf', 'Project')">PDF</button>
+      <button type="button" class="btn-ghost" style="padding:9px; font-size:0.82rem;" onclick="_activeExportModalKind=''; closeModal(); EXPORT_STATE.selectedType='full'; runExport('image', 'Project')">Image (PNG)</button>
     </div>
   `);
 }
@@ -448,17 +421,17 @@ function openKaamTabExportDialog() {
   EXPORT_STATE.customTitle = 'Kaam Report';
 
   openModal(`
-    <div class="inv-modal-head">
-      <h3 class="modal-title" style="margin:0;">Export Kaam</h3>
+    <div class="inv-modal-head" style="margin-bottom:8px;">
+      <h3 class="modal-title" style="margin:0; font-size:0.96rem;">Export Kaam</h3>
       <button type="button" class="inv-modal-close" onclick="_activeExportModalKind=''; closeModal()">✕</button>
     </div>
     ${buildHeaderCustomizeInputs()}
     ${buildStatusAndCategoryDropdowns(true)}
     ${buildSortOrderSelectHtml(true)}
     ${buildShortOptionToggles(true)}
-    <div class="paise-grid">
-      <button type="button" class="btn-primary" onclick="_activeExportModalKind=''; closeModal(); EXPORT_STATE.selectedType='task_hisaab'; runExport('pdf', 'Kaam')">PDF</button>
-      <button type="button" class="btn-ghost" onclick="_activeExportModalKind=''; closeModal(); EXPORT_STATE.selectedType='task_hisaab'; runExport('image', 'Kaam')">Image (PNG)</button>
+    <div class="paise-grid" style="gap:7px;">
+      <button type="button" class="btn-primary" style="padding:9px; font-size:0.82rem;" onclick="_activeExportModalKind=''; closeModal(); EXPORT_STATE.selectedType='task_hisaab'; runExport('pdf', 'Kaam')">PDF</button>
+      <button type="button" class="btn-ghost" style="padding:9px; font-size:0.82rem;" onclick="_activeExportModalKind=''; closeModal(); EXPORT_STATE.selectedType='task_hisaab'; runExport('image', 'Kaam')">Image (PNG)</button>
     </div>
   `);
 }
@@ -474,7 +447,7 @@ function showExportBusyOverlay(label) {
   el.innerHTML = `
     <div class="exp-busy-card">
       <div class="exp-ring-spin"></div>
-      <div style="font-size:0.92rem; font-weight:800; color:var(--ink); margin-top:10px;">${esc(label || 'Report taiyar ho rahi hai...')}</div>
+      <div style="font-size:0.88rem; font-weight:700; color:var(--ink); margin-top:10px;">${esc(label || 'Taiyar ho raha hai...')}</div>
     </div>
   `;
   el.classList.remove('hidden');
@@ -485,7 +458,7 @@ function hideExportBusyOverlay() {
   if (el) el.classList.add('hidden');
 }
 
-// File naming format: `Prefix_DDMMYYHHMMSSAMPM` (e.g. `Kaam_131226051945PM`)
+// File naming format: `Prefix_DDMMYYHHMMSS` (24-hr, NO AM/PM, keeps `26` year! e.g. `Kaam_131226174520`)
 function buildExportStamp() {
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: IST,
@@ -495,27 +468,45 @@ function buildExportStamp() {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
-    hour12: true
+    hour12: false
   }).formatToParts(new Date());
   const get = t => (parts.find(p => p.type === t) || {}).value || '';
-  const ampm = String(get('dayPeriod') || '').toUpperCase().replace(/[^A-Z]/g, '');
-  return `${get('day')}${get('month')}${get('year')}${get('hour')}${get('minute')}${get('second')}${ampm}`;
+  return `${get('day')}${get('month')}${get('year')}${get('hour')}${get('minute')}${get('second')}`;
 }
 
-function buildExportDateTimeLine() {
-  const parts = new Intl.DateTimeFormat('en-GB', {
+function ordinalDay(dNum) {
+  const n = Number(dNum);
+  if (n >= 11 && n <= 13) return n + 'th';
+  const rem = n % 10;
+  if (rem === 1) return n + 'st';
+  if (rem === 2) return n + 'nd';
+  if (rem === 3) return n + 'rd';
+  return n + 'th';
+}
+
+// Banner Top-Right: Top = `13th December 2026`, Bottom = `05:45:20 PM` (normal weight)
+function buildBannerDateAndTime() {
+  const now = new Date();
+  const dParts = new Intl.DateTimeFormat('en-GB', {
     timeZone: IST,
-    day: '2-digit',
-    month: '2-digit',
-    year: '2-digit',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric'
+  }).formatToParts(now);
+  const getD = t => (dParts.find(p => p.type === t) || {}).value || '';
+  const dateStr = `${ordinalDay(getD('day'))} ${getD('month')} ${getD('year')}`;
+
+  const tParts = new Intl.DateTimeFormat('en-US', {
+    timeZone: IST,
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
     hour12: true
-  }).formatToParts(new Date());
-  const get = t => (parts.find(p => p.type === t) || {}).value || '';
-  const ampm = String(get('dayPeriod') || '').toUpperCase();
-  return `${get('day')}-${get('month')}-${get('year')} · ${get('hour')}:${get('minute')}:${get('second')} ${ampm}`;
+  }).formatToParts(now);
+  const getT = t => (tParts.find(p => p.type === t) || {}).value || '';
+  const timeStr = `${getT('hour')}:${getT('minute')}:${getT('second')} ${String(getT('dayPeriod') || '').toUpperCase()}`;
+
+  return { dateStr, timeStr };
 }
 
 async function loadHtml2PdfLib() {
@@ -579,30 +570,27 @@ function sortExportTasks(list) {
 }
 
 // ==========================================================
-// CRISP SVG STATUS ICONS NEXT TO ROW NUMBERING (NO EMOJIS)
-// - Pending ('Raay'): Dotted circle outline
-// - To Do ('Pakka'): Dotted square box with ultra-fine faint tick (or emerald tick if Booked)
-// - Done ('Ho gaya'): Solid filled green square with crisp white tick
+// UNIFIED GREY CIRCLE STATUS SVG ICONS (ONLY GREEN WHEN DONE!)
+// - Pending ('Raay'): Dotted grey circle
+// - To Do ('Pakka'): Dotted grey circle with faint grey tick
+// - Done ('Ho gaya'): Solid filled green circle with crisp white tick
 // ==========================================================
-function exportStatusSvgIcon(st, wt) {
+function exportStatusSvgIcon(st) {
   if (st === 'Ho gaya') {
     return `<svg width="14" height="14" viewBox="0 0 24 24" style="vertical-align:-2px; flex-shrink:0;">
-      <rect x="2" y="2" width="20" height="20" rx="5" fill="#16A34A"></rect>
-      <polyline points="7 12.5 10.5 16 17.5 8.5" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></polyline>
+      <circle cx="12" cy="12" r="9.5" fill="#16A34A"></circle>
+      <polyline points="7.5 12.5 10.5 15.5 16.5 9" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></polyline>
     </svg>`;
   }
   if (st === 'Pakka') {
-    const isBooked = String(wt || '').toLowerCase() === 'booking';
-    const strokeCol = isBooked ? '#16A34A' : '#9CA3AF';
-    const tickCol = isBooked ? '#16A34A' : '#D1D5DB';
     return `<svg width="14" height="14" viewBox="0 0 24 24" style="vertical-align:-2px; flex-shrink:0;">
-      <rect x="3" y="3" width="18" height="18" rx="4.5" fill="none" stroke="${strokeCol}" stroke-width="1.6" stroke-dasharray="2.5 2"></rect>
-      <polyline points="7.5 12.5 10.5 15.5 16.5 9" fill="none" stroke="${tickCol}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></polyline>
+      <circle cx="12" cy="12" r="9" fill="none" stroke="#9CA3AF" stroke-width="1.5" stroke-dasharray="2.4 2.2"></circle>
+      <polyline points="7.8 12.4 10.6 15.2 16.2 9.2" fill="none" stroke="#B0B7C3" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></polyline>
     </svg>`;
   }
-  // Pending ('Raay'): Fine dotted circle
+  // Pending ('Raay'): Dotted grey circle
   return `<svg width="14" height="14" viewBox="0 0 24 24" style="vertical-align:-2px; flex-shrink:0;">
-    <circle cx="12" cy="12" r="8.5" fill="none" stroke="#D97706" stroke-width="1.6" stroke-dasharray="2.4 2.2"></circle>
+    <circle cx="12" cy="12" r="9" fill="none" stroke="#9CA3AF" stroke-width="1.5" stroke-dasharray="2.4 2.2"></circle>
   </svg>`;
 }
 
@@ -617,24 +605,22 @@ function topPinnedNoteItalicHtml(pid) {
   return `<div style="font-size:10.5px; font-style:italic; color:#6B7280; padding:4px 10px; background:#FFFDF9; border-left:1px solid #EBD9C5; border-right:1px solid #EBD9C5;">${esc(clipped)}</div>`;
 }
 
-function receiptSquareThumbsHtml(projectId, taskId, payId) {
-  if (!EXPORT_STATE.includeReceiptThumb) return '';
-  if (typeof projectFilesFor !== 'function') return '';
-  const files = projectFilesFor(projectId, taskId, payId);
-  if (!files || !files.length) return '';
-  const shown = files.slice(0, 3);
-  const imgs = shown.map(f =>
-    `<img src="${esc(f.file_url)}" crossorigin="anonymous" alt="" style="width:28px; height:28px; object-fit:cover; border-radius:5px; border:1px solid #D6D3D1; flex-shrink:0;" />`
-  ).join('');
-  const extra = files.length > 3 ? `<span style="font-size:9.5px; font-weight:700; color:#5B6270;">+${files.length - 3}</span>` : '';
-  return `<div style="display:inline-flex; align-items:center; gap:4px; margin-top:4px;">${imgs}${extra}</div>`;
+// Count total attached files across BOTH the task AND its linked payments
+function countAllTaskAndHisaabFiles(projectId, taskId) {
+  const all = Array.isArray(APP.files) ? APP.files : [];
+  const taskPayIds = new Set((APP.payments || []).filter(p => p.task_id === taskId).map(p => p.pay_id));
+  return all.filter(f =>
+    f.task_id === taskId || (f.payment_id && taskPayIds.has(f.payment_id))
+  ).length;
 }
 
 function renderDetailedTasksTable(tasks, prjMap, showPrjCol) {
   const showMoney = Boolean(EXPORT_STATE.includeMoneyCols);
   const showCat = Boolean(EXPORT_STATE.includeCategoryCol);
   const showDate = Boolean(EXPORT_STATE.includeDateCol);
-  const showPrj = Boolean(showPrjCol && EXPORT_STATE.includeProjectName);
+  const showPrjChip = Boolean(showPrjCol && EXPORT_STATE.includeProjectName);
+  const showOwnerAsCol = Boolean(EXPORT_STATE.includeOwnerCol);
+  const showFilesChip = Boolean(EXPORT_STATE.includeReceiptThumb);
   let sumTay = 0, sumDiya = 0, sumBaaki = 0;
 
   const rows = tasks.map((t, i) => {
@@ -648,12 +634,21 @@ function renderDetailedTasksTable(tasks, prjMap, showPrjCol) {
     const who = resolvePersonName(t.owner_id, t.owner_name) || 'Undecided';
     const dt = formatDayMon(t.tarikh) || '—';
     const catLbl = typeof workTypeDisplayLabel === 'function' ? workTypeDisplayLabel(t.work_type, st) : (t.work_type || 'Other');
-    const parchiHtml = receiptSquareThumbsHtml(t.project_id, t.task_id, null);
-    const statusSvg = exportStatusSvgIcon(st, t.work_type);
+    const statusSvg = exportStatusSvgIcon(st);
 
-    const subMetaParts = [];
-    if (showPrj && prjMap[t.project_id]) subMetaParts.push(esc(prjMap[t.project_id]));
-    subMetaParts.push(esc(who));
+    const chips = [];
+    if (showPrjChip && prjMap[t.project_id]) {
+      chips.push(`<span style="display:inline-block; padding:1px 6px; border-radius:4px; background:#F4F1EA; color:#5B6270; font-size:9.5px; font-weight:500;">${esc(prjMap[t.project_id])}</span>`);
+    }
+    if (!showOwnerAsCol) {
+      chips.push(`<span style="display:inline-block; padding:1px 6px; border-radius:4px; background:#FAF8F5; border:1px solid #E4DFD7; color:#3F3F46; font-size:9.5px; font-weight:500;">${esc(who)}</span>`);
+    }
+    if (showFilesChip) {
+      const fCnt = countAllTaskAndHisaabFiles(t.project_id, t.task_id);
+      if (fCnt > 0) {
+        chips.push(`<span style="display:inline-block; padding:1px 6px; border-radius:4px; background:#EFF6FF; color:#1D4ED8; font-size:9.5px; font-weight:500;">Files: ${fCnt}</span>`);
+      }
+    }
 
     const chkList = EXPORT_STATE.includeChecklist && Array.isArray(t.checklist) && t.checklist.length
       ? `<div style="margin-top:4px; padding-left:6px; border-left:2px solid #E4DFD7;">
@@ -675,12 +670,12 @@ function renderDetailedTasksTable(tasks, prjMap, showPrjCol) {
         </td>
         <td>
           <div><b>${esc(t.kaam)}</b></div>
-          <div class="sub-note">${subMetaParts.join(' · ')}</div>
+          ${chips.length ? `<div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:3px;">${chips.join('')}</div>` : ''}
           ${chkList}
-          ${parchiHtml}
         </td>
-        ${showCat ? `<td class="nowrap" style="font-size:10.5px; font-weight:700; color:#5B6270;">${esc(catLbl)}</td>` : ''}
-        ${showDate ? `<td class="nowrap" style="font-size:11px; color:#3F3F46;">${esc(dt)}</td>` : ''}
+        ${showOwnerAsCol ? `<td class="nowrap" style="font-size:10.5px; color:#3F3F46;">${esc(who)}</td>` : ''}
+        ${showCat ? `<td class="nowrap" style="font-size:10.5px; font-weight:500; color:#5B6270;">${esc(catLbl)}</td>` : ''}
+        ${showDate ? `<td class="nowrap" style="font-size:10.5px; color:#3F3F46;">${esc(dt)}</td>` : ''}
         ${showMoney ? `
           <td class="num nowrap">${tay > 0 ? formatINR(tay) : '—'}</td>
           <td class="num nowrap ok">${formatINR(diya)}</td>
@@ -690,7 +685,7 @@ function renderDetailedTasksTable(tasks, prjMap, showPrjCol) {
     `;
   }).join('');
 
-  const baseCols = 2 + (showCat ? 1 : 0) + (showDate ? 1 : 0);
+  const baseCols = 2 + (showOwnerAsCol ? 1 : 0) + (showCat ? 1 : 0) + (showDate ? 1 : 0);
   const colSpanEmpty = baseCols + (showMoney ? 3 : 0);
 
   return `
@@ -699,6 +694,7 @@ function renderDetailedTasksTable(tasks, prjMap, showPrjCol) {
         <tr>
           <th style="width:42px;">#</th>
           <th>Kaam</th>
+          ${showOwnerAsCol ? '<th>Zimmedar</th>' : ''}
           ${showCat ? '<th>Category</th>' : ''}
           ${showDate ? '<th>Date</th>' : ''}
           ${showMoney ? '<th class="num">Tay</th><th class="num">Diya</th><th class="num">Baaki</th>' : ''}
@@ -961,15 +957,14 @@ function buildReportSectionsHtml(type) {
     const rows = pays.map((p, i) => {
       const by = resolvePersonName(p.paid_by, p.paid_by_name) || '—';
       const desc = p.task_id ? (taskMap[p.task_id] || p.task_id) : (p.paid_to || prjMap[p.project_id] || 'Kharch');
-      const parchiHtml = receiptSquareThumbsHtml(p.project_id, null, p.pay_id);
+      const fCnt = (APP.files || []).filter(f => f.payment_id === p.pay_id).length;
       return `
         <tr>
           <td class="c-num">${i + 1}</td>
           <td class="nowrap">${esc(formatDayMon(p.paid_on) || '—')}</td>
           <td>
             <div><b>${esc(desc)}</b></div>
-            <div class="sub-note">${esc(prjMap[p.project_id] || '')}</div>
-            ${parchiHtml}
+            <div class="sub-note">${esc(prjMap[p.project_id] || '')}${EXPORT_STATE.includeReceiptThumb && fCnt > 0 ? ` · Files: ${fCnt}` : ''}</div>
           </td>
           <td>${esc(by)}</td>
           <td class="num nowrap ok">${formatINR(p.amount)}</td>
@@ -1013,7 +1008,7 @@ function buildReportSectionsHtml(type) {
     return `
       <div style="margin-bottom:14px;">
         <div class="prj-sec-hdr">
-          <div><b>${esc(p.naam)}</b> <span style="font-weight:500; opacity:0.85;">(${esc(formatDayMon(p.tarikh) || 'No date')})</span></div>
+          <div><b>${esc(p.naam)}</b> <span style="font-weight:400; opacity:0.85;">(${esc(formatDayMon(p.tarikh) || 'No date')})</span></div>
           ${EXPORT_STATE.includeMoneyCols ? `<div>Tay: <b>${formatINR(m.budget)}</b> · Diya: <b>${formatINR(m.paid)}</b> · Baaki: <b>${formatINR(m.baaki)}</b></div>` : ''}
         </div>
         ${topPinnedNoteItalicHtml(p.project_id)}
@@ -1069,26 +1064,25 @@ function insertCleanA4PageBreaks(rootEl) {
 function createExportHostDom(titleText, innerHtml) {
   const finalTitle = (EXPORT_STATE.customTitle || '').trim() || titleText;
   const finalSubText = (EXPORT_STATE.customSubText || '').trim() || 'Vivah 2027 · 05 May 2027';
-  const dateTimeStr = buildExportDateTimeLine();
-  const rightSub = (EXPORT_STATE.customRightSub || '').trim();
+  const { dateStr, timeStr } = buildBannerDateAndTime();
   const actionNote = (EXPORT_STATE.customActionNote || '').trim();
 
   const host = document.createElement('div');
   host.style.cssText = 'position:fixed; left:0; top:0; width:680px; margin:0; padding:0; z-index:-1; pointer-events:none; background:#FFFFFF;';
   host.innerHTML = `
     <div id="pdfRenderRoot" style="width:680px; background:#FFFFFF; color:#18181B; font-family:'Roboto',sans-serif; padding:18px; box-sizing:border-box;">
-      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700;900&display=swap" />
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" />
       <style>
         #pdfRenderRoot, #pdfRenderRoot * { font-family: 'Roboto', sans-serif !important; font-variant-numeric: normal !important; }
         #pdfRenderRoot .rep-banner { background:linear-gradient(135deg,#680D28 0%,#9E1F3B 60%,#C97A16 100%); color:#FFF; border-radius:12px; padding:13px 16px; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; }
-        #pdfRenderRoot .rep-banner h1 { margin:0; font-size:17.5px; font-weight:700; }
-        #pdfRenderRoot .rep-banner .sub-b { font-size:11px; opacity:0.92; font-weight:500; margin-top:2px; }
+        #pdfRenderRoot .rep-banner h1 { margin:0; font-size:17px; font-weight:700; }
+        #pdfRenderRoot .rep-banner .sub-b { font-size:11px; opacity:0.92; font-weight:400; margin-top:2px; }
         #pdfRenderRoot .rep-meta-r { text-align:right; font-size:11px; line-height:1.4; }
-        #pdfRenderRoot .action-note-box { background:#FFFBEB; border:1px solid #FDE68A; border-left:4px solid #D97706; border-radius:8px; padding:8px 12px; margin-bottom:11px; font-size:11.5px; color:#78350F; font-weight:500; }
+        #pdfRenderRoot .action-note-box { background:#FFFBEB; border:1px solid #FDE68A; border-left:4px solid #D97706; border-radius:8px; padding:8px 12px; margin-bottom:11px; font-size:11.5px; color:#78350F; font-weight:400; }
         #pdfRenderRoot .prj-sec-hdr { background:#FFF8F1; border:1px solid #EBD9C5; border-bottom:none; border-radius:8px 8px 0 0; padding:6px 10px; display:flex; justify-content:space-between; align-items:center; font-size:11.5px; color:#881337; }
         #pdfRenderRoot .sum-strip { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:10px; }
         #pdfRenderRoot .sum-cell { background:#FFF8F1; border:1px solid #EBD9C5; border-radius:9px; padding:7px 10px; }
-        #pdfRenderRoot .sum-cell span { display:block; font-size:10px; color:#5B6270; font-weight:700; }
+        #pdfRenderRoot .sum-cell span { display:block; font-size:10px; color:#5B6270; font-weight:500; }
         #pdfRenderRoot .sum-cell b { font-size:13.5px; font-weight:700; color:#18181B; }
         #pdfRenderRoot .sum-cell b.ok, #pdfRenderRoot .ok { color:#15803D; }
         #pdfRenderRoot .sum-cell b.due, #pdfRenderRoot .due { color:#DC2626; }
@@ -1098,7 +1092,7 @@ function createExportHostDom(titleText, innerHtml) {
         #pdfRenderRoot .tot-row td { background:#FFF8F1; border-top:1.5px solid #881337; }
         #pdfRenderRoot .num { text-align:right; }
         #pdfRenderRoot .nowrap { white-space:nowrap; }
-        #pdfRenderRoot .c-num { color:#5B6270; font-weight:500; }
+        #pdfRenderRoot .c-num { color:#5B6270; font-weight:400; }
         #pdfRenderRoot .sub-note { font-size:10px; color:#5B6270; margin-top:1px; }
         #pdfRenderRoot .empty-line { text-align:center; color:#5B6270; padding:12px; }
       </style>
@@ -1108,8 +1102,8 @@ function createExportHostDom(titleText, innerHtml) {
           <div class="sub-b">${esc(finalSubText)}</div>
         </div>
         <div class="rep-meta-r">
-          <div><b>${esc(dateTimeStr)}</b></div>
-          ${rightSub ? `<div style="opacity:0.9;">${esc(rightSub)}</div>` : ''}
+          <div style="font-weight:700;">${esc(dateStr)}</div>
+          <div style="font-weight:400; opacity:0.92;">${esc(timeStr)}</div>
         </div>
       </div>
       ${actionNote ? `<div class="action-note-box"><b>Action Note:</b> ${esc(actionNote)}</div>` : ''}
@@ -1138,7 +1132,7 @@ async function runExport(format, overridePrefix = '') {
     host = createExportHostDom(meta.title, bodyHtml);
     const rootEl = host.querySelector('#pdfRenderRoot');
     const stamp = buildExportStamp();
-    // Exact file format requested: `Prefix_DDMMYYHHMMSSAMPM` (e.g. `Kaam_131226051945PM.pdf`)
+    // Exact format: `Prefix_DDMMYYHHMMSS` (e.g. `Kaam_131226174520.pdf`)
     const fileBase = `${prefix}_${stamp}`;
 
     if (format === 'pdf') {
@@ -1154,7 +1148,7 @@ async function runExport(format, overridePrefix = '') {
       host.remove();
       host = null;
       triggerBlobDownload(blob, `${fileBase}.pdf`);
-      showToast('PDF download ho gaya');
+      showToast('PDF downloaded');
     } else {
       const canvas = await html2pdf().set({
         html2canvas: { scale: 2, x: 0, y: 0, scrollX: 0, scrollY: 0, width: 680, windowWidth: 680, useCORS: true, logging: false, backgroundColor: '#FFFFFF' }
@@ -1164,12 +1158,12 @@ async function runExport(format, overridePrefix = '') {
       host = null;
       if (pngBlob) {
         triggerBlobDownload(pngBlob, `${fileBase}.png`);
-        showToast('Image download ho gayi');
+        showToast('Image downloaded');
       }
     }
   } catch (e) {
     if (host) host.remove();
-    showToast('Export fail ho gaya');
+    showToast('Export failed');
   } finally {
     hideExportBusyOverlay();
     setBtnBusy(btn, false);
@@ -1180,28 +1174,28 @@ function openTaskShareImageDialog(taskId) {
   const t = (APP.tasks || []).find(x => x.task_id === taskId);
   if (!t) return;
   openModal(`
-    <div class="inv-modal-head">
-      <h3 class="modal-title" style="margin:0;">Share Kaam Image</h3>
+    <div class="inv-modal-head" style="margin-bottom:8px;">
+      <h3 class="modal-title" style="margin:0; font-size:0.96rem;">Share Image</h3>
       <button type="button" class="inv-modal-close" onclick="closeModal()">✕</button>
     </div>
-    <div class="task-sub" style="margin-bottom:10px;"><b>${esc(t.kaam)}</b></div>
+    <div class="task-sub" style="margin-bottom:8px; font-size:0.82rem;"><b>${esc(t.kaam)}</b></div>
 
-    <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:6px; margin-bottom:14px;">
-      <label class="exp-chk-row">
-        <input id="shrTskSubChk" type="checkbox" checked />
+    <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-bottom:12px;">
+      <label class="exp-chk-row" style="padding:6px 8px; font-size:0.78rem;">
+        <input id="shrTskSubChk" type="checkbox" checked style="width:14px; height:14px;" />
         <span>Sub-Tasks</span>
       </label>
-      <label class="exp-chk-row">
-        <input id="shrTskPayChk" type="checkbox" checked />
+      <label class="exp-chk-row" style="padding:6px 8px; font-size:0.78rem;">
+        <input id="shrTskPayChk" type="checkbox" checked style="width:14px; height:14px;" />
         <span>Hisaab</span>
       </label>
-      <label class="exp-chk-row">
-        <input id="shrTskNoteChk" type="checkbox" ${t.note ? 'checked' : ''} />
-        <span>Default Note</span>
+      <label class="exp-chk-row" style="padding:6px 8px; font-size:0.78rem;">
+        <input id="shrTskNoteChk" type="checkbox" ${t.note ? 'checked' : ''} style="width:14px; height:14px;" />
+        <span>Note</span>
       </label>
     </div>
 
-    <button type="button" class="btn-primary" style="width:100%; padding:11px;"
+    <button type="button" class="btn-primary" style="width:100%; padding:9px; font-size:0.84rem;"
       onclick="execShareTaskCustomImage('${esc(t.task_id)}')">Share / Download PNG</button>
   `);
 }
@@ -1219,7 +1213,7 @@ async function execShareTaskCustomImage(taskId) {
   const stLbl = typeof stageDisplayLabel === 'function' ? stageDisplayLabel(st) : st;
   const catLbl = typeof workTypeDisplayLabel === 'function' ? workTypeDisplayLabel(t.work_type, st) : '';
   const ownerNm = resolvePersonName(t.owner_id, t.owner_name) || 'Undecided';
-  const dateTxt = t.tarikh ? (formatDayMon(t.tarikh) || formatDateIN(t.tarikh)) : 'Tarikh tay nahi';
+  const dateTxt = t.tarikh ? (formatDayMon(t.tarikh) || formatDateIN(t.tarikh)) : 'No Date';
   const budgetNum = t.budget != null && t.budget !== '' ? Number(t.budget) : 0;
   const paidNum = taskPaidSum(t.task_id);
   const baakiNum = Math.max(0, budgetNum - paidNum);
@@ -1280,7 +1274,7 @@ async function execShareTaskCustomImage(taskId) {
     ${paySectionHtml}
   `;
 
-  showExportBusyOverlay('Image taiyar ho rahi hai...');
+  showExportBusyOverlay('Image ban rahi hai...');
   let host = null;
   try {
     await new Promise(r => setTimeout(r, 40));
@@ -1307,12 +1301,12 @@ async function execShareTaskCustomImage(taskId) {
         }
       }
       triggerBlobDownload(pngBlob, fileName);
-      showToast('Image download ho gayi');
+      showToast('Image downloaded');
     }
   } catch (e) {
     EXPORT_STATE.customTitle = prevTitle;
     if (host) host.remove();
-    showToast('Image share fail ho gaya');
+    showToast('Share failed');
   } finally {
     hideExportBusyOverlay();
   }

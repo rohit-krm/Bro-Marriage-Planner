@@ -1254,14 +1254,14 @@ function renderTaskDetailPageHtml(prj, t) {
           ` : '')}
 
           ${t.note ? `
-            <div id="tskNoteBox" class="tsk-note-box ${TASK_NOTE_EXPANDED ? '' : 'clamped'}"
-              ${canEdit ? `onclick="openTaskDefaultNoteModal('${esc(t.task_id)}')" title="Default Note edit karein"` : 'onclick="toggleTaskNoteExpand()"'}>
-              <span style="font-size:0.72rem; font-weight:800; color:var(--accent); display:block; margin-bottom:2px;">Default Note</span>
-              ${esc(t.note)}
+            <div id="tskNoteBox" class="tsk-note-box-clean"
+              ${canEdit ? `onclick="openTaskDefaultNoteModal('${esc(t.task_id)}')" title="Default Note edit karein"` : ''}>
+              <div style="font-size:0.7rem; font-weight:700; color:var(--accent); margin-bottom:2px;">Default Note</div>
+              <div style="font-size:0.86rem; color:var(--ink); line-height:1.4; white-space:pre-wrap;">${esc(t.note)}</div>
             </div>
           ` : (canEdit ? `
-            <div style="margin-top:10px;">
-              <button type="button" class="wt-sub-chip" onclick="openTaskDefaultNoteModal('${esc(t.task_id)}')">📝 + Default Note Likhein</button>
+            <div style="margin-top:9px;">
+              <button type="button" class="wt-sub-chip" onclick="openTaskDefaultNoteModal('${esc(t.task_id)}')">+ Default Note</button>
             </div>
           ` : '')}
 

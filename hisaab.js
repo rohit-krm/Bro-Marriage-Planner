@@ -275,11 +275,11 @@ function renderProjectHisaabHtml(pid) {
           </div>
           <div class="hisaab-box">
             <div class="hisaab-lbl">Diya</div>
-            <div class="hisaab-val">${formatINR(tot.paid)}</div>
+            <div class="hisaab-val" style="color:var(--ok);">${formatINR(tot.paid)}</div>
           </div>
           <div class="hisaab-box">
             <div class="hisaab-lbl">Baaki</div>
-            <div class="hisaab-val">${formatINR(tot.baaki)}</div>
+            <div class="hisaab-val" style="color:${tot.baaki > 0 ? 'var(--no)' : 'var(--ink)'};">${formatINR(tot.baaki)}</div>
           </div>
         </div>
         ${renderPaymentsTableHtml(list)}
