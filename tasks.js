@@ -21,13 +21,13 @@ function setKaamFilter(f) {
 }
 
 function setKaamWorkType(wt) {
-  KAAM_WORK_TYPE = ['all', 'Booking', 'Shopping', 'Ghar'].includes(wt) ? wt : 'all';
+  KAAM_WORK_TYPE = ['all', 'Booking', 'Shopping', 'Vyavastha'].includes(wt) ? wt : 'all';
   KAAM_LIMIT = 15;
   renderHomeView();
 }
 
 function setPrjWorkType(wt) {
-  PRJ_WORK_TYPE = ['all', 'Booking', 'Shopping', 'Ghar'].includes(wt) ? wt : 'all';
+  PRJ_WORK_TYPE = ['all', 'Booking', 'Shopping', 'Vyavastha'].includes(wt) ? wt : 'all';
   renderProjectView();
 }
 
@@ -134,16 +134,21 @@ function stageDisplayLabel(st) {
 
 function normWorkType(wt) {
   const v = String(wt || '').trim().toLowerCase();
-  if (v === 'booking') return 'Booking';
-  if (v === 'shopping') return 'Shopping';
-  if (v === 'ghar' || v === 'ghar ki taiyari' || v === 'ghar taiyari') return 'Ghar';
+  if (v === 'booking' || v === 'booked') return 'Booking';
+  if (v === 'shopping' || v === 'to buy' || v === 'to-buy') return 'Shopping';
+  if (v === 'vyavastha' || v === 'planned' || v === 'ghar' || v === 'ghar ki taiyari' || v === 'ghar taiyari') return 'Vyavastha';
   return '';
 }
 
-function workTypeDisplayLabel(wt) {
+function workTypeDisplayLabel(wt, stage) {
   const n = normWorkType(wt);
-  if (n === 'Ghar') return 'Ghar Taiyari';
-  return n || 'General';
+  if (!n) return 'General';
+  if (stage === 'Pakka') {
+    if (n === 'Booking') return 'Booked';
+    if (n === 'Shopping') return 'To Buy';
+    if (n === 'Vyavastha') return 'Planned';
+  }
+  return n;
 }
 
 function workTypeBadgeHtml(t, clickable = false) {
@@ -153,12 +158,13 @@ function workTypeBadgeHtml(t, clickable = false) {
   if (!wt) {
     return clickable ? `<span class="wt-chip" ${clickAttr}>+ Category</span>` : '';
   }
-  if (wt === 'Booking' && st === 'Pakka') {
-    return `<span class="wt-chip wt-booked" ${clickAttr}>Booked ✓</span>`;
+  if (st === 'Pakka') {
+    if (wt === 'Booking') return `<span class="wt-chip wt-booked" ${clickAttr}>Booked ✓</span>`;
+    if (wt === 'Shopping') return `<span class="wt-chip wt-tobuy" ${clickAttr}>To Buy</span>`;
+    if (wt === 'Vyavastha') return `<span class="wt-chip wt-planned" ${clickAttr}>Planned ✓</span>`;
   }
   const cls = wt === 'Booking' ? 'wt-booking' : (wt === 'Shopping' ? 'wt-shopping' : 'wt-ghar');
-  const lbl = wt === 'Ghar' ? 'Ghar Taiyari' : wt;
-  return `<span class="wt-chip ${cls}" ${clickAttr}>${esc(lbl)}</span>`;
+  return `<span class="wt-chip ${cls}" ${clickAttr}>${esc(wt)}</span>`;
 }
 
 function taskChecklistItems(t) {
@@ -198,10 +204,13 @@ function shortRupee(n) {
 function taskMoneyShort(t) {
   const hasB = t.budget != null && t.budget !== '' && Number(t.budget) > 0;
   const pVal = taskPaidSum(t.task_id);
-  if (pVal > 0 && hasB) return `${shortRupee(pVal)} / ${shortRupee(t.budget)}`;
-  if (pVal > 0) return `${shortRupee(pVal)} diya`;
   if (hasB) return shortRupee(t.budget);
+  if (pVal > 0) return shortRupee(pVal);
   return '';
+}
+
+function fileThumbIconSvg() {
+  return `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px; margin-right:2px;"><rect x="3" y="3" width="18" height="18" rx="3"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>`;
 }
 
 function shortNotePreview(s, max) {
@@ -485,7 +494,7 @@ function openTaskCategoryPickerModal(taskId) {
     { val: '', lbl: 'General' },
     { val: 'Booking', lbl: 'Booking (Bahar se)' },
     { val: 'Shopping', lbl: 'Shopping (Kharidari)' },
-    { val: 'Ghar', lbl: 'Ghar Taiyari' }
+    { val: 'Vyavastha', lbl: 'Vyavastha' }
   ];
   openModal(`
     <div class="inv-modal-head">
@@ -725,11 +734,15 @@ function buildTaskRowHtml(t, prjName) {
   if (dateTagHtml) subParts.push(dateTagHtml);
   if (moneyShort) subParts.push(`<span class="tsk-money-chip-sm">${esc(moneyShort)}</span>`);
   if (chkChip) subParts.push(chkChip);
-  if (fileCount > 0) subParts.push(`<span class="tsk-money-chip-sm">📎 ${fileCount}</span>`);
+  if (fileCount > 0) subParts.push(`<span class="tsk-money-chip-sm">${fileThumbIconSvg()}${fileCount}</span>`);
   const subHtml = subParts.length ? `<div class="task-meta-line">${subParts.join('')}</div>` : '';
 
+  const bNum = Number(t.budget) || 0;
+  const pNum = taskPaidSum(t.task_id);
+  const pctVal = bNum > 0 ? Math.min(100, Math.round((pNum / bNum) * 100)) : (pNum > 0 ? 100 : 0);
+
   const rupeeAction = !isHomeKaamList && hasMoney
-    ? `<button type="button" class="rupee-btn active" onclick="openTaskMoneyModal('${t.task_id}')" title="Paise ka hisaab">₹</button>`
+    ? `<button type="button" class="rupee-ring-btn" style="--pct:${pctVal}%;" onclick="event.stopPropagation(); openTaskMoneyModal('${t.task_id}')" title="${pctVal}% Paid"><span>₹</span></button>`
     : '';
 
   const rowCls = st === 'Raay'
@@ -835,7 +848,7 @@ function renderHomeKaamHtml() {
 
   const bookN = nonArchived.filter(t => normWorkType(t.work_type) === 'Booking').length;
   const shopN = nonArchived.filter(t => normWorkType(t.work_type) === 'Shopping').length;
-  const gharN = nonArchived.filter(t => normWorkType(t.work_type) === 'Ghar').length;
+  const gharN = nonArchived.filter(t => normWorkType(t.work_type) === 'Vyavastha').length;
 
   const f = KAAM_FILTER;
   const wt = KAAM_WORK_TYPE;
@@ -844,7 +857,7 @@ function renderHomeKaamHtml() {
     { id: 'all', lbl: 'All', cnt: totalN },
     { id: 'Booking', lbl: 'Booking', cnt: bookN },
     { id: 'Shopping', lbl: 'Shopping', cnt: shopN },
-    { id: 'Ghar', lbl: 'Ghar Taiyari', cnt: gharN }
+    { id: 'Vyavastha', lbl: 'Vyavastha', cnt: gharN }
   ].map(x => `<button type="button" class="wt-sub-chip ${wt === x.id ? 'active' : ''}" onclick="setKaamWorkType('${x.id}')">${x.lbl} <span class="wt-cnt">${x.cnt}</span></button>`).join('');
 
   return `
@@ -893,7 +906,7 @@ function renderTasksHtml(pid) {
 
   const bookN = nonArch.filter(t => normWorkType(t.work_type) === 'Booking').length;
   const shopN = nonArch.filter(t => normWorkType(t.work_type) === 'Shopping').length;
-  const gharN = nonArch.filter(t => normWorkType(t.work_type) === 'Ghar').length;
+  const gharN = nonArch.filter(t => normWorkType(t.work_type) === 'Vyavastha').length;
 
   const hasAnyWorkTypes = nonArch.some(t => Boolean(normWorkType(t.work_type)));
   const filterBar = hasAnyWorkTypes ? `
@@ -901,7 +914,7 @@ function renderTasksHtml(pid) {
       <button type="button" class="wt-sub-chip ${wt === 'all' ? 'active' : ''}" onclick="setPrjWorkType('all')">All <span class="wt-cnt">${nonArch.length}</span></button>
       <button type="button" class="wt-sub-chip ${wt === 'Booking' ? 'active' : ''}" onclick="setPrjWorkType('Booking')">Booking <span class="wt-cnt">${bookN}</span></button>
       <button type="button" class="wt-sub-chip ${wt === 'Shopping' ? 'active' : ''}" onclick="setPrjWorkType('Shopping')">Shopping <span class="wt-cnt">${shopN}</span></button>
-      <button type="button" class="wt-sub-chip ${wt === 'Ghar' ? 'active' : ''}" onclick="setPrjWorkType('Ghar')">Ghar Taiyari <span class="wt-cnt">${gharN}</span></button>
+      <button type="button" class="wt-sub-chip ${wt === 'Ghar' ? 'active' : ''}" onclick="setPrjWorkType('Vyavastha')">Vyavastha <span class="wt-cnt">${gharN}</span></button>
     </div>
   ` : '';
 
@@ -1139,7 +1152,7 @@ function renderTaskDetailPageHtml(prj, t) {
         projectId: prj.project_id,
         taskId: t.task_id,
         defaultTitle: t.kaam,
-        label: 'Kaam ki parchi',
+        label: 'Files',
         readOnly: !canEdit
       })
     : '';
@@ -1331,7 +1344,7 @@ function openQuickTaskModal() {
       <option value="">General</option>
       <option value="Booking">Booking (Bahar se)</option>
       <option value="Shopping">Shopping (Kharidari)</option>
-      <option value="Ghar">Ghar Taiyari</option>
+      <option value="Vyavastha">Vyavastha</option>
     </select>
     <label class="modal-lbl">Zimmedari</label>
     <div id="ownerPickerMount">${renderCollapsiblePicker('owner')}</div>
@@ -1392,7 +1405,7 @@ function openAddTaskModal(prefillTitle, isEncoded) {
           <option value="">General</option>
           <option value="Booking">Booking (Bahar se)</option>
           <option value="Shopping">Shopping (Kharidari)</option>
-          <option value="Ghar">Ghar Taiyari</option>
+          <option value="Vyavastha">Vyavastha</option>
         </select>
       </div>
       <div>
