@@ -359,76 +359,171 @@ function buildRoyalCardHtml(guestName, guestCity) {
   const c = APP.inviteCard || {};
   const theme = c.card_theme || 'royal_maroon';
   const palette = theme === 'sacred_saffron'
-    ? { bg: 'linear-gradient(155deg,#FFF7ED 0%,#FFEDD5 55%,#FDE68A 100%)', border: '#C2410C', gold: '#D97706', hdr: '#9A3412', ink: '#431407', pillBg: '#FFFBEB', pillBorder: '#F59E0B' }
+    ? { bg: 'radial-gradient(circle at 50% 42%, #9A3412 0%, #6C220A 62%, #431407 100%)', archBg: '#2B0C03', border: '#F59E0B', gold: '#FDE047', accent: '#FDBA74', pillBg: 'linear-gradient(90deg,#FDE047,#D97706)', pillInk: '#2B0C03' }
     : (theme === 'emerald_gold'
-      ? { bg: 'linear-gradient(155deg,#ECFDF5 0%,#D1FAE5 55%,#FEF3C7 100%)', border: '#047857', gold: '#D97706', hdr: '#065F46', ink: '#022C22', pillBg: '#FFFFFF', pillBorder: '#10B981' }
-      : { bg: 'linear-gradient(155deg,#FFF8F1 0%,#FDF2F4 55%,#FEF3C7 100%)', border: '#881337', gold: '#D97706', hdr: '#881337', ink: '#271018', pillBg: '#FFFFFF', pillBorder: '#D97706' });
+      ? { bg: 'radial-gradient(circle at 50% 42%, #065F46 0%, #044130 62%, #022C22 100%)', archBg: '#011C15', border: '#EBC058', gold: '#FFE89E', accent: '#A7F3D0', pillBg: 'linear-gradient(90deg,#F7CE68,#C2861B)', pillInk: '#022C22' }
+      : { bg: 'radial-gradient(circle at 50% 42%, #8A0E22 0%, #580513 62%, #33020A 100%)', archBg: '#3E030D', border: '#EBC058', gold: '#FFE89E', accent: '#ECCBB3', pillBg: 'linear-gradient(90deg,#F7CE68,#C2861B)', pillInk: '#33020A' });
 
-  const sched = Array.isArray(c.schedule_rows) && c.schedule_rows.length
-    ? c.schedule_rows
+  // Filter out any old प्रीतिभोज row and default to बारात प्रस्थान (शाम 7:00 बजे) & विदाई (प्रातः 5:00 बजे)
+  const rawSched = Array.isArray(c.schedule_rows) && c.schedule_rows.length
+    ? c.schedule_rows.filter(r => !String(r.label || '').includes('प्रीतिभोज') && !String(r.label || '').includes('जयमाल'))
+    : [];
+  const sched = rawSched.length >= 2
+    ? rawSched
     : [
-        { label: 'बारात प्रस्थान', value: 'बुधवार, 05 मई 2027 · सायं 6:00 बजे' },
-        { label: 'जयमाल एवं प्रीतिभोज', value: 'रात्रि 8:00 बजे से' }
+        { label: 'बारात प्रस्थान', value: 'बुधवार, 05 मई 2027 · शाम 7:00 बजे' },
+        { label: 'विदाई', value: 'गुरुवार, 06 मई 2027 · सुबह 5:00 बजे' }
       ];
 
-  const schedRowsHtml = sched.map(r => `
-    <div style="display:flex; justify-content:space-between; gap:10px; padding:7px 12px; border-bottom:1px dashed ${palette.border}33; font-size:12.5px;">
-      <span style="font-weight:700; color:${palette.hdr};">${esc(r.label)}</span>
-      <span style="font-weight:700; color:${palette.ink}; text-align:right;">${esc(r.value)}</span>
+  const schedRowsHtml = sched.map((r, idx) => `
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 14px; ${idx > 0 ? 'border-top:1px solid rgba(246,206,104,0.28);' : ''} font-size:13.5px;">
+      <span style="color:#F6CE68; font-weight:700;">${esc(r.label)}</span>
+      <span style="color:#FFF8EB; font-weight:700; text-align:right;">${esc(r.value)}</span>
     </div>
   `).join('');
 
-  // Traditional Shubh Kalash / Diya SVG header ornament + floral garland top & bottom
-  const kalashDiyaSvg = `
-    <svg width="42" height="36" viewBox="0 0 64 56" fill="none" style="margin:0 auto 4px; display:block;">
-      <path d="M32 6 C35 12, 37 16, 32 21 C27 16, 29 12, 32 6 Z" fill="#F59E0B"/>
-      <path d="M32 10 C33.5 13.5, 34 16, 32 18.5 C30 16, 30.5 13.5, 32 10 Z" fill="#FEF3C7"/>
-      <ellipse cx="32" cy="24" rx="14" ry="4" fill="${palette.gold}"/>
-      <path d="M18 24 C18 38, 22 48, 32 48 C42 48, 46 38, 46 24 Z" fill="${palette.hdr}"/>
-      <path d="M22 33 Q32 38 42 33" stroke="#FDE68A" stroke-width="2" fill="none"/>
-      <rect x="24" y="48" width="16" height="4" rx="2" fill="${palette.gold}"/>
-    </svg>
-  `;
-
-  const garlandDots = Array.from({ length: 17 }).map((_, i) => {
-    const col = i % 2 === 0 ? '#F59E0B' : palette.hdr;
-    const r = i % 2 === 0 ? 4.5 : 3.5;
-    return `<circle cx="${16 + i * 28}" cy="10" r="${r}" fill="${col}" opacity="0.85"/>`;
-  }).join('');
+  const groomTxt = String(c.groom_name || 'राहुल').trim();
+  const brideTxt = String(c.bride_name || 'ज्योति').trim();
+  const venueTxt = String(c.venue_name || 'ग्राम चकशिवरामगिरी (बनपुरवा), जौनपुर').trim();
+  const hostTxt = String(c.host_name || c.contact_name || 'समस्त मौर्य परिवार').trim();
+  const coupleEn = (groomTxt === 'राहुल' && brideTxt === 'ज्योति') ? 'RAHUL MAURYA weds JYOTI MAURYA' : '';
 
   return `
-    <div id="hdCardCanvasRoot" style="width:520px; padding:16px; background:${palette.bg}; border:3px solid ${palette.border}; border-radius:20px; font-family:'Noto Sans Devanagari','Plus Jakarta Sans',sans-serif; color:${palette.ink}; text-align:center; box-sizing:border-box; position:relative;">
-      <div style="border:1.5px solid ${palette.gold}; border-radius:14px; padding:16px 18px; position:relative;">
-        <svg width="100%" height="18" viewBox="0 0 480 20" style="display:block; margin-bottom:4px;">${garlandDots}</svg>
-        ${kalashDiyaSvg}
-        <div style="font-size:12.5px; font-weight:700; color:${palette.hdr}; letter-spacing:0.03em;">${esc(c.tag_text || '॥ श्री गणेशाय नमः ॥')}</div>
-        <div style="display:inline-block; margin:6px 0 8px; padding:3px 16px; border-radius:999px; background:${palette.hdr}; color:#FFF; font-size:11.5px; font-weight:700;">${esc(c.subtitle || 'सस्नेह निमंत्रण')}</div>
-        <h1 style="margin:4px 0 6px; font-size:23px; font-weight:800; color:${palette.hdr}; line-height:1.3;">${esc(c.title || 'रोशन भैया का शुभ विवाह')}</h1>
+    <div id="hdCardCanvasRoot" style="position:relative; width:540px; height:675px; border-radius:18px; overflow:hidden; background:${palette.bg}; border:4px solid ${palette.border}; color:#FFF8EB; font-family:'Tiro Devanagari Hindi','Noto Sans Devanagari',serif; box-sizing:border-box;">
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&family=Cormorant+Garamond:ital,wght@0,600;1,600&family=Rozha+One&family=Tiro+Devanagari+Hindi&display=swap" />
 
-        ${(c.groom_name || c.bride_name) ? `
-          <div style="font-size:14.5px; font-weight:700; color:${palette.ink}; margin:4px 0 10px;">
-            ${esc(c.groom_name || 'रोशन मौर्य')} ${c.bride_name ? `संग ${esc(c.bride_name)}` : ''}
-          </div>
-        ` : ''}
+      <!-- Royal Rajasthani Jharokha Palace SVG Architecture (Design #1) -->
+      <svg style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none;" viewBox="0 0 540 675">
+        <defs>
+          <linearGradient id="jharokhaGold" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#FFF7D6" />
+            <stop offset="50%" stop-color="#F2C14E" />
+            <stop offset="100%" stop-color="#9A6510" />
+          </linearGradient>
+          <radialGradient id="jharokhaMarigold" cx="40%" cy="35%" r="65%">
+            <stop offset="0%" stop-color="#FFE680" />
+            <stop offset="50%" stop-color="#F97316" />
+            <stop offset="100%" stop-color="#9A3412" />
+          </radialGradient>
+        </defs>
 
-        <div style="margin:10px auto; padding:11px 14px; border-radius:14px; background:${palette.pillBg}; border:1.5px solid ${palette.pillBorder}; box-shadow:0 4px 12px rgba(0,0,0,0.04);">
-          <div style="font-size:11px; font-weight:700; color:#6B7280;">सादर आमंत्रित</div>
-          <div style="font-size:18px; font-weight:800; color:${palette.hdr}; margin-top:2px;">आदरणीय ${esc(guestName)} जी (सपरिवार)</div>
-          ${guestCity ? `<div style="font-size:11.5px; font-weight:600; color:#5B6270; margin-top:2px;">(${esc(guestCity)})</div>` : ''}
+        <!-- Outer Gold Foil Frame -->
+        <rect x="10" y="10" width="520" height="655" rx="14" fill="none" stroke="${palette.border}" stroke-width="2" />
+        <rect x="17" y="17" width="506" height="641" rx="10" fill="none" stroke="${palette.border}" stroke-width="0.9" stroke-dasharray="3 3" />
+
+        <!-- Multi-Cusped Rajasthani Jharokha Arch -->
+        <path d="M36 648 V215 C36 165, 62 135, 95 122 C110 92, 145 78, 178 82 C198 54, 236 42, 270 28 C304 42, 342 54, 362 82 C395 78, 430 92, 445 122 C478 135, 504 165, 504 215 V648 Z"
+              fill="${palette.archBg}" fill-opacity="0.76" stroke="#F6CE68" stroke-width="2.2" />
+        <path d="M44 640 V218 C44 172, 68 144, 100 131 C114 103, 146 90, 178 94 C198 67, 236 55, 270 42 C304 55, 342 67, 362 94 C394 90, 426 103, 440 131 C472 144, 496 172, 496 218 V640 Z"
+              fill="none" stroke="#F6CE68" stroke-width="0.9" stroke-dasharray="2 3" />
+
+        <!-- Jharokha Pillar Capitals & Bases -->
+        <rect x="26" y="210" width="24" height="10" rx="2" fill="url(#jharokhaGold)" />
+        <rect x="490" y="210" width="24" height="10" rx="2" fill="url(#jharokhaGold)" />
+        <rect x="24" y="636" width="28" height="14" rx="2" fill="url(#jharokhaGold)" />
+        <rect x="488" y="636" width="28" height="14" rx="2" fill="url(#jharokhaGold)" />
+
+        <!-- Perched Royal Peacocks on Arch Shoulders -->
+        <g transform="translate(105, 105) scale(0.92)">
+          <path d="M-6 8 C-25 12, -48 25, -66 39 C-47 37, -26 30, -8 20 Z" fill="#0F766E" />
+          <ellipse cx="-34" cy="24" rx="4.4" ry="2.7" transform="rotate(-22 -34 24)" fill="#FACC15" />
+          <ellipse cx="-49" cy="31" rx="4.8" ry="2.9" transform="rotate(-22 -49 31)" fill="#FACC15" />
+          <path d="M-8 6 C-16 6, -22 13, -14 18 C-6 20, 2 14, -2 7 Z" fill="#0D9488" stroke="#99F6E4" stroke-width="0.5" />
+          <path d="M-8 14 C-10 6, -2 -2, 4 -12 C6 -16, 11 -16, 12 -12 C12 -9, 8 -7, 7 -3 C6 4, 8 12, 2 17 C-2 20, -7 18, -8 14 Z" fill="#1D4ED8" />
+          <path d="M12 -12 L17 -10.5 L12 -9.5 Z" fill="#F59E0B" />
+          <circle cx="9.5" cy="-12.2" r="1" fill="#FFFFFF" />
+        </g>
+        <g transform="translate(435, 105) scale(-0.92, 0.92)">
+          <path d="M-6 8 C-25 12, -48 25, -66 39 C-47 37, -26 30, -8 20 Z" fill="#0F766E" />
+          <ellipse cx="-34" cy="24" rx="4.4" ry="2.7" transform="rotate(-22 -34 24)" fill="#FACC15" />
+          <ellipse cx="-49" cy="31" rx="4.8" ry="2.9" transform="rotate(-22 -49 31)" fill="#FACC15" />
+          <path d="M-8 6 C-16 6, -22 13, -14 18 C-6 20, 2 14, -2 7 Z" fill="#0D9488" stroke="#99F6E4" stroke-width="0.5" />
+          <path d="M-8 14 C-10 6, -2 -2, 4 -12 C6 -16, 11 -16, 12 -12 C12 -9, 8 -7, 7 -3 C6 4, 8 12, 2 17 C-2 20, -7 18, -8 14 Z" fill="#1D4ED8" />
+          <path d="M12 -12 L17 -10.5 L12 -9.5 Z" fill="#F59E0B" />
+          <circle cx="9.5" cy="-12.2" r="1" fill="#FFFFFF" />
+        </g>
+
+        <!-- Hanging Brass Diya Lamps -->
+        <g transform="translate(76, 134) scale(0.85)">
+          <line x1="0" y1="0" x2="0" y2="26" stroke="#F2C14E" stroke-width="1.4" stroke-dasharray="2 2" />
+          <path d="M-10 26 L0 20 L10 26 Z" fill="url(#jharokhaGold)" />
+          <path d="M-12 28 Q0 38 12 28 Z" fill="url(#jharokhaGold)" />
+          <path d="M0 14 C3 18, 3 22, 0 24 C-3 22, -3 18, 0 14 Z" fill="#F97316" />
+        </g>
+        <g transform="translate(464, 134) scale(0.85)">
+          <line x1="0" y1="0" x2="0" y2="26" stroke="#F2C14E" stroke-width="1.4" stroke-dasharray="2 2" />
+          <path d="M-10 26 L0 20 L10 26 Z" fill="url(#jharokhaGold)" />
+          <path d="M-12 28 Q0 38 12 28 Z" fill="url(#jharokhaGold)" />
+          <path d="M0 14 C3 18, 3 22, 0 24 C-3 22, -3 18, 0 14 Z" fill="#F97316" />
+        </g>
+
+        <!-- Corner Marigold Blooms -->
+        <circle cx="28" cy="30" r="12" fill="url(#jharokhaMarigold)" />
+        <circle cx="512" cy="30" r="12" fill="url(#jharokhaMarigold)" />
+        <circle cx="28" cy="360" r="10" fill="url(#jharokhaMarigold)" />
+        <circle cx="512" cy="360" r="10" fill="url(#jharokhaMarigold)" />
+
+        <!-- Bottom Gold Lotus Trio -->
+        <g transform="translate(270, 644)">
+          <path d="M0 14 C-15 12, -21 4, -19 -3 C-12 1, -5 7, 0 14 Z" fill="url(#jharokhaGold)" opacity="0.86" />
+          <path d="M0 14 C15 12, 21 4, 19 -3 C12 1, 5 7, 0 14 Z" fill="url(#jharokhaGold)" opacity="0.86" />
+          <path d="M0 14 C-10 7, -14 -2, -9 -10 C-4 -4, -1 4, 0 14 Z" fill="url(#jharokhaGold)" />
+          <path d="M0 14 C10 7, 14 -2, 9 -10 C4 -4, 1 4, 0 14 Z" fill="url(#jharokhaGold)" />
+          <path d="M0 -14 C4.5 -5, 4.5 5, 0 14 C-4.5 5, -4.5 -5, 0 -14 Z" fill="url(#jharokhaGold)" />
+        </g>
+      </svg>
+
+      <!-- Center Jharokha Content -->
+      <div style="position:relative; z-index:2; width:100%; height:100%; padding:54px 56px 34px; display:flex; flex-direction:column; align-items:center; justify-content:space-between; text-align:center; box-sizing:border-box;">
+        <div style="display:flex; flex-direction:column; align-items:center;">
+          <!-- Seated Shri Ganesha -->
+          <svg width="44" height="40" viewBox="0 0 100 90" style="color:#F6CE68;">
+            <circle cx="50" cy="45" r="37" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2.5 2.5" />
+            <path d="M36 26 L50 7 L64 26 Z" fill="currentColor" />
+            <path d="M33 27 Q50 22 67 27 L64 31 Q50 27 36 31 Z" fill="currentColor" />
+            <path d="M34 32 C19 29, 15 47, 29 53 C33 54, 35 49, 36 45 Z" fill="currentColor" fill-opacity="0.88" />
+            <path d="M66 32 C81 29, 85 47, 71 53 C67 54, 65 49, 64 45 Z" fill="currentColor" fill-opacity="0.88" />
+            <path d="M36 32 Q50 28 64 32 C66 43, 61 52, 53 55 C51 63, 46 69, 39 68 C35 67, 34 62, 38 60 C41 59, 42 62, 44 60 C46 57, 44 52, 41 49 C36 45, 34 38, 36 32 Z" fill="currentColor" />
+            <path d="M30 69 Q50 62 70 69 C74 73, 70 77, 50 77 C30 77, 26 73, 30 69 Z" fill="currentColor" fill-opacity="0.92" />
+            <path d="M24 79 Q50 73 76 79 Q62 85 50 85 Q38 85 24 79 Z" fill="currentColor" />
+          </svg>
+          <div style="font-size:13px; font-weight:700; color:#F6CE68; letter-spacing:0.03em;">${esc(c.tag_text || '॥ श्री गणेशाय नमः ॥')}</div>
         </div>
 
-        <div style="font-size:14px; font-weight:700; color:${palette.hdr}; margin:10px 0 8px;">विवाह तिथि: ${esc(c.date_text || 'बुधवार, 05 मई 2027')}</div>
+        <div style="padding:3px 20px; border-radius:999px; font-size:13px; font-weight:700; background:${palette.pillBg}; color:${palette.pillInk}; border:1px solid #FFF5D1;">
+          ❖ ${esc(c.subtitle || 'सस्नेह निमंत्रण')} ❖
+        </div>
 
-        <div style="background:rgba(255,255,255,0.85); border:1px solid ${palette.gold}66; border-radius:12px; overflow:hidden; text-align:left; margin-bottom:10px;">
-          <div style="background:${palette.hdr}12; padding:5px 12px; font-size:11px; font-weight:700; color:${palette.hdr}; border-bottom:1px solid ${palette.gold}44;">मांगलिक कार्यक्रम</div>
+        <div style="display:flex; flex-direction:column; align-items:center;">
+          <h2 style="margin:0; font-family:'Rozha One','Tiro Devanagari Hindi',serif; font-size:36px; line-height:1.35; color:${palette.gold}; font-weight:400;">
+            ${esc(groomTxt)} <span style="font-family:'Tiro Devanagari Hindi',serif; font-size:23px; color:#F6CE68;">संग</span> ${esc(brideTxt)}
+          </h2>
+          ${coupleEn ? `<div style="font-family:'Cinzel Decorative',serif; font-size:13.5px; font-weight:700; color:#FFF8EB; letter-spacing:0.06em; margin-top:-2px;">${coupleEn}</div>` : ''}
+        </div>
+
+        <div style="width:100%; border-radius:16px; background:rgba(41,2,8,0.86); border:1px solid rgba(246,206,104,0.8); padding:10px 16px; display:flex; flex-direction:column; align-items:center; box-sizing:border-box;">
+          <span style="font-size:11.5px; color:${palette.accent};">सादर आमंत्रित अतिथि</span>
+          <div style="font-size:19.5px; font-weight:700; color:${palette.gold}; margin-top:2px;">
+            आदरणीय ${esc(guestName)} जी (सपरिवार)
+          </div>
+          ${guestCity ? `<span style="font-size:13.5px; color:${palette.accent}; margin-top:1px;">(${esc(guestCity)})</span>` : ''}
+        </div>
+
+        <div style="font-size:15.5px; font-weight:700; color:${palette.gold};">
+          विवाह तिथि: ${esc(c.date_text || 'बुधवार, 05 मई 2027')}
+        </div>
+
+        <div style="width:100%; border-radius:12px; background:rgba(41,2,8,0.82); border:1px solid rgba(246,206,104,0.65); overflow:hidden; text-align:left;">
+          <div style="padding:4px 14px; background:rgba(246,206,104,0.2); border-bottom:1px solid rgba(246,206,104,0.4); display:flex; justify-content:space-between; font-size:12.5px; font-weight:700; color:${palette.gold};">
+            <span>मांगलिक कार्यक्रम</span><span>शुभ वेला</span>
+          </div>
           ${schedRowsHtml}
         </div>
 
-        <div style="font-size:12.5px; font-weight:700; color:${palette.ink}; margin-bottom:6px;">
-          विवाह स्थल: ${esc(c.venue_name || 'ग्राम चकशिवरामगिरी (बनपुरवा), जौनपुर')}
+        <div style="display:flex; flex-direction:column; align-items:center;">
+          <div style="font-size:14.5px; font-weight:700; color:#FFF8EB;">विवाह स्थल: ${esc(venueTxt)}</div>
+          <div style="font-size:12px; color:#F6CE68; margin-top:2px;">दर्शनाभिलाषी: ${esc(hostTxt)}</div>
         </div>
-        ${c.note_text ? `<div style="font-size:11.5px; color:#4B5563; line-height:1.5; margin-top:6px;">"${esc(c.note_text)}"</div>` : ''}
-        <svg width="100%" height="18" viewBox="0 0 480 20" style="display:block; margin-top:8px;">${garlandDots}</svg>
       </div>
     </div>
   `;
@@ -441,7 +536,7 @@ function previewPersonalizedGuestCard(sampleName, sampleCity) {
       <button type="button" class="inv-modal-close" onclick="closeModal()">✕</button>
     </div>
     <div style="overflow-x:auto; padding:4px 0;">
-      <div style="transform:scale(0.68); transform-origin:top left; width:520px; height:340px;">
+      <div style="transform:scale(0.68); transform-origin:top left; width:540px; height:455px;">
         ${buildRoyalCardHtml(sampleName, sampleCity)}
       </div>
     </div>
@@ -459,7 +554,7 @@ function openPersonalizedGuestCardModal(g) {
     </div>
     <div class="task-sub" style="margin-bottom:8px;"><b>${esc(g.guest_name)}</b> ke naam ka HD Card taiyar hai:</div>
     <div style="overflow-x:auto; margin-bottom:10px;">
-      <div style="transform:scale(0.66); transform-origin:top left; width:520px; height:330px;">
+      <div style="transform:scale(0.66); transform-origin:top left; width:540px; height:445px;">
         ${buildRoyalCardHtml(g.guest_name, g.city)}
       </div>
     </div>
@@ -480,13 +575,13 @@ async function generateAndSendGuestCard(guestId, actionMode) {
   try {
     const html2pdf = await loadHtml2PdfLib();
     host = document.createElement('div');
-    host.style.cssText = 'position:fixed; left:0; top:0; width:520px; z-index:-1; pointer-events:none; background:#FFF;';
+    host.style.cssText = 'position:fixed; left:0; top:0; width:540px; height:675px; z-index:-1; pointer-events:none; background:#FFF;';
     host.innerHTML = buildRoyalCardHtml(g.guest_name, g.city);
     document.body.appendChild(host);
     const rootEl = host.querySelector('#hdCardCanvasRoot');
 
     const canvas = await html2pdf().set({
-      html2canvas: { scale: 2, x: 0, y: 0, scrollX: 0, scrollY: 0, width: 520, windowWidth: 520, useCORS: true, logging: false }
+      html2canvas: { scale: 2, x: 0, y: 0, scrollX: 0, scrollY: 0, width: 540, height: 675, windowWidth: 540, useCORS: true, logging: false }
     }).from(rootEl).toCanvas().get('canvas');
     const pngBlob = await new Promise(res => canvas.toBlob(b => res(b), 'image/png'));
     host.remove();

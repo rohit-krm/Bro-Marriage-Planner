@@ -53,8 +53,8 @@ async function loadInviteStudioData() {
     subtitle: 'सस्नेह निमंत्रण',
     date_text: 'बुधवार, 05 मई 2027',
     schedule_rows: [
-      { label: 'बारात प्रस्थान', value: 'सायं 6:00 बजे' },
-      { label: 'जयमाल व प्रीतिभोज', value: 'रात्रि 8:00 बजे से' }
+      { label: 'बारात प्रस्थान', value: 'बुधवार, 05 मई 2027 · शाम 7:00 बजे' },
+      { label: 'विदाई', value: 'गुरुवार, 06 मई 2027 · सुबह 5:00 बजे' }
     ],
     venue_name: 'ग्राम चकशिवरामगिरी (बनपुरवा), जौनपुर',
     venue_address: '',
