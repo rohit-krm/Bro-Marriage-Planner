@@ -174,6 +174,15 @@ function isActionableTodoTask(t) {
   return true;
 }
 
+function isProjectActionableTodoTask(t) {
+  if (!t) return false;
+  const st = taskStage(t);
+  if (st === 'Ho gaya' || st === 'Archive') return false;
+  const wt = normWorkType(t.work_type);
+  if (st === 'Pakka' && (wt === 'Booking' || wt === 'Vyavastha')) return false;
+  return true;
+}
+
 function taskChecklistItems(t) {
   return Array.isArray(t && t.checklist) ? t.checklist : [];
 }

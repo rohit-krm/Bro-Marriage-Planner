@@ -1407,37 +1407,51 @@ function renderHomeView() {
       ? visPrjs.filter(p => String(p.naam || '').toLowerCase().includes(qPrj) || String(p.note || '').toLowerCase().includes(qPrj))
       : visPrjs;
 
-    const fileIcSvg = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1.5px; margin-right:2px;"><rect x="3" y="3" width="18" height="18" rx="3"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>`;
-    const noteIcSvg = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1.5px; margin-right:2px;"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>`;
+    const fileIcSvg = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1.5px; margin-right:2px;"><rect x="3" y="3" width="18" height="18" rx="3"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>`;
+    const noteIcSvg = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1.5px; margin-right:2px;"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>`;
+    const taskCheckIcSvg = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1.5px; margin-right:3px;"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>`;
+    const userHeadIcSvg = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1.5px; margin-right:3px;"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>`;
 
     const rows = filteredPrjs.map((pr, idx) => {
       const dateShort = formatDayMon(pr.tarikh);
       const money = projectMoneyTotals(pr.project_id);
       const prjTasks = visTsks.filter(t => t.project_id === pr.project_id && taskStage(t) !== 'Archive');
-      const undecidedN = prjTasks.filter(t => taskStage(t) === 'Raay').length;
-      const todoN = prjTasks.filter(t => typeof isActionableTodoTask === 'function' ? isActionableTodoTask(t) : (taskStage(t) === 'Pakka')).length;
+
+      // Undecided = tasks where NO responsibility (owner) has been assigned yet
+      const undecidedOwnerN = prjTasks.filter(t => !t.owner_id && !String(t.owner_name || '').trim()).length;
+      // To-Do = all non-done tasks EXCEPT Booked (Booking in Pakka) & Planned (Vyavastha in Pakka)
+      const todoN = prjTasks.filter(t => typeof isProjectActionableTodoTask === 'function' ? isProjectActionableTodoTask(t) : (taskStage(t) !== 'Ho gaya')).length;
       const overdueN = prjTasks.filter(t => typeof isTaskOverdue === 'function' && isTaskOverdue(t)).length;
 
       const filesCount = (APP.files || []).filter(f => f.project_id === pr.project_id).length;
       const notesCount = ((APP.notesByProject && APP.notesByProject[pr.project_id]) || []).length;
 
-      const moneyChipHtml = money.hasMoney
-        ? `<span class="prj-money-chip-sm" style="font-weight:700;"><span class="m-diya" style="font-weight:700;">${esc(roundDiyaFloorK(money.paid))}</span><span class="m-sep">/</span><span class="m-tay" style="font-weight:700;">${esc(roundTayCeilK(money.budget))}</span></span>`
+      const line2Parts = [];
+      if (dateShort) {
+        line2Parts.push(`<span class="task-meta-date-short" style="font-weight:700; color:var(--ink);">${esc(dateShort)}</span>`);
+      }
+      if (money.hasMoney) {
+        line2Parts.push(`<span class="prj-money-chip-sm" style="font-weight:700;"><span class="m-diya" style="font-weight:700;">${esc(roundDiyaFloorK(money.paid))}</span><span class="m-sep">/</span><span class="m-tay" style="font-weight:700;">${esc(roundTayCeilK(money.budget))}</span></span>`);
+      }
+      if (filesCount > 0) {
+        line2Parts.push(`<span class="tsk-money-chip-sm" style="font-weight:500;">${fileIcSvg}${filesCount}</span>`);
+      }
+      if (notesCount > 0) {
+        line2Parts.push(`<span class="tsk-money-chip-sm" style="font-weight:500;">${noteIcSvg}${notesCount}</span>`);
+      }
+
+      const todoLineHtml = todoN > 0
+        ? `<div style="margin-top:5px; display:inline-flex; align-items:center; padding:2px 8px; border-radius:6px; background:#F4F1EA; color:var(--ink); font-size:0.75rem; font-weight:600;">${taskCheckIcSvg}${todoN} to-do</div>`
+        : `<div style="margin-top:5px; display:inline-flex; align-items:center; padding:2px 8px; border-radius:6px; background:#F0FDF4; color:#15803D; font-size:0.74rem; font-weight:500;">${taskCheckIcSvg}No due task</div>`;
+
+      const undecidedLineHtml = undecidedOwnerN > 0
+        ? `<div style="margin-top:4px;"><span style="display:inline-flex; align-items:center; padding:2px 7px; border-radius:6px; background:#FEF2F2; color:var(--no); font-size:0.71rem; font-weight:400;">${userHeadIcSvg}${undecidedOwnerN} undecided</span></div>`
         : '';
 
       const overdueChip = overdueN > 0 ? `<span class="overdue-date-blink">⚠ ${overdueN} overdue</span>` : '';
       const ringHtml = money.hasMoney
         ? `<span class="rupee-ring-btn" style="--pct:${money.pct}%; width:26px; height:26px;" title="${money.pct}% Paid"><span style="font-size:0.72rem;">₹</span></span>`
         : '';
-
-      const stripParts = [
-        `<span style="color:${undecidedN > 0 ? 'var(--no)' : 'var(--muted)'}; font-weight:500;">${undecidedN} undecided</span>`,
-        `<span>${todoN} to-do</span>`
-      ];
-
-      const metaIconsParts = [];
-      if (filesCount > 0) metaIconsParts.push(`<span>${fileIcSvg}${filesCount}</span>`);
-      if (notesCount > 0) metaIconsParts.push(`<span>${noteIcSvg}${notesCount}</span>`);
 
       return `
         <button type="button" class="rec-row ${idx % 2 === 1 ? 'rec-row-alt' : ''} ${overdueN > 0 ? 'row-overdue' : ''}"
@@ -1456,18 +1470,9 @@ function renderHomeView() {
             </div>
             <div style="min-width:0; flex:1;">
               <div class="rec-name prj-title-1line">${esc(pr.naam)}</div>
-              ${(dateShort || moneyChipHtml) ? `
-                <div class="task-meta-line" style="margin-top:3px;">
-                  ${dateShort ? `<span class="task-meta-date-short" style="font-weight:700; color:var(--ink);">${esc(dateShort)}</span>` : ''}
-                  ${dateShort && moneyChipHtml ? '<span>·</span>' : ''}
-                  ${moneyChipHtml}
-                </div>` : ''}
-              <div class="prj-status-strip">
-                ${stripParts.join(' · ')}
-              </div>
-              ${metaIconsParts.length ? `
-                <div class="prj-meta-subline" style="display:flex; align-items:center; gap:10px;">${metaIconsParts.join('')}</div>
-              ` : ''}
+              ${line2Parts.length ? `<div class="task-meta-line" style="margin-top:3px;">${line2Parts.join('')}</div>` : ''}
+              ${todoLineHtml}
+              ${undecidedLineHtml}
             </div>
           </div>
           <div class="rec-right" style="margin-top:2px;">
