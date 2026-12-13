@@ -142,7 +142,7 @@ function normWorkType(wt) {
 
 function workTypeDisplayLabel(wt, stage) {
   const n = normWorkType(wt);
-  if (!n) return 'General';
+  if (!n) return 'Other';
   if (stage === 'Pakka') {
     if (n === 'Booking') return 'Booked';
     if (n === 'Shopping') return 'To Buy';
@@ -491,7 +491,7 @@ function openTaskCategoryPickerModal(taskId) {
   if (!t || !canEditProject(t.project_id)) return;
   const cur = normWorkType(t.work_type);
   const opts = [
-    { val: '', lbl: 'General' },
+    { val: '', lbl: 'Other' },
     { val: 'Booking', lbl: 'Booking (Bahar se)' },
     { val: 'Shopping', lbl: 'Shopping (Kharidari)' },
     { val: 'Vyavastha', lbl: 'Vyavastha' }
@@ -1341,7 +1341,7 @@ function openQuickTaskModal() {
     <input id="qTskTitle" class="modal-inp" placeholder="Kaam likhein" />
     <label class="modal-lbl">Category</label>
     <select id="qTskWorkType" class="modal-sel">
-      <option value="">General</option>
+      <option value="">Other</option>
       <option value="Booking">Booking (Bahar se)</option>
       <option value="Shopping">Shopping (Kharidari)</option>
       <option value="Vyavastha">Vyavastha</option>
@@ -1402,7 +1402,7 @@ function openAddTaskModal(prefillTitle, isEncoded) {
       <div>
         <label class="modal-lbl">Category</label>
         <select id="mTskWorkType" class="modal-sel">
-          <option value="">General</option>
+          <option value="">Other</option>
           <option value="Booking">Booking (Bahar se)</option>
           <option value="Shopping">Shopping (Kharidari)</option>
           <option value="Vyavastha">Vyavastha</option>
