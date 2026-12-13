@@ -583,13 +583,13 @@ async function generateAndSendGuestCard(guestId, actionMode) {
   let host = null;
   try {
     const html2pdf = await loadHtml2PdfLib();
-    // Render at full unclipped 540x675 offscreen so mobile viewport width NEVER crops the right edge
+    // Mount at exact (0, 0) in a zero-scroll fixed wrapper so html2canvas captures 100% of 540x675 with ZERO left/right shift
     host = document.createElement('div');
-    host.style.cssText = 'position:absolute; left:-9999px; top:0; width:540px; height:675px; overflow:visible; pointer-events:none; background:transparent;';
+    host.style.cssText = 'position:fixed; left:0; top:0; width:540px; height:675px; margin:0; padding:0; overflow:hidden; z-index:99998; background:#16080C;';
     host.innerHTML = buildRoyalCardHtml(g.guest_name, g.city);
     document.body.appendChild(host);
     const rootEl = host.querySelector('#hdCardCanvasRoot');
-    await new Promise(r => setTimeout(r, 80));
+    await new Promise(r => setTimeout(r, 120));
 
     const canvas = await html2pdf().set({
       html2canvas: {
@@ -600,8 +600,8 @@ async function generateAndSendGuestCard(guestId, actionMode) {
         scrollY: 0,
         width: 540,
         height: 675,
-        windowWidth: 1200,
-        windowHeight: 900,
+        windowWidth: 540,
+        windowHeight: 675,
         useCORS: true,
         logging: false,
         backgroundColor: null
@@ -613,8 +613,9 @@ async function generateAndSendGuestCard(guestId, actionMode) {
 
     if (pngBlob) {
       const cleanFile = `Nimantran_${String(g.guest_name || 'Guest').replace(/[^a-zA-Z0-9]/g, '_')}.png`;
+      triggerBlobDownload(pngBlob, cleanFile);
+
       if (actionMode === 'download') {
-        triggerBlobDownload(pngBlob, cleanFile);
         showToast('HD Card PNG download ho gaya');
         setBtnBusy(btn, false);
         return;
@@ -626,18 +627,8 @@ async function generateAndSendGuestCard(guestId, actionMode) {
         sb.from('invite_guests').update({ wa_sent: true }).eq('guest_id', guestId).then(() => {});
       }
 
+      // Open the guest's EXACT WhatsApp chat directly (never open generic OS share chooser)
       const msg = buildGuestWhatsAppMessage(g);
-      if (navigator.share && navigator.canShare) {
-        const fileObj = new File([pngBlob], cleanFile, { type: 'image/png' });
-        if (navigator.canShare({ files: [fileObj] })) {
-          closeModal();
-          renderHomeView();
-          await navigator.share({ files: [fileObj], text: msg, title: 'Vivah Nimantran' });
-          return;
-        }
-      }
-
-      triggerBlobDownload(pngBlob, cleanFile);
       const digits = String(g.phone || '').replace(/\D/g, '');
       const waNum = digits.length === 10 ? '91' + digits : digits;
       closeModal();
@@ -646,7 +637,7 @@ async function generateAndSendGuestCard(guestId, actionMode) {
         ? `https://wa.me/${waNum}?text=${encodeURIComponent(msg)}`
         : `https://wa.me/?text=${encodeURIComponent(msg)}`;
       window.open(waUrl, '_blank', 'noopener');
-      showToast('HD Card download hua — WhatsApp mein attach karke bhejein');
+      showToast('HD Card download hua — direct WhatsApp chat khul rahi hai');
     }
   } catch (e) {
     if (host) host.remove();
