@@ -43,6 +43,7 @@ const EXPORT_STATE = {
 
 const EXPORT_TYPES = [
   { id: 'full', prefix: 'All', title: 'Sampoorna Vivah Report' },
+  { id: 'all_tasks', prefix: 'Kaam', title: 'Sabhi Kaam Report' },
   { id: 'today_tasks', prefix: 'Kaam', title: 'Aaj ka Kaam' },
   { id: 'week_tasks', prefix: 'Kaam', title: 'Is Hafte ka Kaam' },
   { id: 'member_tasks', prefix: 'Kaam', title: 'Member-Wise Kaam' },
@@ -447,17 +448,26 @@ let _activeExportModalKind = '';
 let _activeExportModalPid = '';
 
 function _refreshActiveExportDialog() {
-  if (_activeExportModalKind === 'project') openProjectExportDialog(_activeExportModalPid);
-  else if (_activeExportModalKind === 'kaam') openKaamTabExportDialog();
+  if (_activeExportModalKind === 'project') openProjectExportDialog(_activeExportModalPid, false);
+  else if (_activeExportModalKind === 'kaam') openKaamTabExportDialog(false);
 }
 
-function openProjectExportDialog(pid) {
+function openProjectExportDialog(pid, resetFilters = true) {
   const prj = (APP.projects || []).find(p => p.project_id === pid);
   if (!prj) return;
   _activeExportModalKind = 'project';
   _activeExportModalPid = pid;
   EXPORT_STATE.selectedProjects = [pid];
   EXPORT_STATE.customTitle = prj.naam;
+  if (resetFilters) {
+    EXPORT_STATE.memberFilter = 'all';
+    EXPORT_STATE.onlyMoneyTasks = false;
+    EXPORT_STATE.includePending = true;
+    EXPORT_STATE.includeTodo = true;
+    EXPORT_STATE.includeDone = true;
+    EXPORT_STATE.selectedWorkTypes = ['Booking', 'Shopping', 'Vyavastha', ''];
+    EXPORT_STATE.openMultiDd = '';
+  }
 
   openModal(`
     <div class="inv-modal-head" style="margin-bottom:8px;">
@@ -475,10 +485,19 @@ function openProjectExportDialog(pid) {
   `);
 }
 
-function openKaamTabExportDialog() {
+function openKaamTabExportDialog(resetFilters = true) {
   _activeExportModalKind = 'kaam';
   EXPORT_STATE.selectedProjects = [];
   EXPORT_STATE.customTitle = 'Kaam Report';
+  if (resetFilters) {
+    EXPORT_STATE.memberFilter = 'all';
+    EXPORT_STATE.onlyMoneyTasks = false;
+    EXPORT_STATE.includePending = true;
+    EXPORT_STATE.includeTodo = true;
+    EXPORT_STATE.includeDone = true;
+    EXPORT_STATE.selectedWorkTypes = ['Booking', 'Shopping', 'Vyavastha', ''];
+    EXPORT_STATE.openMultiDd = '';
+  }
 
   openModal(`
     <div class="inv-modal-head" style="margin-bottom:8px;">
@@ -490,8 +509,8 @@ function openKaamTabExportDialog() {
     ${buildSortOrderSelectHtml(true)}
     ${buildShortOptionToggles(true)}
     <div class="paise-grid" style="gap:7px;">
-      <button type="button" class="btn-primary" style="padding:9px; font-size:0.82rem;" onclick="_activeExportModalKind=''; closeModal(); EXPORT_STATE.selectedType='task_hisaab'; runExport('pdf', 'Kaam')">PDF</button>
-      <button type="button" class="btn-ghost" style="padding:9px; font-size:0.82rem;" onclick="_activeExportModalKind=''; closeModal(); EXPORT_STATE.selectedType='task_hisaab'; runExport('image', 'Kaam')">Image (PNG)</button>
+      <button type="button" class="btn-primary" style="padding:9px; font-size:0.82rem;" onclick="_activeExportModalKind=''; closeModal(); EXPORT_STATE.selectedType='all_tasks'; runExport('pdf', 'Kaam')">PDF</button>
+      <button type="button" class="btn-ghost" style="padding:9px; font-size:0.82rem;" onclick="_activeExportModalKind=''; closeModal(); EXPORT_STATE.selectedType='all_tasks'; runExport('image', 'Kaam')">Image (PNG)</button>
     </div>
   `);
 }
@@ -846,9 +865,12 @@ function buildReportSectionsHtml(type) {
       if (st === 'Raay' && !EXPORT_STATE.includePending) return false;
       if (st === 'Pakka' && !EXPORT_STATE.includeTodo) return false;
       if (st === 'Ho gaya' && !EXPORT_STATE.includeDone) return false;
-      if (Array.isArray(EXPORT_STATE.selectedWorkTypes) && EXPORT_STATE.selectedWorkTypes.length > 0 && EXPORT_STATE.selectedWorkTypes.length < 4) {
-        const w = typeof normWorkType === 'function' ? normWorkType(t.work_type) : '';
-        if (!EXPORT_STATE.selectedWorkTypes.includes(w)) return false;
+      if (Array.isArray(EXPORT_STATE.selectedWorkTypes)) {
+        if (EXPORT_STATE.selectedWorkTypes.length === 0) return false;
+        if (EXPORT_STATE.selectedWorkTypes.length < 4) {
+          const w = typeof normWorkType === 'function' ? normWorkType(t.work_type) : '';
+          if (!EXPORT_STATE.selectedWorkTypes.includes(w)) return false;
+        }
       }
       return scopedPids.has(t.project_id);
     });
@@ -951,7 +973,8 @@ function buildReportSectionsHtml(type) {
     `;
   }
 
-  if (type === 'task_hisaab') {
+  if (type === 'all_tasks' || type === 'task_hisaab') {
+    if (type === 'task_hisaab') EXPORT_STATE.onlyMoneyTasks = true;
     const sortedTasks = filterTasksCommon(APP.tasks || []);
     return renderDetailedTasksTable(sortedTasks, prjMap, true);
   }

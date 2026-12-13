@@ -518,8 +518,8 @@ async function loadAdminInvite() {
     subtitle: '',
     date_text: 'बुधवार, 05 मई 2027',
     schedule_rows: [
-      { label: 'बारात प्रस्थान', value: 'बुधवार, 05 मई 2027 · शाम 7:00 बजे' },
-      { label: 'विदाई', value: 'गुरुवार, 06 मई 2027 · सुबह 5:00 बजे' }
+      { label: 'बारात प्रस्थान', value: 'शाम 6:00 बजे' },
+      { label: 'जयमाल व प्रीतिभोज', value: 'रात 8:00 बजे से' }
     ],
     venue_name: 'जौनपुर, उत्तर प्रदेश',
     venue_address: '',
