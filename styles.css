@@ -3312,3 +3312,83 @@ button, input, textarea, select { font-family: inherit; }
   line-height: 1.25;
   padding: 0 1px;
 }
+
+/* Focused Image Viewer with Pinch & Double-Tap Zoom */
+.gf-ic-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: #FAF8F5;
+  color: var(--ink);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+}
+.gf-ic-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.gf-focus-stage {
+  width: 100%;
+  height: 54dvh;
+  max-height: 460px;
+  background: #141214;
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  user-select: none;
+  cursor: zoom-in;
+}
+.gf-focus-stage img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  transition: transform 0.14s ease-out;
+  transform-origin: center center;
+  will-change: transform;
+}
+.gf-active-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 500;
+}
+.gf-tag-prj {
+  background: #F4F1EA;
+  color: var(--muted);
+}
+.gf-tag-kaam {
+  background: #EFF6FF;
+  color: #1D4ED8;
+  border: 1px solid #BFDBFE;
+}
+.gf-tag-hisaab {
+  background: #F0FDF4;
+  color: #15803D;
+  border: 1px solid #BBF7D0;
+}
+.gf-loc-btn {
+  margin-top: 3px;
+  width: 100%;
+  padding: 8px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #FAF8F5;
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+}
+.gf-loc-btn:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}

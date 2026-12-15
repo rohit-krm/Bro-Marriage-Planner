@@ -925,50 +925,235 @@ function proceedGlobalFileUpload() {
   }
 }
 
+let _gfZoomScale = 1;
+let _gfPanX = 0;
+let _gfPanY = 0;
+let _gfPinchStartDist = 0;
+let _gfPinchStartScale = 1;
+let _gfLastTapMs = 0;
+let _gfDragStart = null;
+
+function _applyGfImageTransform() {
+  const img = document.getElementById('gfFocusImg');
+  if (!img) return;
+  if (_gfZoomScale <= 1) {
+    _gfZoomScale = 1;
+    _gfPanX = 0;
+    _gfPanY = 0;
+  }
+  img.style.transform = `translate(${_gfPanX}px, ${_gfPanY}px) scale(${_gfZoomScale})`;
+}
+
+function toggleGfDoubleTapZoom(ev) {
+  if (ev) ev.preventDefault();
+  _gfZoomScale = _gfZoomScale > 1.1 ? 1 : 2.4;
+  if (_gfZoomScale === 1) {
+    _gfPanX = 0;
+    _gfPanY = 0;
+  }
+  _applyGfImageTransform();
+}
+
+function bindGfInteractiveZoom() {
+  const stage = document.getElementById('gfZoomStage');
+  if (!stage) return;
+
+  stage.ondblclick = e => toggleGfDoubleTapZoom(e);
+
+  stage.ontouchstart = e => {
+    if (e.touches.length === 2) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      _gfPinchStartDist = Math.hypot(dx, dy) || 1;
+      _gfPinchStartScale = _gfZoomScale;
+    } else if (e.touches.length === 1) {
+      const now = Date.now();
+      if (now - _gfLastTapMs < 280) {
+        toggleGfDoubleTapZoom(e);
+        _gfLastTapMs = 0;
+        return;
+      }
+      _gfLastTapMs = now;
+      if (_gfZoomScale > 1) {
+        _gfDragStart = {
+          x: e.touches[0].clientX - _gfPanX,
+          y: e.touches[0].clientY - _gfPanY
+        };
+      }
+    }
+  };
+
+  stage.ontouchmove = e => {
+    if (e.touches.length === 2) {
+      e.preventDefault();
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const dist = Math.hypot(dx, dy) || 1;
+      _gfZoomScale = Math.min(4, Math.max(1, _gfPinchStartScale * (dist / _gfPinchStartDist)));
+      _applyGfImageTransform();
+    } else if (e.touches.length === 1 && _gfDragStart && _gfZoomScale > 1) {
+      e.preventDefault();
+      _gfPanX = e.touches[0].clientX - _gfDragStart.x;
+      _gfPanY = e.touches[0].clientY - _gfDragStart.y;
+      _applyGfImageTransform();
+    }
+  };
+
+  stage.ontouchend = () => {
+    _gfDragStart = null;
+  };
+}
+
+async function downloadOrShareGlobalFile(fileId, mode) {
+  const f = (APP.files || []).find(x => x.file_id === fileId);
+  if (!f || !f.file_url) return;
+  const cleanName = String(f.title || 'Vivah_File').replace(/[^a-zA-Z0-9ऀ-ॿ_-]+/g, '_') + '.jpg';
+
+  try {
+    const resp = await fetch(f.file_url);
+    const blob = await resp.blob();
+    if (mode === 'share' && navigator.share && navigator.canShare) {
+      const fileObj = new File([blob], cleanName, { type: blob.type || 'image/jpeg' });
+      if (navigator.canShare({ files: [fileObj] })) {
+        await navigator.share({ files: [fileObj], title: f.title || 'Vivah 2027' });
+        return;
+      }
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = cleanName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    showToast('File download ho gayi');
+  } catch (e) {
+    window.open(f.file_url, '_blank', 'noopener');
+  }
+}
+
+function openFileExactLocation(fileId) {
+  const f = (APP.files || []).find(x => x.file_id === fileId);
+  if (!f) return;
+  closeModal();
+
+  if (f.payment_id) {
+    const pay = (APP.payments || []).find(p => p.pay_id === f.payment_id);
+    const pid = (pay && pay.project_id) || f.project_id;
+    if (pid && typeof openProject === 'function') {
+      openProject(pid, 'hisaab');
+    }
+    if (typeof openPaymentDetailModal === 'function') {
+      setTimeout(() => openPaymentDetailModal(f.payment_id), 80);
+    }
+    return;
+  }
+
+  if (f.task_id) {
+    const tsk = (APP.tasks || []).find(t => t.task_id === f.task_id);
+    const pid = (tsk && tsk.project_id) || f.project_id;
+    if (pid && typeof openTaskPage === 'function') {
+      openTaskPage(pid, f.task_id, false);
+      return;
+    }
+  }
+
+  if (f.project_id && typeof openProject === 'function') {
+    openProject(f.project_id, 'files');
+  }
+}
+
+function toggleGfArrangeDrawer() {
+  const box = document.getElementById('gfArrangeDrawer');
+  if (box) box.classList.toggle('hidden');
+}
+
 function openGlobalFileInspectModal(fileId) {
   const f = (APP.files || []).find(x => x.file_id === fileId);
   if (!f) return;
+  _gfZoomScale = 1;
+  _gfPanX = 0;
+  _gfPanY = 0;
+
   const canEdit = typeof canEditProject === 'function' ? canEditProject(f.project_id) : true;
+  const prj = (APP.projects || []).find(p => p.project_id === f.project_id);
+  const prjName = (prj && prj.naam) || f.project_id || 'Project';
+  const tsk = f.task_id ? (APP.tasks || []).find(t => t.task_id === f.task_id) : null;
+  const pay = f.payment_id ? (APP.payments || []).find(p => p.pay_id === f.payment_id) : null;
+
+  let activeLinkChip = '';
+  let locationSubLbl = 'Project Files';
+  if (pay) {
+    activeLinkChip = `<span class="gf-active-tag gf-tag-hisaab">Hisaab · ${formatINR(pay.amount)}</span>`;
+    locationSubLbl = `Hisaab (${formatINR(pay.amount)})`;
+  } else if (tsk) {
+    activeLinkChip = `<span class="gf-active-tag gf-tag-kaam">Kaam · ${esc(tsk.kaam)}</span>`;
+    locationSubLbl = `Kaam (${tsk.kaam})`;
+  }
+
   const editablePrjs = sortProjectsList(typeof visibleProjectsList === 'function' ? visibleProjectsList() : APP.projects)
     .filter(p => typeof canEditProject !== 'function' || canEditProject(p.project_id));
-
   const prjOpts = editablePrjs.map(p =>
     `<option value="${esc(p.project_id)}" ${p.project_id === f.project_id ? 'selected' : ''}>${esc(p.naam)}</option>`
   ).join('');
 
+  const dlSvg = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>`;
+  const shareSvg = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>`;
+  const editSvg = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>`;
+
   openModal(`
-    <div class="inv-modal-head" style="margin-bottom:8px;">
-      <h3 class="modal-title" style="margin:0;">${esc(f.title || 'File')}</h3>
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;">
+      <div style="display:flex; align-items:center; gap:6px;">
+        <button type="button" class="gf-ic-btn" title="Download" onclick="downloadOrShareGlobalFile('${esc(f.file_id)}', 'download')">${dlSvg}</button>
+        <button type="button" class="gf-ic-btn" title="Share" onclick="downloadOrShareGlobalFile('${esc(f.file_id)}', 'share')">${shareSvg}</button>
+        ${canEdit ? `<button type="button" class="gf-ic-btn" title="Arrange / Edit" onclick="toggleGfArrangeDrawer()">${editSvg}</button>` : ''}
+      </div>
+      <span style="font-size:0.68rem; color:var(--muted);">Double-tap / Pinch to Zoom</span>
       <button type="button" class="inv-modal-close" onclick="closeModal()">✕</button>
     </div>
-    <div style="text-align:center; background:#FAF8F5; border:1px solid var(--line); border-radius:12px; padding:8px; margin-bottom:10px;">
-      <img src="${esc(f.file_url)}" alt="" style="max-width:100%; max-height:42dvh; border-radius:8px; object-fit:contain;" />
+
+    <div id="gfZoomStage" class="gf-focus-stage">
+      <img id="gfFocusImg" src="${esc(f.file_url)}" alt="${esc(f.title || 'File')}" />
     </div>
+
+    <div style="margin-top:9px; display:flex; flex-direction:column; gap:5px;">
+      <div style="font-size:0.9rem; font-weight:600; color:var(--ink); line-height:1.3;">${esc(f.title || 'File')}</div>
+      <div style="display:flex; flex-wrap:wrap; align-items:center; gap:5px;">
+        <span class="gf-active-tag gf-tag-prj">${esc(prjName)}</span>
+        ${activeLinkChip}
+      </div>
+      <button type="button" class="gf-loc-btn" onclick="openFileExactLocation('${esc(f.file_id)}')">
+        <span>Open File Location · ${esc(locationSubLbl)}</span>
+        <span>›</span>
+      </button>
+    </div>
+
     ${canEdit ? `
-      <label class="modal-lbl">File Title</label>
-      <input id="gfEditTitle" class="modal-inp" value="${esc(f.title || '')}" />
-      <label class="modal-lbl">Project (Zaroori) *</label>
-      <select id="gfPrjSel" class="modal-sel" onchange="syncGlobalFileTargetDropdowns('', '')">${prjOpts}</select>
-      <div class="paise-grid">
-        <div>
-          <label class="modal-lbl">Kaam (Optional)</label>
-          <select id="gfTaskSel" class="modal-sel"></select>
+      <div id="gfArrangeDrawer" class="hidden" style="margin-top:10px; padding-top:10px; border-top:1px solid var(--line);">
+        <label class="modal-lbl">File Title</label>
+        <input id="gfEditTitle" class="modal-inp" value="${esc(f.title || '')}" />
+        <label class="modal-lbl">Project *</label>
+        <select id="gfPrjSel" class="modal-sel" onchange="syncGlobalFileTargetDropdowns('', '')">${prjOpts}</select>
+        <div class="paise-grid">
+          <div>
+            <label class="modal-lbl">Kaam</label>
+            <select id="gfTaskSel" class="modal-sel"></select>
+          </div>
+          <div>
+            <label class="modal-lbl">Hisaab</label>
+            <select id="gfPaySel" class="modal-sel"></select>
+          </div>
         </div>
-        <div>
-          <label class="modal-lbl">Hisaab (Optional)</label>
-          <select id="gfPaySel" class="modal-sel"></select>
+        <div class="modal-actions" style="margin-top:6px;">
+          <button type="button" class="btn-ghost" onclick="toggleGfArrangeDrawer()">Cancel</button>
+          <button id="saveGfReassignBtn" type="button" class="btn-primary" onclick="saveGlobalFileReassign('${esc(f.file_id)}')">Save</button>
         </div>
       </div>
-      <div class="modal-actions" style="justify-content:space-between;">
-        <a href="${esc(f.file_url)}" target="_blank" rel="noopener" class="btn-ghost" style="text-decoration:none;">Full View ↗</a>
-        <button id="saveGfReassignBtn" type="button" class="btn-primary" onclick="saveGlobalFileReassign('${esc(f.file_id)}')">Save</button>
-      </div>
-    ` : `
-      <div class="modal-actions">
-        <a href="${esc(f.file_url)}" target="_blank" rel="noopener" class="btn-primary" style="text-decoration:none;">Full View ↗</a>
-      </div>
-    `}
+    ` : ''}
   `);
+
+  bindGfInteractiveZoom();
   if (canEdit) syncGlobalFileTargetDropdowns(f.task_id || '', f.payment_id || '');
 }
 
@@ -992,7 +1177,6 @@ async function saveGlobalFileReassign(fileId) {
 
   Object.assign(f, { title, project_id, task_id, payment_id });
   if (typeof saveCache === 'function') saveCache();
-  closeModal();
   showToast('Saved');
-  renderHomeView();
+  openGlobalFileInspectModal(fileId);
 }
