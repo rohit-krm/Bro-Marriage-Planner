@@ -1500,33 +1500,63 @@ function renderHomeDashboardHtml() {
     ${overdueHtml}
     ${moneyCardHtml}
 
-    <div class="hm-bento-row">
-      <div class="hm-bento-card hm-bento-wide" onclick="APP.kaamViewMode='tasks'; switchHomeTab('kaam')">
-        <div>
-          <div class="hm-bento-lbl">Kul Kaam</div>
-          <div class="hm-bento-val-row">
-            <span class="hm-bento-num">${pakkaPending}</span>
+    ${canAccessGuestsTab() ? `
+      <div class="hm-focus-grid">
+        <div class="hm-focus-card" onclick="APP.kaamViewMode='tasks'; switchHomeTab('kaam')">
+          <div class="hm-focus-top">
+            <span class="hm-focus-lbl">ZAROORI KAAM</span>
+            <span class="hm-focus-ic" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 11 12 14 22 4"></polyline>
+                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+              </svg>
+            </span>
+          </div>
+          <div class="hm-focus-val-row">
+            <span class="hm-focus-num">${pakkaPending}</span>
+            <span class="hm-focus-sub">To-Do</span>
             ${undecidedCount > 0 ? `<span class="hm-undecided-pill">${undecidedCount} undecided</span>` : ''}
           </div>
         </div>
-        <span class="hm-bento-ic" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="9 11 12 14 22 4"></polyline>
-            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
-          </svg>
-        </span>
-      </div>
 
-      <div class="hm-bento-card" onclick="switchHomeTab('projects')">
-        <div class="hm-bento-lbl">Projects</div>
-        <div class="hm-bento-num">${visPrjs.length}</div>
+        <div class="hm-focus-card" onclick="APP.kaamViewMode='guests'; if(typeof ensureGuestsLoaded==='function') ensureGuestsLoaded(); switchHomeTab('kaam')">
+          <div class="hm-focus-top">
+            <span class="hm-focus-lbl">NIMANTRAN</span>
+            <span class="hm-focus-ic" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                <circle cx="9" cy="7" r="4"></circle>
+                <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+              </svg>
+            </span>
+          </div>
+          <div class="hm-focus-val-row">
+            <span class="hm-focus-num">${Array.isArray(APP.guests) ? APP.guests.length : 0}</span>
+            <span class="hm-focus-sub">Parivar</span>
+          </div>
+        </div>
       </div>
-
-      <div class="hm-bento-card" onclick="APP.kaamViewMode='tasks'; switchHomeTab('kaam')">
-        <div class="hm-bento-lbl">Is hafte kaam</div>
-        <div class="hm-bento-num">${due7}</div>
+    ` : `
+      <div class="hm-focus-grid" style="grid-template-columns:1fr;">
+        <div class="hm-focus-card" onclick="APP.kaamViewMode='tasks'; switchHomeTab('kaam')">
+          <div class="hm-focus-top">
+            <span class="hm-focus-lbl">ZAROORI KAAM</span>
+            <span class="hm-focus-ic" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 11 12 14 22 4"></polyline>
+                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+              </svg>
+            </span>
+          </div>
+          <div class="hm-focus-val-row">
+            <span class="hm-focus-num">${pakkaPending}</span>
+            <span class="hm-focus-sub">To-Do</span>
+            ${undecidedCount > 0 ? `<span class="hm-undecided-pill">${undecidedCount} undecided</span>` : ''}
+          </div>
+        </div>
       </div>
-    </div>
+    `}
 
     ${quickRowHtml}
   `;
