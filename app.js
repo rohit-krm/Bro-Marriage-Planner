@@ -132,7 +132,7 @@ function dayPillLabel(dateKey) {
   return dateKey;
 }
 
-const ROOT_TABS = ['home', 'projects', 'kaam', 'hisaab'];
+const ROOT_TABS = ['home', 'projects', 'kaam', 'hisaab', 'files'];
 
 function parseRoute(path) {
   const parts = String(path || location.pathname).replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);

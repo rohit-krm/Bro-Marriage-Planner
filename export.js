@@ -535,7 +535,7 @@ function openProjectExportDialog(pid, resetFilters = true) {
     ${buildQuickTaskPresetSelectHtml(true)}
     ${buildStatusAndCategoryDropdowns(true)}
     ${buildSortOrderSelectHtml(true)}
-    ${buildShortOptionToggles(false)}
+    ${buildShortOptionToggles(true)}
     <div class="paise-grid" style="gap:7px;">
       <button type="button" class="btn-primary" style="padding:9px; font-size:0.82rem;" onclick="_activeExportModalKind=''; closeModal(); EXPORT_STATE.selectedType='full'; runExport('pdf', 'Project')">PDF</button>
       <button type="button" class="btn-ghost" style="padding:9px; font-size:0.82rem;" onclick="_activeExportModalKind=''; closeModal(); EXPORT_STATE.selectedType='full'; runExport('image', 'Project')">Image (PNG)</button>

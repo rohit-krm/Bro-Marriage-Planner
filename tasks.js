@@ -7,7 +7,7 @@ function pendingClockIconSvg() {
   </span>`;
 }
 
-let KAAM_FILTER = 'all';      // 'all' | 'todo' | 'undecided' | 'done'
+let KAAM_FILTER = 'all';      // 'all' | 'todo' | 'undecided' | 'done' | 'overdue'
 let KAAM_WORK_TYPE = 'all';   // 'all' | 'Booking' | 'Shopping' | 'Ghar'
 let PRJ_WORK_TYPE = 'all';    // 'all' | 'Booking' | 'Shopping' | 'Ghar'
 let KAAM_QUERY = '';
@@ -15,7 +15,7 @@ let _taskHoldTimer = null;
 let _subTaskHoldTimer = null;
 
 function setKaamFilter(f) {
-  KAAM_FILTER = ['all', 'todo', 'undecided', 'done'].includes(f) ? f : 'all';
+  KAAM_FILTER = ['all', 'todo', 'undecided', 'done', 'overdue'].includes(f) ? f : 'all';
   KAAM_LIMIT = 15;
   renderHomeView();
 }
@@ -821,6 +821,7 @@ function renderKaamFilteredListHtml() {
   const nonArchived = visibleTasksList().filter(t => taskStage(t) !== 'Archive');
   const filtered = nonArchived.filter(t => {
     const st = taskStage(t);
+    if (KAAM_FILTER === 'overdue' && !isTaskOverdue(t)) return false;
     if (KAAM_FILTER === 'todo' && !isActionableTodoTask(t)) return false;
     if (KAAM_FILTER === 'undecided' && st !== 'Raay') return false;
     if (KAAM_FILTER === 'done' && st !== 'Ho gaya') return false;
@@ -832,6 +833,9 @@ function renderKaamFilteredListHtml() {
   });
 
   const sorted = filtered.slice().sort((a, b) => {
+    const oa = isTaskOverdue(a) ? 0 : 1;
+    const ob = isTaskOverdue(b) ? 0 : 1;
+    if (oa !== ob) return oa - ob;
     const sa = stageOrder(taskStage(a));
     const sbStage = stageOrder(taskStage(b));
     if (sa !== sbStage) return sa - sbStage;
@@ -861,12 +865,25 @@ function renderHomeKaamHtml() {
   const undN = nonArchived.filter(t => taskStage(t) === 'Raay').length;
   const doneN = nonArchived.filter(t => taskStage(t) === 'Ho gaya').length;
 
+  const overdueN = nonArchived.filter(t => isTaskOverdue(t)).length;
+
   const bookN = nonArchived.filter(t => normWorkType(t.work_type) === 'Booking').length;
   const shopN = nonArchived.filter(t => normWorkType(t.work_type) === 'Shopping').length;
   const gharN = nonArchived.filter(t => normWorkType(t.work_type) === 'Vyavastha').length;
 
   const f = KAAM_FILTER;
   const wt = KAAM_WORK_TYPE;
+
+  const overdueBoxHtml = overdueN > 0
+    ? `<button type="button" class="overdue-bar overdue-blink-strong" style="margin-bottom:10px; padding:9px 13px;"
+        onclick="setKaamFilter('${f === 'overdue' ? 'all' : 'overdue'}')">
+        <span style="display:inline-flex; align-items:center; gap:7px;">
+          <span class="overdue-live-dot"></span>
+          <span>${overdueN} Overdue · Alert</span>
+        </span>
+        <span style="font-size:0.76rem; font-weight:700;">${f === 'overdue' ? 'Sabhi Dikhayein ✕' : 'Sirf Overdue ›'}</span>
+      </button>`
+    : '';
 
   const wtChips = [
     { id: 'all', lbl: 'All', cnt: totalN },
@@ -876,6 +893,7 @@ function renderHomeKaamHtml() {
   ].map(x => `<button type="button" class="wt-sub-chip ${wt === x.id ? 'active' : ''}" onclick="setKaamWorkType('${x.id}')">${x.lbl} <span class="wt-cnt">${x.cnt}</span></button>`).join('');
 
   return `
+    ${overdueBoxHtml}
     <div class="four-stat-grid" style="margin-bottom:10px;">
       <button type="button" class="stat-box-btn ${f === 'all' ? 'active' : ''}" onclick="setKaamFilter('all')">
         <span class="stat-lbl">Kul Kaam</span>

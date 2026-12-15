@@ -655,6 +655,7 @@ function rootHeaderTitle() {
   if (APP.homeTab === 'projects') return 'Projects';
   if (APP.homeTab === 'kaam') return APP.kaamViewMode === 'guests' ? 'Nimantran List' : 'Kaam';
   if (APP.homeTab === 'hisaab') return 'Hisaab';
+  if (APP.homeTab === 'files') return 'Files';
   return APP.appName;
 }
 
@@ -845,6 +846,18 @@ function syncHeaderAction(prj) {
     btn.onclick = () => openAddPaymentModal('', '');
     return;
   }
+
+  if (APP.homeTab === 'files') {
+    if (!canEditAny) {
+      btn.classList.add('hidden');
+      return;
+    }
+    btn.classList.remove('hidden');
+    btn.innerHTML = '<span>+ File</span>';
+    btn.title = 'Nayi file upload karein';
+    btn.onclick = () => openGlobalFileUploadModal();
+    return;
+  }
   btn.classList.add('hidden');
 }
 
@@ -997,15 +1010,17 @@ function syncBottomNav(show) {
     document.body.appendChild(nav);
   }
   const due7 = next7DaysPakkaCount();
+  const ovN = typeof overduePakkaTasks === 'function' ? overduePakkaTasks().length : 0;
+  const kaamBadgeN = ovN > 0 ? ovN : due7;
   const limited = typeof isLimitedUser === 'function' && isLimitedUser();
 
   nav.classList.remove('hidden');
-  nav.style.gridTemplateColumns = 'repeat(4, 1fr)';
+  nav.style.gridTemplateColumns = 'repeat(5, 1fr)';
 
   nav.innerHTML = `
     <button class="bnav-btn ${APP.homeTab === 'home' ? 'active' : ''}" onclick="switchHomeTab('home')" title="Home" aria-label="Home">
       <span class="bnav-ic">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M3 10.5 12 3l9 7.5"></path>
           <path d="M5 9.5V20h14V9.5"></path>
         </svg>
@@ -1013,26 +1028,35 @@ function syncBottomNav(show) {
     </button>
     <button class="bnav-btn ${APP.homeTab === 'projects' ? 'active' : ''}" onclick="switchHomeTab('projects')" title="Projects" aria-label="Projects">
       <span class="bnav-ic">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
         </svg>
       </span>
     </button>
     <button class="bnav-btn ${APP.homeTab === 'kaam' ? 'active' : ''}" onclick="switchHomeTab('kaam')" title="Kaam" aria-label="Kaam">
       <span class="bnav-ic">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <polyline points="9 11 12 14 22 4"></polyline>
           <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
         </svg>
-        ${due7 > 0 ? `<span class="due-badge">${due7}</span>` : ''}
+        ${kaamBadgeN > 0 ? `<span class="due-badge" style="${ovN > 0 ? 'background:#DC2626;' : ''}">${kaamBadgeN}</span>` : ''}
       </span>
     </button>
     <button class="bnav-btn ${APP.homeTab === 'hisaab' ? 'active' : ''}" onclick="switchHomeTab('hisaab')" title="Hisaab" aria-label="Hisaab">
       <span class="bnav-ic">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M6 4h12"></path>
           <path d="M6 9h12"></path>
-          <path d="M9 4c3 0 5 2 5 5s-2 5-5 5H6l9 7"></path>
+          <path d="M9 4c3 0 5 2 5 5s-2.5 5-5 5H6l9 7"></path>
+        </svg>
+      </span>
+    </button>
+    <button class="bnav-btn ${APP.homeTab === 'files' ? 'active' : ''}" onclick="switchHomeTab('files')" title="Files" aria-label="Files">
+      <span class="bnav-ic">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+          <circle cx="8.5" cy="8.5" r="1.5"></circle>
+          <polyline points="21 15 16 10 5 21"></polyline>
         </svg>
       </span>
     </button>
@@ -1271,7 +1295,12 @@ async function shareInviteLink() {
   window.open('https://wa.me/?text=' + encodeURIComponent(`${title}\n${url}`), '_blank', 'noopener');
 }
 
-function openOverdueView() { KAAM_SORT = 'date'; APP.kaamViewMode = 'tasks'; switchHomeTab('kaam'); }
+function openOverdueView() {
+  KAAM_SORT = 'date';
+  KAAM_FILTER = 'overdue';
+  APP.kaamViewMode = 'tasks';
+  switchHomeTab('kaam');
+}
 
 function renderHomeDashboardHtml() {
   const p = getCountdownParts();
@@ -1289,7 +1318,13 @@ function renderHomeDashboardHtml() {
     ? `<div class="announce-bar"><span class="announce-tag">Notice</span><span>${esc(APP.announcementText)}</span></div>`
     : '';
   const overdueHtml = overdueN > 0
-    ? `<button class="overdue-bar overdue-blink" onclick="openOverdueView()"><span>⚠ ${overdueN} kaam ki tarikh nikal gayi (Overdue)</span><span>Dekhein ›</span></button>`
+    ? `<button class="overdue-bar overdue-blink-strong" onclick="openOverdueView()">
+        <span style="display:inline-flex; align-items:center; gap:7px;">
+          <span class="overdue-live-dot"></span>
+          <span>${overdueN} Overdue · Alert</span>
+        </span>
+        <span style="font-size:0.78rem; font-weight:700;">Dekhein ›</span>
+      </button>`
     : '';
 
   const moneyRowHtml = !limited ? `
@@ -1401,6 +1436,8 @@ function renderHomeView() {
     }
   } else if (APP.homeTab === 'hisaab') {
     bodyHtml = renderHomeHisaabHtml();
+  } else if (APP.homeTab === 'files') {
+    bodyHtml = typeof renderHomeFilesHtml === 'function' ? renderHomeFilesHtml() : '<div class="empty-state">Loading files...</div>';
   } else {
     const qPrj = (APP.projectSearchQuery || '').trim().toLowerCase();
     const filteredPrjs = qPrj
