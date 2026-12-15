@@ -629,10 +629,14 @@ function startCountdownLoop() {
   if (APP.timer) clearInterval(APP.timer);
   const paint = () => {
     const p = getCountdownParts();
-    const dEl = document.getElementById('heroDays');
-    const hEl = document.getElementById('heroHms');
-    if (dEl) dEl.innerText = `${p.days} Din Baaki`;
-    if (hEl) hEl.innerText = `${String(p.hours).padStart(2,'0')}h : ${String(p.mins).padStart(2,'0')}m : ${String(p.secs).padStart(2,'0')}s`;
+    const dEl = document.getElementById('cdDaysVal');
+    const hEl = document.getElementById('cdHoursVal');
+    const mEl = document.getElementById('cdMinsVal');
+    const sEl = document.getElementById('cdSecsVal');
+    if (dEl) dEl.innerText = String(p.days);
+    if (hEl) hEl.innerText = String(p.hours).padStart(2, '0');
+    if (mEl) mEl.innerText = String(p.mins).padStart(2, '0');
+    if (sEl) sEl.innerText = String(p.secs).padStart(2, '0');
   };
   paint();
   APP.timer = setInterval(paint, 1000);
@@ -1354,10 +1358,31 @@ function renderHomeDashboardHtml() {
   ` : '';
 
   return `
-    <div class="hero-cd">
-      <div class="hero-date">${esc(formatDateIN(APP.weddingDate) || '05-05-2027')}</div>
-      <div id="heroDays" class="hero-days">${p.days} Din Baaki</div>
-      <div id="heroHms" class="hero-hms">${String(p.hours).padStart(2,'0')}h : ${String(p.mins).padStart(2,'0')}m : ${String(p.secs).padStart(2,'0')}s</div>
+    <div class="hero-cd hero-cd-modern">
+      <div class="hero-orb hero-orb-1" aria-hidden="true"></div>
+      <div class="hero-orb hero-orb-2" aria-hidden="true"></div>
+      <div class="hero-top-pill">
+        <span class="hero-dot"></span>
+        <span>${esc(formatDateIN(APP.weddingDate) || '05-05-2027')} · Shubh Vivah</span>
+      </div>
+      <div class="hero-cd-grid">
+        <div class="hero-cd-tile">
+          <span id="cdDaysVal" class="hero-cd-num">${p.days}</span>
+          <span class="hero-cd-unit">Din</span>
+        </div>
+        <div class="hero-cd-tile">
+          <span id="cdHoursVal" class="hero-cd-num">${String(p.hours).padStart(2, '0')}</span>
+          <span class="hero-cd-unit">Ghante</span>
+        </div>
+        <div class="hero-cd-tile">
+          <span id="cdMinsVal" class="hero-cd-num">${String(p.mins).padStart(2, '0')}</span>
+          <span class="hero-cd-unit">Minute</span>
+        </div>
+        <div class="hero-cd-tile hero-cd-sec">
+          <span id="cdSecsVal" class="hero-cd-num">${String(p.secs).padStart(2, '0')}</span>
+          <span class="hero-cd-unit">Second</span>
+        </div>
+      </div>
     </div>
     ${renderInviteStripHtml()}
     ${annHtml}

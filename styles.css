@@ -363,11 +363,20 @@ button, input, textarea, select { font-family: inherit; }
 .stat-card {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 11px 10px;
+  border-radius: 16px;
+  padding: 13px 10px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 4px;
+  box-shadow: 0 2px 10px rgba(24, 24, 27, 0.03);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+.stat-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(136, 19, 55, 0.07);
 }
 .stat-ic { color: var(--accent); display: inline-flex; }
 .stat-num { font-size: 1.15rem; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
@@ -377,7 +386,7 @@ button, input, textarea, select { font-family: inherit; }
 .stat-paid .stat-num { color: var(--ok); }
 .stat-due { border-color: #FECACA; background: #FEF2F2; }
 .stat-due .stat-num { color: var(--no); }
-.stat-inline { display: inline-flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.stat-inline { display: inline-flex; align-items: baseline; justify-content: center; gap: 5px; flex-wrap: wrap; }
 .stat-sub-it { font-size: 0.76rem; font-weight: 400; font-style: italic; color: var(--muted); }
 
 .quick-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
@@ -888,7 +897,7 @@ button, input, textarea, select { font-family: inherit; }
 .note-dlg-scroll { overflow-y: auto; padding: 10px 0; flex: 1; min-height: 0; }
 
 .hisaab-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
-.hisaab-box { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px; }
+.hisaab-box { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; box-shadow: 0 2px 10px rgba(24, 24, 27, 0.03); }
 .hisaab-lbl { font-size: 0.74rem; font-weight: 700; color: var(--muted); }
 .hisaab-val { font-size: 1rem; font-weight: 800; color: var(--ink); margin-top: 3px; font-variant-numeric: tabular-nums; }
 
@@ -3391,4 +3400,107 @@ button, input, textarea, select { font-family: inherit; }
 .gf-loc-btn:hover {
   border-color: var(--accent);
   background: var(--accent-soft);
+}
+
+/* Modern Glassmorphic Wedding Countdown Hero */
+.hero-cd-modern {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #580920 0%, #8E1836 52%, #C47514 100%);
+  box-shadow: 0 16px 36px rgba(104, 13, 40, 0.26);
+  border: 1px solid rgba(255, 243, 214, 0.24);
+  border-radius: 22px;
+  padding: 18px 16px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.hero-orb {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  filter: blur(22px);
+}
+.hero-orb-1 {
+  width: 140px;
+  height: 140px;
+  top: -45px;
+  right: -30px;
+  background: rgba(253, 224, 71, 0.24);
+}
+.hero-orb-2 {
+  width: 120px;
+  height: 120px;
+  bottom: -45px;
+  left: -25px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.hero-top-pill {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 13px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  backdrop-filter: blur(8px);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #FFFBEB;
+  margin-bottom: 13px;
+}
+.hero-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #FDE047;
+  box-shadow: 0 0 8px #FDE047;
+}
+.hero-cd-grid {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.hero-cd-tile {
+  background: rgba(255, 255, 255, 0.13);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(10px);
+  border-radius: 15px;
+  padding: 11px 6px 9px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+.hero-cd-sec {
+  background: rgba(253, 224, 71, 0.18);
+  border-color: rgba(253, 224, 71, 0.36);
+}
+.hero-cd-num {
+  font-size: 1.55rem;
+  font-weight: 800;
+  line-height: 1.1;
+  color: #FFFFFF;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.hero-cd-sec .hero-cd-num {
+  color: #FEF08A;
+}
+.hero-cd-unit {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: rgba(255, 251, 235, 0.88);
+  margin-top: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
