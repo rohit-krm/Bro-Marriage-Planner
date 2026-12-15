@@ -3260,15 +3260,55 @@ button, input, textarea, select { font-family: inherit; }
   animation: overdueBadgeBlink 0.9s ease-in-out infinite;
 }
 
-/* Global Files Tab Grid */
+/* Global Files Tab — Compact Uniform Square Gallery */
 .gfiles-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
 }
 @media (min-width: 640px) {
   .gfiles-grid {
-    grid-template-columns: repeat(4, 1fr);
-    gap: 10px;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 8px;
   }
+}
+.gf-sq-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  cursor: pointer;
+  min-width: 0;
+  overflow: hidden;
+}
+.gf-sq-card:hover {
+  border-color: var(--accent);
+}
+.gf-sq-box {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 6px;
+  background: #F4F1EA;
+  overflow: hidden;
+}
+.gf-sq-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.gf-sq-title {
+  display: block;
+  width: 100%;
+  font-size: 0.67rem;
+  font-weight: 400;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.25;
+  padding: 0 1px;
 }

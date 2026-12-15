@@ -433,6 +433,7 @@ async function compressAndUploadEditedFile(addAnother = false) {
     }
 
     APP.files = [saved || row].concat(APP.files || []);
+    if (typeof saveCache === 'function') saveCache();
     if (typeof logActivity === 'function') {
       logActivity({
         projectId: ed.projectId,
@@ -744,7 +745,7 @@ function renderAttachedFilesStrip({ projectId, taskId = null, paymentId = null, 
 }
 
 // ==========================================================
-// GLOBAL FILES TAB (All Files in One Place + Project/Kaam/Hisaab Arrangement)
+// GLOBAL FILES TAB (Clean Square Gallery + Mandatory Project Assignment)
 // ==========================================================
 const GLOBAL_FILES_STATE = {
   query: '',
@@ -777,11 +778,6 @@ function renderGlobalFilesGridHtml() {
   (APP.projects || []).forEach(p => { prjMap[p.project_id] = p.naam; });
   const taskMap = {};
   (APP.tasks || []).forEach(t => { taskMap[t.task_id] = t.kaam; });
-  const payMap = {};
-  (APP.payments || []).forEach(p => {
-    const tName = p.task_id ? (taskMap[p.task_id] || '') : '';
-    payMap[p.pay_id] = `${formatINR(p.amount)}${tName ? ' · ' + tName : (p.paid_to ? ' · ' + p.paid_to : '')}`;
-  });
 
   const q = GLOBAL_FILES_STATE.query.trim().toLowerCase();
   const pf = GLOBAL_FILES_STATE.projectFilter;
@@ -796,8 +792,7 @@ function renderGlobalFilesGridHtml() {
     const hay = [
       f.title,
       prjMap[f.project_id],
-      f.task_id ? taskMap[f.task_id] : '',
-      f.payment_id ? payMap[f.payment_id] : ''
+      f.task_id ? taskMap[f.task_id] : ''
     ].filter(Boolean).join(' ').toLowerCase();
     return hay.includes(q);
   });
@@ -808,26 +803,13 @@ function renderGlobalFilesGridHtml() {
 
   const cardsHtml = filtered.map(f => {
     const pName = prjMap[f.project_id] || f.project_id || 'Project';
-    let linkBadge = `<span class="wt-chip" style="background:#F4F1EA; color:var(--muted);">Project Only</span>`;
-    if (f.payment_id && payMap[f.payment_id]) {
-      linkBadge = `<span class="wt-chip wt-planned">₹ ${esc(payMap[f.payment_id])}</span>`;
-    } else if (f.task_id && taskMap[f.task_id]) {
-      linkBadge = `<span class="wt-chip wt-booking">${esc(taskMap[f.task_id])}</span>`;
-    }
-
+    const rawTitle = String(f.title || 'File').trim();
     return `
-      <div class="task-page-card" style="padding:8px; display:flex; flex-direction:column; gap:6px; cursor:pointer;"
-        onclick="openGlobalFileInspectModal('${esc(f.file_id)}')">
-        <div class="att-sq-img-wrap" style="border-radius:8px;">
-          <img src="${esc(f.file_url)}" alt="${esc(f.title || 'File')}" loading="lazy" />
+      <div class="gf-sq-card" title="${esc(rawTitle + ' · ' + pName)}" onclick="openGlobalFileInspectModal('${esc(f.file_id)}')">
+        <div class="gf-sq-box">
+          <img src="${esc(f.file_url)}" alt="${esc(rawTitle)}" loading="lazy" />
         </div>
-        <div style="font-size:0.8rem; font-weight:700; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-          ${esc(f.title || 'File')}
-        </div>
-        <div style="display:flex; flex-wrap:wrap; gap:4px; align-items:center;">${linkBadge}</div>
-        <div style="font-size:0.68rem; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-          ${esc(pName)}
-        </div>
+        <div class="gf-sq-title">${esc(rawTitle)}</div>
       </div>
     `;
   }).join('');
@@ -838,42 +820,30 @@ function renderGlobalFilesGridHtml() {
 function renderHomeFilesHtml() {
   const visFiles = visibleFilesList();
   const visPrjs = sortProjectsList(typeof visibleProjectsList === 'function' ? visibleProjectsList() : APP.projects);
-  const taskLinkedN = visFiles.filter(f => Boolean(f.task_id)).length;
-  const payLinkedN = visFiles.filter(f => Boolean(f.payment_id)).length;
-  const genN = visFiles.filter(f => !f.task_id && !f.payment_id).length;
+  const lf = GLOBAL_FILES_STATE.linkFilter;
 
   const prjOpts = visPrjs.map(p =>
     `<option value="${esc(p.project_id)}" ${GLOBAL_FILES_STATE.projectFilter === p.project_id ? 'selected' : ''}>${esc(p.naam)}</option>`
   ).join('');
 
-  return `
-    <div class="four-stat-grid" style="margin-bottom:10px;">
-      <button type="button" class="stat-box-btn ${GLOBAL_FILES_STATE.linkFilter === 'all' ? 'active' : ''}" onclick="setGlobalFilesFilter('linkFilter', 'all')">
-        <span class="stat-lbl">Kul Files</span>
-        <span class="stat-num">${visFiles.length}</span>
-      </button>
-      <button type="button" class="stat-box-btn ${GLOBAL_FILES_STATE.linkFilter === 'task' ? 'active' : ''}" onclick="setGlobalFilesFilter('linkFilter', 'task')">
-        <span class="stat-lbl">Kaam Se</span>
-        <span class="stat-num" style="color:var(--accent);">${taskLinkedN}</span>
-      </button>
-      <button type="button" class="stat-box-btn ${GLOBAL_FILES_STATE.linkFilter === 'payment' ? 'active' : ''}" onclick="setGlobalFilesFilter('linkFilter', 'payment')">
-        <span class="stat-lbl">Hisaab Se</span>
-        <span class="stat-num" style="color:var(--ok);">${payLinkedN}</span>
-      </button>
-      <button type="button" class="stat-box-btn ${GLOBAL_FILES_STATE.linkFilter === 'general' ? 'active' : ''}" onclick="setGlobalFilesFilter('linkFilter', 'general')">
-        <span class="stat-lbl">Project Only</span>
-        <span class="stat-num">${genN}</span>
-      </button>
-    </div>
+  const chips = [
+    { id: 'all', lbl: `All (${visFiles.length})` },
+    { id: 'task', lbl: 'Kaam' },
+    { id: 'payment', lbl: 'Hisaab' },
+    { id: 'general', lbl: 'General' }
+  ].map(c => `<button type="button" class="wt-sub-chip ${lf === c.id ? 'active' : ''}" onclick="setGlobalFilesFilter('linkFilter', '${c.id}')">${c.lbl}</button>`).join('');
 
-    <div style="display:flex; gap:6px; align-items:center; margin-bottom:10px;">
-      <select class="adm-sel" style="height:38px; max-width:155px;" onchange="setGlobalFilesFilter('projectFilter', this.value)">
+  return `
+    <div style="display:flex; gap:6px; align-items:center; margin-bottom:8px;">
+      <select class="adm-sel" style="height:36px; max-width:165px; font-weight:500;" onchange="setGlobalFilesFilter('projectFilter', this.value)">
         <option value="all" ${GLOBAL_FILES_STATE.projectFilter === 'all' ? 'selected' : ''}>All Projects</option>
         ${prjOpts}
       </select>
-      <input class="modal-inp adm-search" style="margin-bottom:0; flex:1; height:38px;" value="${esc(GLOBAL_FILES_STATE.query)}"
-        oninput="setGlobalFilesFilter('query', this.value)" placeholder="File ya kaam khojein..." />
+      <input class="modal-inp adm-search" style="margin-bottom:0; flex:1; height:36px; font-size:0.82rem;" value="${esc(GLOBAL_FILES_STATE.query)}"
+        oninput="setGlobalFilesFilter('query', this.value)" placeholder="File khojein..." />
     </div>
+
+    <div class="wt-sub-bar" style="margin-bottom:10px;">${chips}</div>
 
     <div id="globalFilesMount">${renderGlobalFilesGridHtml()}</div>
   `;
@@ -885,14 +855,14 @@ function syncGlobalFileTargetDropdowns(selectedTaskId = '', selectedPayId = '') 
   const pSel = document.getElementById('gfPaySel');
   if (tSel) {
     const tList = (APP.tasks || []).filter(t => t.project_id === pid && taskStage(t) !== 'Archive');
-    tSel.innerHTML = `<option value="">Koi Kaam nahi (General)</option>` +
+    tSel.innerHTML = `<option value="">-- Optional: Kaam chunein --</option>` +
       tList.map(t => `<option value="${esc(t.task_id)}" ${t.task_id === selectedTaskId ? 'selected' : ''}>${esc(t.kaam)}</option>`).join('');
   }
   if (pSel) {
     const taskMap = {};
     (APP.tasks || []).forEach(t => { taskMap[t.task_id] = t.kaam; });
     const pList = (APP.payments || []).filter(p => p.project_id === pid);
-    pSel.innerHTML = `<option value="">Koi Hisaab nahi</option>` +
+    pSel.innerHTML = `<option value="">-- Optional: Hisaab chunein --</option>` +
       pList.map(p => {
         const lbl = `${formatDayMon(p.paid_on) || ''} · ${formatINR(p.amount)}${p.task_id && taskMap[p.task_id] ? ' (' + taskMap[p.task_id] + ')' : ''}`;
         return `<option value="${esc(p.pay_id)}" ${p.pay_id === selectedPayId ? 'selected' : ''}>${esc(lbl)}</option>`;
@@ -906,12 +876,12 @@ function openGlobalFileUploadModal() {
     .filter(p => typeof canEditProject !== 'function' || canEditProject(p.project_id));
   if (!editablePrjs.length) return showToast('Aapko file upload karne ki anumati nahi hai');
 
-  const defaultPid = (GLOBAL_FILES_STATE.projectFilter !== 'all' && editablePrjs.some(p => p.project_id === GLOBAL_FILES_STATE.projectFilter))
+  const preselectedPid = (GLOBAL_FILES_STATE.projectFilter !== 'all' && editablePrjs.some(p => p.project_id === GLOBAL_FILES_STATE.projectFilter))
     ? GLOBAL_FILES_STATE.projectFilter
-    : editablePrjs[0].project_id;
+    : '';
 
-  const prjOpts = editablePrjs.map(p =>
-    `<option value="${esc(p.project_id)}" ${p.project_id === defaultPid ? 'selected' : ''}>${esc(p.naam)}</option>`
+  const prjOpts = `<option value="">-- Project Chunein (Zaroori) --</option>` + editablePrjs.map(p =>
+    `<option value="${esc(p.project_id)}" ${p.project_id === preselectedPid ? 'selected' : ''}>${esc(p.naam)}</option>`
   ).join('');
 
   openModal(`
@@ -919,33 +889,39 @@ function openGlobalFileUploadModal() {
       <h3 class="modal-title" style="margin:0;">Nayi File Jodein</h3>
       <button type="button" class="inv-modal-close" onclick="closeModal()">✕</button>
     </div>
-    <label class="modal-lbl">Project Chunein *</label>
+    <label class="modal-lbl">Project Chunein (Zaroori) *</label>
     <select id="gfPrjSel" class="modal-sel" onchange="syncGlobalFileTargetDropdowns('', '')">${prjOpts}</select>
     <div class="paise-grid">
       <div>
-        <label class="modal-lbl">Kaam se Link (Optional)</label>
+        <label class="modal-lbl">Kaam (Optional)</label>
         <select id="gfTaskSel" class="modal-sel"></select>
       </div>
       <div>
-        <label class="modal-lbl">Hisaab se Link (Optional)</label>
+        <label class="modal-lbl">Hisaab (Optional)</label>
         <select id="gfPaySel" class="modal-sel"></select>
       </div>
     </div>
     <div class="modal-actions">
       <button type="button" class="btn-ghost" onclick="closeModal()">Cancel</button>
-      <button type="button" class="btn-primary" onclick="proceedGlobalFileUpload()">Photo / File Chunein ›</button>
+      <button type="button" class="btn-primary" onclick="proceedGlobalFileUpload()">Photo Chunein ›</button>
     </div>
   `);
   syncGlobalFileTargetDropdowns('', '');
 }
 
 function proceedGlobalFileUpload() {
-  const pid = document.getElementById('gfPrjSel')?.value || '';
+  const pid = (document.getElementById('gfPrjSel')?.value || '').trim();
+  if (!pid) return showToast('Pehle Project chunna zaroori hai');
   const tid = document.getElementById('gfTaskSel')?.value || null;
   const payId = document.getElementById('gfPaySel')?.value || null;
   closeModal();
   if (typeof openFileUploadPicker === 'function') {
-    openFileUploadPicker({ projectId: pid, taskId: tid, paymentId: payId, onDone: () => renderHomeView() });
+    openFileUploadPicker({
+      projectId: pid,
+      taskId: tid,
+      paymentId: payId,
+      onDone: () => renderHomeView()
+    });
   }
 }
 
@@ -971,21 +947,21 @@ function openGlobalFileInspectModal(fileId) {
     ${canEdit ? `
       <label class="modal-lbl">File Title</label>
       <input id="gfEditTitle" class="modal-inp" value="${esc(f.title || '')}" />
-      <label class="modal-lbl">Project</label>
+      <label class="modal-lbl">Project (Zaroori) *</label>
       <select id="gfPrjSel" class="modal-sel" onchange="syncGlobalFileTargetDropdowns('', '')">${prjOpts}</select>
       <div class="paise-grid">
         <div>
-          <label class="modal-lbl">Kaam</label>
+          <label class="modal-lbl">Kaam (Optional)</label>
           <select id="gfTaskSel" class="modal-sel"></select>
         </div>
         <div>
-          <label class="modal-lbl">Hisaab</label>
+          <label class="modal-lbl">Hisaab (Optional)</label>
           <select id="gfPaySel" class="modal-sel"></select>
         </div>
       </div>
       <div class="modal-actions" style="justify-content:space-between;">
         <a href="${esc(f.file_url)}" target="_blank" rel="noopener" class="btn-ghost" style="text-decoration:none;">Full View ↗</a>
-        <button id="saveGfReassignBtn" type="button" class="btn-primary" onclick="saveGlobalFileReassign('${esc(f.file_id)}')">Save Arrange</button>
+        <button id="saveGfReassignBtn" type="button" class="btn-primary" onclick="saveGlobalFileReassign('${esc(f.file_id)}')">Save</button>
       </div>
     ` : `
       <div class="modal-actions">
@@ -1001,7 +977,8 @@ async function saveGlobalFileReassign(fileId) {
   const f = (APP.files || []).find(x => x.file_id === fileId);
   if (!f) return;
   const title = (document.getElementById('gfEditTitle')?.value || '').trim() || f.title;
-  const project_id = document.getElementById('gfPrjSel')?.value || f.project_id;
+  const project_id = (document.getElementById('gfPrjSel')?.value || '').trim();
+  if (!project_id) return showToast('Project chunna zaroori hai');
   const task_id = document.getElementById('gfTaskSel')?.value || null;
   const payment_id = document.getElementById('gfPaySel')?.value || null;
 
@@ -1014,8 +991,8 @@ async function saveGlobalFileReassign(fileId) {
   if (error) return showToast('Save fail: ' + (error.message || 'error'));
 
   Object.assign(f, { title, project_id, task_id, payment_id });
-  saveCache();
+  if (typeof saveCache === 'function') saveCache();
   closeModal();
-  showToast('File arrange ho gayi');
+  showToast('Saved');
   renderHomeView();
 }

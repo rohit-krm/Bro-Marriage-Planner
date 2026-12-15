@@ -354,12 +354,13 @@ async function ensureGuestsLoaded() {
 }
 
 async function loadAllData() {
-  const [cfgRes, memRes, prjRes, tskRes, payRes] = await Promise.all([
+  const [cfgRes, memRes, prjRes, tskRes, payRes, filRes] = await Promise.all([
     sb.from('app_config').select('key, value').in('key', ['APP_NAME', 'WEDDING_DATE', 'wa_invite_enabled', 'announcement_enabled', 'announcement_text']),
     sb.from('users').select('id, user_id, name, email, dp, phone, status, can_edit_invite, can_use_ai, can_access_guests, allowed_projects'),
     sb.from('projects').select('*').neq('status', 'Archived').order('project_id'),
     sb.from('tasks').select('*').order('tarikh', { ascending: true, nullsFirst: false }),
-    sb.from('payments').select('*').order('paid_on', { ascending: false }).order('created_at', { ascending: false })
+    sb.from('payments').select('*').order('paid_on', { ascending: false }).order('created_at', { ascending: false }),
+    sb.from('project_files').select('*').order('created_at', { ascending: false }).limit(500)
   ]);
 
   const cfg = {};
@@ -390,6 +391,11 @@ async function loadAllData() {
   APP.payments = isLim
     ? rawPayments.filter(p => (p.project_id && allowedPids.has(p.project_id)) || (p.task_id && allowedTaskIds.has(p.task_id)))
     : rawPayments;
+
+  const rawFiles = (filRes && Array.isArray(filRes.data)) ? filRes.data : (APP.files || []);
+  APP.files = isLim
+    ? rawFiles.filter(f => f.project_id && allowedPids.has(f.project_id))
+    : rawFiles;
 
   if (isLim) APP.guests = [];
 
