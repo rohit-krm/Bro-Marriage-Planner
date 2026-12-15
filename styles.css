@@ -3504,3 +3504,345 @@ button, input, textarea, select { font-family: inherit; }
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
+
+/* ==========================================================
+   HOMEPAGE ROYAL COUNTDOWN, CVV BUDGET CARD & BENTO GRID
+   ========================================================== */
+.hero-cd-royal {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #5A0921 0%, #8E1836 52%, #C97A16 100%);
+  box-shadow: 0 16px 36px rgba(104, 13, 40, 0.24);
+  border: 1px solid rgba(255, 243, 214, 0.25);
+  border-radius: 22px;
+  padding: 18px;
+  margin-bottom: 12px;
+}
+.hero-royal-top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.hero-muhurat-txt {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: rgba(255, 251, 235, 0.82);
+  letter-spacing: 0.02em;
+}
+.hero-royal-body {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.hero-days-big {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+}
+.hero-days-num {
+  font-size: 2.75rem;
+  font-weight: 800;
+  line-height: 1;
+  color: #FEF08A;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 4px 16px rgba(0, 0, 0, 0.22);
+}
+.hero-days-unit {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #FFFBEB;
+  letter-spacing: 0.06em;
+}
+.hero-hms-trio {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(64px, 1fr));
+  gap: 8px;
+  margin-left: auto;
+}
+@media (max-width: 420px) {
+  .hero-royal-body {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .hero-days-big {
+    justify-content: center;
+  }
+  .hero-hms-trio {
+    margin-left: 0;
+    width: 100%;
+  }
+}
+
+/* Budget Card with 10s Eye Reveal */
+.hm-budget-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 15px 16px;
+  margin-bottom: 12px;
+  box-shadow: 0 4px 18px rgba(24, 24, 27, 0.04);
+  cursor: pointer;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+.hm-budget-card:hover {
+  border-color: #D6CBBF;
+  box-shadow: 0 8px 24px rgba(136, 19, 55, 0.07);
+}
+.hm-budget-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.hm-budget-lbl-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.hm-budget-lbl {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+.hm-eye-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #FAF8F5;
+  color: var(--accent);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+.hm-eye-btn:hover {
+  background: var(--accent-soft);
+  border-color: #FBCFE8;
+}
+.hm-eye-btn:active {
+  transform: scale(0.93);
+}
+.hm-sec-pill {
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid #FBCFE8;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+}
+.hm-budget-main {
+  font-size: 1.75rem;
+  font-weight: 800;
+  color: var(--ink);
+  letter-spacing: -0.03em;
+  margin-top: 3px;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.hm-hisaab-pill {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #FFFBEB;
+  border: 1px solid #FDE68A;
+  color: #92400E;
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.hm-prog-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: #F1EFEA;
+  overflow: hidden;
+  margin: 12px 0;
+}
+.hm-prog-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #10B981 0%, #059669 100%);
+  transition: width 0.35s ease;
+}
+.hm-budget-subgrid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+.hm-sub-tile {
+  border-radius: 14px;
+  padding: 11px 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.hm-sub-diya {
+  background: #F2FBF6;
+  border: 1px solid #C6F0D8;
+}
+.hm-sub-baaki {
+  background: #FFF5F6;
+  border: 1px solid #FAD1D8;
+}
+.hm-sub-lbl {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.hm-sub-diya .hm-sub-lbl { color: #166534; }
+.hm-sub-baaki .hm-sub-lbl { color: #9F1239; }
+.hm-sub-val {
+  font-size: 1.12rem;
+  font-weight: 800;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.hm-sub-diya .hm-sub-val { color: #15803D; }
+.hm-sub-baaki .hm-sub-val { color: #BE123C; }
+.hm-sub-ic {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  display: inline-grid;
+  place-items: center;
+  font-size: 0.82rem;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+.hm-ic-ok {
+  background: #DCFCE7;
+  color: #15803D;
+}
+.hm-ic-due {
+  background: #FFE4E6;
+  color: #BE123C;
+}
+
+/* Bento Stats Row (2fr : 1fr : 1fr) */
+.hm-bento-row {
+  display: grid;
+  grid-template-columns: 1.8fr 1fr 1fr;
+  gap: 9px;
+  margin-bottom: 12px;
+}
+@media (max-width: 440px) {
+  .hm-bento-row {
+    grid-template-columns: 1fr 1fr;
+  }
+  .hm-bento-wide {
+    grid-column: span 2;
+  }
+}
+.hm-bento-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(24, 24, 27, 0.03);
+  transition: transform 0.16s ease, border-color 0.16s ease;
+}
+.hm-bento-card:hover {
+  transform: translateY(-1px);
+  border-color: #D6CBBF;
+}
+.hm-bento-wide {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+.hm-bento-lbl {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.hm-bento-val-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+.hm-bento-num {
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.1;
+  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.hm-bento-wide .hm-bento-num {
+  margin-top: 0;
+}
+.hm-undecided-pill {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #FFFBEB;
+  border: 1px solid #FDE68A;
+  color: #92400E;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+.hm-bento-ic {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: #F6F4F0;
+  color: var(--muted);
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+/* Pill Quick Actions (+ Kaam / + Kharch) */
+.hm-act-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+.hm-act-btn {
+  height: 44px;
+  border-radius: 999px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+.hm-act-btn:active {
+  transform: scale(0.98);
+}
+.hm-act-ghost {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  box-shadow: 0 2px 8px rgba(24, 24, 27, 0.03);
+}
+.hm-act-ghost:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.hm-act-primary {
+  background: linear-gradient(135deg, #680D28 0%, #881337 100%);
+  border: 1px solid #680D28;
+  color: #FFFFFF;
+  box-shadow: 0 6px 16px rgba(136, 19, 55, 0.22);
+}
+.hm-act-primary:hover {
+  filter: brightness(1.06);
+}

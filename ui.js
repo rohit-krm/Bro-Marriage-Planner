@@ -625,6 +625,77 @@ function getCountdownParts() {
   };
 }
 
+let HOME_BUDGET_REVEALED = false;
+let HOME_BUDGET_SEC_LEFT = 0;
+let _homeBudgetTimer = null;
+
+function _paintHomeBudgetValues() {
+  const tot = overallMoneyTotals();
+  const tayEl = document.getElementById('hmTayVal');
+  const diyaEl = document.getElementById('hmDiyaVal');
+  const baakiEl = document.getElementById('hmBaakiVal');
+  const eyeBtn = document.getElementById('hmBudgetEyeBtn');
+  const secTag = document.getElementById('hmBudgetSecTag');
+
+  if (tayEl) tayEl.innerText = HOME_BUDGET_REVEALED ? formatINR(tot.budget) : '₹••••••';
+  if (diyaEl) diyaEl.innerText = HOME_BUDGET_REVEALED ? formatINR(tot.paid) : '₹•••••';
+  if (baakiEl) baakiEl.innerText = HOME_BUDGET_REVEALED ? formatINR(tot.baaki) : '₹••••••';
+  if (eyeBtn) {
+    eyeBtn.innerHTML = HOME_BUDGET_REVEALED ? eyeOffSvg() : eyeOpenSvg();
+    eyeBtn.title = HOME_BUDGET_REVEALED ? 'Budget chhupayein' : '10s ke liye budget dekhein';
+  }
+  if (secTag) {
+    if (HOME_BUDGET_REVEALED && HOME_BUDGET_SEC_LEFT > 0) {
+      secTag.innerText = `${HOME_BUDGET_SEC_LEFT}s`;
+      secTag.classList.remove('hidden');
+    } else {
+      secTag.classList.add('hidden');
+    }
+  }
+}
+
+function toggleHomeBudgetPeek(ev) {
+  if (ev) ev.stopPropagation();
+  if (_homeBudgetTimer) {
+    clearInterval(_homeBudgetTimer);
+    _homeBudgetTimer = null;
+  }
+  if (HOME_BUDGET_REVEALED) {
+    HOME_BUDGET_REVEALED = false;
+    HOME_BUDGET_SEC_LEFT = 0;
+    _paintHomeBudgetValues();
+    return;
+  }
+  HOME_BUDGET_REVEALED = true;
+  HOME_BUDGET_SEC_LEFT = 10;
+  _paintHomeBudgetValues();
+
+  _homeBudgetTimer = setInterval(() => {
+    HOME_BUDGET_SEC_LEFT -= 1;
+    if (HOME_BUDGET_SEC_LEFT <= 0) {
+      clearInterval(_homeBudgetTimer);
+      _homeBudgetTimer = null;
+      HOME_BUDGET_REVEALED = false;
+      HOME_BUDGET_SEC_LEFT = 0;
+    }
+    _paintHomeBudgetValues();
+  }, 1000);
+}
+
+function eyeOpenSvg() {
+  return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+    <circle cx="12" cy="12" r="3"></circle>
+  </svg>`;
+}
+
+function eyeOffSvg() {
+  return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+    <line x1="1" y1="1" x2="23" y2="23"></line>
+  </svg>`;
+}
+
 function startCountdownLoop() {
   if (APP.timer) clearInterval(APP.timer);
   const paint = () => {
@@ -1320,6 +1391,8 @@ function renderHomeDashboardHtml() {
   const undecidedCount = visTsks.filter(t => taskStage(t) === 'Raay').length;
   const due7 = next7DaysPakkaCount();
   const overdueN = overduePakkaTasks().length;
+  const paidPct = tot.budget > 0 ? Math.min(100, Math.max(tot.paid > 0 ? 4 : 0, Math.round((tot.paid / tot.budget) * 100))) : 0;
+
   const annHtml = (APP.announcementEnabled && APP.announcementText)
     ? `<div class="announce-bar"><span class="announce-tag">Notice</span><span>${esc(APP.announcementText)}</span></div>`
     : '';
@@ -1333,95 +1406,128 @@ function renderHomeDashboardHtml() {
       </button>`
     : '';
 
-  const moneyRowHtml = !limited ? `
-    <div class="home-stats" onclick="switchHomeTab('hisaab')" style="cursor:pointer;">
-      <div class="stat-card stat-bud">
-        <span class="stat-lbl">Tay</span>
-        <span class="stat-num">${formatINR(tot.budget)}</span>
+  const tayText = HOME_BUDGET_REVEALED ? formatINR(tot.budget) : '₹••••••';
+  const diyaText = HOME_BUDGET_REVEALED ? formatINR(tot.paid) : '₹•••••';
+  const baakiText = HOME_BUDGET_REVEALED ? formatINR(tot.baaki) : '₹••••••';
+
+  const moneyCardHtml = !limited ? `
+    <div class="hm-budget-card" onclick="switchHomeTab('hisaab')">
+      <div class="hm-budget-top">
+        <div>
+          <div class="hm-budget-lbl-row">
+            <span class="hm-budget-lbl">TAY BUDGET</span>
+            <button id="hmBudgetEyeBtn" type="button" class="hm-eye-btn"
+              onclick="toggleHomeBudgetPeek(event)"
+              title="${HOME_BUDGET_REVEALED ? 'Budget chhupayein' : '10s ke liye budget dekhein'}"
+              aria-label="Toggle Budget Visibility">
+              ${HOME_BUDGET_REVEALED ? eyeOffSvg() : eyeOpenSvg()}
+            </button>
+            <span id="hmBudgetSecTag" class="hm-sec-pill ${HOME_BUDGET_REVEALED && HOME_BUDGET_SEC_LEFT > 0 ? '' : 'hidden'}">${HOME_BUDGET_SEC_LEFT}s</span>
+          </div>
+          <div id="hmTayVal" class="hm-budget-main">${tayText}</div>
+        </div>
+        <span class="hm-hisaab-pill">Hisaab ›</span>
       </div>
-      <div class="stat-card stat-paid">
-        <span class="stat-lbl">Diya</span>
-        <span class="stat-num">${formatINR(tot.paid)}</span>
+
+      <div class="hm-prog-track" aria-hidden="true">
+        <div class="hm-prog-fill" style="width:${paidPct}%;"></div>
       </div>
-      <div class="stat-card stat-due">
-        <span class="stat-lbl">Baaki</span>
-        <span class="stat-num">${formatINR(tot.baaki)}</span>
+
+      <div class="hm-budget-subgrid">
+        <div class="hm-sub-tile hm-sub-diya">
+          <div>
+            <div class="hm-sub-lbl">Diya</div>
+            <div id="hmDiyaVal" class="hm-sub-val">${diyaText}</div>
+          </div>
+          <span class="hm-sub-ic hm-ic-ok" aria-hidden="true">✓</span>
+        </div>
+        <div class="hm-sub-tile hm-sub-baaki">
+          <div>
+            <div class="hm-sub-lbl">Baaki</div>
+            <div id="hmBaakiVal" class="hm-sub-val">${baakiText}</div>
+          </div>
+          <span class="hm-sub-ic hm-ic-due" aria-hidden="true">₹</span>
+        </div>
       </div>
     </div>
   ` : '';
 
   const quickRowHtml = canEditAny ? `
-    <div class="quick-row" style="${limited ? 'grid-template-columns:1fr;' : ''}">
-      <button type="button" class="quick-btn" onclick="openQuickTaskModal()">+ Kaam</button>
-      ${!limited ? `<button type="button" class="quick-btn" onclick="openAddPaymentModal('', '')">+ Kharch</button>` : ''}
+    <div class="hm-act-row" style="${limited ? 'grid-template-columns:1fr;' : ''}">
+      <button type="button" class="hm-act-btn hm-act-ghost" onclick="openQuickTaskModal()">+ Kaam</button>
+      ${!limited ? `<button type="button" class="hm-act-btn hm-act-primary" onclick="openAddPaymentModal('', '')">+ Kharch</button>` : ''}
     </div>
   ` : '';
 
   return `
-    <div class="hero-cd hero-cd-modern">
+    <div class="hero-cd hero-cd-royal">
       <div class="hero-orb hero-orb-1" aria-hidden="true"></div>
       <div class="hero-orb hero-orb-2" aria-hidden="true"></div>
-      <div class="hero-top-pill">
-        <span class="hero-dot"></span>
-        <span>${esc(formatDateIN(APP.weddingDate) || '05-05-2027')} · Shubh Vivah</span>
+
+      <div class="hero-royal-top">
+        <div class="hero-top-pill" style="margin-bottom:0;">
+          <span class="hero-dot"></span>
+          <span>${esc(formatDateIN(APP.weddingDate) || '05-05-2027')} · Shubh Vivah</span>
+        </div>
+        <span class="hero-muhurat-txt">Shubh Muhurat</span>
       </div>
-      <div class="hero-cd-grid">
-        <div class="hero-cd-tile">
-          <span id="cdDaysVal" class="hero-cd-num">${p.days}</span>
-          <span class="hero-cd-unit">Din</span>
+
+      <div class="hero-royal-body">
+        <div class="hero-days-big">
+          <span id="cdDaysVal" class="hero-days-num">${p.days}</span>
+          <span class="hero-days-unit">DIN</span>
         </div>
-        <div class="hero-cd-tile">
-          <span id="cdHoursVal" class="hero-cd-num">${String(p.hours).padStart(2, '0')}</span>
-          <span class="hero-cd-unit">Ghante</span>
-        </div>
-        <div class="hero-cd-tile">
-          <span id="cdMinsVal" class="hero-cd-num">${String(p.mins).padStart(2, '0')}</span>
-          <span class="hero-cd-unit">Minute</span>
-        </div>
-        <div class="hero-cd-tile hero-cd-sec">
-          <span id="cdSecsVal" class="hero-cd-num">${String(p.secs).padStart(2, '0')}</span>
-          <span class="hero-cd-unit">Second</span>
+
+        <div class="hero-hms-trio">
+          <div class="hero-cd-tile">
+            <span id="cdHoursVal" class="hero-cd-num">${String(p.hours).padStart(2, '0')}</span>
+            <span class="hero-cd-unit">GHANTE</span>
+          </div>
+          <div class="hero-cd-tile">
+            <span id="cdMinsVal" class="hero-cd-num">${String(p.mins).padStart(2, '0')}</span>
+            <span class="hero-cd-unit">MINUTE</span>
+          </div>
+          <div class="hero-cd-tile hero-cd-sec">
+            <span id="cdSecsVal" class="hero-cd-num">${String(p.secs).padStart(2, '0')}</span>
+            <span class="hero-cd-unit">SECOND</span>
+          </div>
         </div>
       </div>
     </div>
+
     ${renderInviteStripHtml()}
     ${annHtml}
     ${overdueHtml}
-    ${moneyRowHtml}
-    <div class="home-stats">
-      <div class="stat-card" onclick="switchHomeTab('projects')" style="cursor:pointer;">
-        <span class="stat-ic">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
-          </svg>
-        </span>
-        <span class="stat-num">${visPrjs.length}</span>
-        <span class="stat-lbl">Projects</span>
-      </div>
-      <div class="stat-card" onclick="APP.kaamViewMode='tasks'; switchHomeTab('kaam')" style="cursor:pointer;">
-        <span class="stat-ic">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    ${moneyCardHtml}
+
+    <div class="hm-bento-row">
+      <div class="hm-bento-card hm-bento-wide" onclick="APP.kaamViewMode='tasks'; switchHomeTab('kaam')">
+        <div>
+          <div class="hm-bento-lbl">Kul Kaam</div>
+          <div class="hm-bento-val-row">
+            <span class="hm-bento-num">${pakkaPending}</span>
+            ${undecidedCount > 0 ? `<span class="hm-undecided-pill">${undecidedCount} undecided</span>` : ''}
+          </div>
+        </div>
+        <span class="hm-bento-ic" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="9 11 12 14 22 4"></polyline>
             <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
           </svg>
         </span>
-        <span class="stat-inline">
-          <span class="stat-num">${pakkaPending}</span>
-          ${undecidedCount > 0 ? `<span class="stat-sub-it">${undecidedCount} undecided</span>` : ''}
-        </span>
-        <span class="stat-lbl">Kul Kaam</span>
       </div>
-      <div class="stat-card" onclick="APP.kaamViewMode='tasks'; switchHomeTab('kaam')" style="cursor:pointer;">
-        <span class="stat-ic">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="9"></circle>
-            <polyline points="12 7 12 12 15 14"></polyline>
-          </svg>
-        </span>
-        <span class="stat-num">${due7}</span>
-        <span class="stat-lbl">Is hafte kaam</span>
+
+      <div class="hm-bento-card" onclick="switchHomeTab('projects')">
+        <div class="hm-bento-lbl">Projects</div>
+        <div class="hm-bento-num">${visPrjs.length}</div>
+      </div>
+
+      <div class="hm-bento-card" onclick="APP.kaamViewMode='tasks'; switchHomeTab('kaam')">
+        <div class="hm-bento-lbl">Is hafte kaam</div>
+        <div class="hm-bento-num">${due7}</div>
       </div>
     </div>
+
     ${quickRowHtml}
   `;
 }
